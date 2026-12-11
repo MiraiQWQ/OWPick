@@ -1,2 +1,5 @@
 .claude/
 __pycache__/
+train_shots/
+work/
+tools/_cache/

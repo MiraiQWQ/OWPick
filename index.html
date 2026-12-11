@@ -199,7 +199,7 @@ details.hc-sec>summary{cursor:pointer;font:italic 800 15px var(--fh);color:var(-
       <div class="drop" id="drop">
         在游戏里按 <kbd>Tab</kbd> 打开记分板并截图，然后在这里按 <kbd>Ctrl</kbd>+<kbd>V</kbd> 粘贴，或把图片拖进来。<br>
         <span class="small">没有截图也可以直接点下面的格子手动选英雄（可以输入中文或英文名搜索）。</span>
-        <div class="tips" id="firstTip" hidden>第一次使用：<b>①</b> 粘贴截图 → <b>②</b> 框出头像位置（只需一次） → <b>③</b> 每个格子选一次英雄，之后就能自动识别</div>
+        <div class="tips" id="firstTip" hidden>第一次使用：<b>①</b> 粘贴截图 → <b>②</b> 框出头像位置（只需一次） → <b>③</b> 自动识别；认不出的格子选一次英雄，网页会记住</div>
         <canvas id="preview" hidden title="点击放大 / 缩小"></canvas>
       </div>
     </div>
@@ -282,6 +282,10 @@ details.hc-sec>summary{cursor:pointer;font:italic 800 15px var(--fh);color:var(-
       <span class="small muted">发现本地数据里没有的新英雄时自动加入英雄列表（暂无克制数据）。</span>
     </div>
     <hr>
+    <div class="field">
+      <label><input type="checkbox" id="builtinOn" checked> 使用内置头像模板</label>
+      <span class="small muted">从主播对局截图里整理的头像，打开网页就能直接识别，不用先手动选一遍。<span id="builtinStats"></span></span>
+    </div>
     <div class="field">
       <label>头像模板</label>
       <span class="small muted" id="tplStats"></span>
@@ -558,9 +562,15 @@ document.addEventListener('click', e=>{
 /* ---------- 截图与识别 ---------- */
 const TS = 48, FS = 24;         // 缩略图尺寸 / 特征尺寸
 const TH_HI = 0.88, TH_LO = 0.72; // 置信度阈值
-const DEAD_HI = 0.55, DEAD_LO = 0.40; // 阵亡头像（只比外圈轮廓）的阈值
+/* 阵亡头像（白色骷髅或复活倒计时圈）不识别英雄，留给用户手动选。
+   模板包里 hero 为 _dead 的模板是各种阵亡头像：它比最像的真英雄还高出 DEAD_MARGIN，就判为阵亡 */
+const DEAD = '_dead', DEAD_MARGIN = 0.06;
 let src = null;                 // 当前截图 canvas
-let templates = [];             // {hero, url, feat}
+let templates = [];             // 用户自己学的模板 {hero, url, feat}，存在浏览器本地
+let builtin = [];               // 网站内置模板 {hero, feat}（tpl/atlas.webp），每次从网站读，不占本地存储
+let builtinState = 'idle';      // idle / loading / ready / failed
+let builtinReady = null;        // 加载中的 Promise
+let tplCache = null;            // 识别用的扁平特征矩阵，模板变了就清空
 const fcv = document.createElement('canvas'); fcv.width = fcv.height = FS;
 const fctx = fcv.getContext('2d', {willReadFrequently:true});
 const tmp = document.createElement('canvas'); tmp.width = tmp.height = TS;
@@ -577,18 +587,8 @@ function feature(canvas){
   n = Math.sqrt(n)||1; for(let i=0;i<v.length;i++) v[i]/=n;
   return v;
 }
-/* 阵亡头像：中间盖着白色骷髅、整体变暗发红。
-   这时只看外圈轮廓（挖掉中心、转灰度），不受骷髅和红色滤镜影响 */
-const RING = (()=>{ const m=[], c=(FS-1)/2; for(let y=0;y<FS;y++) for(let x=0;x<FS;x++) m.push(Math.hypot(x-c,y-c) > FS*0.30); return m; })();
-function ringFeature(canvas){
-  fctx.clearRect(0,0,FS,FS); fctx.drawImage(canvas, 0,0,canvas.width,canvas.height, 0,0,FS,FS);
-  const d = fctx.getImageData(0,0,FS,FS).data, v = [];
-  for(let i=0;i<RING.length;i++) if(RING[i]){ const k=i*4; v.push(0.299*d[k]+0.587*d[k+1]+0.114*d[k+2]); }
-  let m = 0; for(const x of v) m+=x; m/=v.length;
-  let n = 0; for(let i=0;i<v.length;i++){ v[i]-=m; n+=v[i]*v[i]; }
-  n = Math.sqrt(n)||1; return Float32Array.from(v, x=>x/n);
-}
-function isDead(canvas){
+/** 没有阵亡模板时的后备判断：中间大片白（骷髅）+ 外圈很暗。认不出倒计时圈，偶尔把死神当成阵亡 */
+function isSkull(canvas){
   fctx.clearRect(0,0,FS,FS); fctx.drawImage(canvas, 0,0,canvas.width,canvas.height, 0,0,FS,FS);
   const d = fctx.getImageData(0,0,FS,FS).data, c = (FS-1)/2;
   let white=0, nc=0, bright=0, no=0;
@@ -617,23 +617,51 @@ function boxesFor(team, rects, n, W, Hh){
   }
   return out;
 }
+/** 识别时用的全部模板：自己学的 + 内置的（设置里可以关掉内置） */
+const useBuiltin = () => cfg.builtin !== false;
+const allTemplates = () => useBuiltin() ? templates.concat(builtin) : templates;
+const tplCount = () => templates.length + (useBuiltin() ? builtin.length : 0);
+/** 把所有模板特征排成一整块 Float32Array，逐个比对时内存连续，比逐个对象算快很多 */
+function tplMatrix(){
+  if(tplCache) return tplCache;
+  const list = allTemplates(), L = FS*FS*3, heroes = [], idx = {};
+  const m = new Float32Array(list.length*L), hi = new Int32Array(list.length);
+  list.forEach((t,i)=>{
+    m.set(t.feat, i*L);
+    if(!(t.hero in idx)){ idx[t.hero] = heroes.length; heroes.push(t.hero); }
+    hi[i] = idx[t.hero];
+  });
+  return tplCache = {m, hi, heroes, n:list.length, dead: idx[DEAD] ?? -1};
+}
+const near = document.createElement('canvas');
 function matchBox(box){
   const thumb = cropThumb(box);
-  const dead = isDead(thumb);
-  if(!templates.length) return {thumb, hero:'', score:null, dead};
-  // 在 ±15% 范围内平移搜索，容忍校准框画得不够准
+  const T = tplMatrix();
+  if(T.dead < 0 && isSkull(thumb)) return {thumb, hero:'', score:null, dead:true};
+  if(!T.n) return {thumb, hero:'', score:null, dead:false};
+  // 在 ±15% 范围内平移搜索，容忍校准框画得不够准。
+  // 先把头像周围一小块缩到 2 倍缩略图大小，平移都在这块小图上裁，4K 截图也不用反复缩放整张大图
   const step = Math.max(1, Math.round((box[2]-box[0])*0.05));
-  const best = {};
+  const bw = box[2]-box[0], bh = box[3]-box[1], m = 3*step, k = Math.min(1, 2*TS/bw);
+  near.width = Math.round((bw+2*m)*k); near.height = Math.round((bh+2*m)*k);
+  const nctx = near.getContext('2d', {willReadFrequently:true}); nctx.imageSmoothingQuality = 'high';
+  nctx.drawImage(src, box[0]-m, box[1]-m, bw+2*m, bh+2*m, 0,0, near.width, near.height);
+  const tctx = tmp.getContext('2d', {willReadFrequently:true}); tctx.imageSmoothingQuality = 'high';
+  const L = FS*FS*3, M = T.m, best = new Float32Array(T.heroes.length).fill(-9);
   for(let oy=-3;oy<=3;oy++) for(let ox=-3;ox<=3;ox++){
-    const c = ox||oy ? cropThumb(box, ox*step, oy*step, tmp) : thumb;
-    const q = dead ? ringFeature(c) : feature(c);
-    for(const t of templates){ const s = dot(q, dead ? t.ring : t.feat); if(!(best[t.hero] >= s)) best[t.hero] = s; }
+    let c = thumb;
+    if(ox||oy){ tctx.clearRect(0,0,TS,TS); tctx.drawImage(near, (m+ox*step)*k, (m+oy*step)*k, bw*k, bh*k, 0,0,TS,TS); c = tmp; }
+    const q = feature(c);
+    for(let i=0, o=0; i<T.n; i++, o+=L){
+      let s = 0;
+      for(let k=0; k<L; k++) s += q[k]*M[o+k];
+      const h = T.hi[i]; if(s > best[h]) best[h] = s;
+    }
   }
-  let hero='', score=-1, second=-1;
-  for(const [k,v] of Object.entries(best)){
-    if(v>score){ second=score; score=v; hero=k; } else if(v>second) second=v;
-  }
-  return {thumb, hero, score, dead, margin: score-second};
+  let hero='', score=-1;
+  best.forEach((v,h)=>{ if(h!==T.dead && v>score){ score=v; hero=T.heroes[h]; } });
+  if(T.dead >= 0 && best[T.dead] > score + DEAD_MARGIN) return {thumb, hero:'', score:null, dead:true};
+  return {thumb, hero, score: hero ? score : null, dead:false};
 }
 function recognizeAll(keepManual){
   if(!src || !cfg.rects) return;
@@ -643,11 +671,10 @@ function recognizeAll(keepManual){
       s.thumb = r.thumb; s.thumbUrl = r.thumb.toDataURL(); s.dead = r.dead;
       if(keepManual && s.manual) return;
       s.manual = false; s.score = r.score; s.kept = false;
-      // 阵亡时只能靠外圈轮廓认，分数天然偏低，单独用一套阈值；还要和第二名拉开差距才算有把握
-      s.sure = r.dead ? (r.score >= DEAD_HI && r.margin >= 0.2) : r.score >= TH_HI;
-      s.hero = (r.hero && r.score >= (r.dead ? DEAD_LO : TH_LO)) ? r.hero : '';
-      // 阵亡又认不出：先沿用这个格子上一张截图的英雄，并提示确认
-      if(r.dead && !s.hero && prev){ s.hero = prev; s.kept = true; s.score = null; }
+      s.sure = !r.dead && r.score >= TH_HI;
+      s.hero = (!r.dead && r.hero && r.score >= TH_LO) ? r.hero : '';
+      // 阵亡不识别：沿用这个格子上一张截图的英雄并提示确认，没有就留给用户手动选
+      if(r.dead && prev){ s.hero = prev; s.kept = true; s.score = null; }
     });
   }
 }
@@ -657,11 +684,32 @@ function loadImg(url){ return new Promise((res,rej)=>{ const i=new Image(); i.on
 async function loadTemplates(list){
   const out = [];
   for(const t of list){
-    try{ const img = await loadImg(t.url); const c = newCanvas(TS); c.getContext('2d').drawImage(img,0,0,TS,TS); out.push({hero:t.hero, url:t.url, feat:feature(c), ring:ringFeature(c)}); }catch{}
+    try{ const img = await loadImg(t.url); const c = newCanvas(TS); c.getContext('2d').drawImage(img,0,0,TS,TS); out.push({hero:t.hero, url:t.url, feat:feature(c)}); }catch{}
   }
   return out;
 }
+/** 内置模板：一张 24×24 小图拼成的图集 + 英雄索引。页面先显示，空闲时再在后台加载 */
+function loadBuiltin(){
+  if(builtinReady) return builtinReady;
+  builtinState = 'loading'; updateTplBadge();
+  builtinReady = (async ()=>{
+    try{
+      const info = await fetchT('tpl/index.json', {cache:'no-cache'}).then(r=>{ if(!r.ok) throw 0; return r.json(); });
+      const img = await loadImg('tpl/atlas.webp?v=' + info.version);
+      const S = info.size, c = newCanvas(S), ctx = c.getContext('2d', {willReadFrequently:true}), out = [];
+      info.heroes.forEach((hero,i)=>{
+        ctx.clearRect(0,0,S,S);
+        ctx.drawImage(img, (i%info.cols)*S, Math.floor(i/info.cols)*S, S, S, 0,0,S,S);
+        out.push({hero, feat:feature(c)});
+      });
+      builtin = out; builtinState = 'ready';
+    }catch{ builtin = []; builtinState = 'failed'; }
+    tplCache = null; updateTplBadge();
+  })();
+  return builtinReady;
+}
 function saveTemplates(){
+  tplCache = null;
   const ok = store.set('owpick.templates', templates.map(t=>({hero:t.hero, url:t.url})));
   if(!ok) toast('浏览器存储空间不够，模板没能保存，建议先导出备份');
   updateTplBadge();
@@ -671,14 +719,19 @@ function learn(hero, thumb){
   const feat = feature(thumb);
   const same = templates.filter(t=>t.hero===hero);
   if(same.some(t=>dot(t.feat, feat) > 0.97)) return false; // 已经有几乎一样的
+  if(useBuiltin() && builtin.some(t=>t.hero===hero && dot(t.feat, feat) > 0.97)) return false; // 内置里已经有
   if(same.length >= 12) templates.splice(templates.indexOf(same[0]), 1);
-  templates.push({hero, url:thumb.toDataURL('image/png'), feat, ring:ringFeature(thumb)});
+  templates.push({hero, url:thumb.toDataURL('image/png'), feat});
   return true;
 }
 function updateTplBadge(){
-  const heroes = new Set(templates.map(t=>t.hero)).size;
+  const heroes = new Set(allTemplates().map(t=>t.hero).filter(h=>h!==DEAD)).size;
+  const own = new Set(templates.map(t=>t.hero).filter(h=>h!==DEAD)).size;
+  const bHeroes = new Set(builtin.map(t=>t.hero).filter(h=>h!==DEAD)).size;
   $('#tplBadge').textContent = `已认识 ${heroes} 名英雄`;
-  $('#tplStats').textContent = `共 ${templates.length} 个头像模板，覆盖 ${heroes} 名英雄。模板只保存在这个浏览器里。`;
+  $('#tplStats').textContent = `自己学的 ${templates.length} 个头像模板，覆盖 ${own} 名英雄，只保存在这个浏览器里。`;
+  $('#builtinStats').textContent = {loading:'加载中…', failed:'加载失败（离线或打开的是本地文件），只用自己学的模板。',
+    ready:`${builtin.length} 个，覆盖 ${bHeroes} 名英雄，含阵亡头像判断。`, idle:''}[builtinState];
 }
 
 /* ---------- 阵容状态 ---------- */
@@ -705,8 +758,8 @@ function renderTeam(team){
     let conf = '';
     if(s.manual && s.hero) conf = '<span class="conf man">手动</span>';
     else if(s.kept && s.hero) conf = '<span class="conf lo">阵亡 · 沿用上次，请确认</span>';
-    else if(s.score!=null && s.hero) conf = `<span class="conf ${s.sure?'hi':'lo'}">${s.dead?'阵亡 · ':''}相似度 ${Math.round(s.score*100)}%${s.sure?'':' · 请确认'}</span>`;
-    else if(s.thumbUrl && !s.manual) conf = `<span class="conf lo">${s.dead?'阵亡 · ':''}${templates.length?'没认出来，请选择':'还没学过，请选择'}</span>`;
+    else if(s.score!=null && s.hero) conf = `<span class="conf ${s.sure?'hi':'lo'}">相似度 ${Math.round(s.score*100)}%${s.sure?'':' · 请确认'}</span>`;
+    else if(s.thumbUrl && !s.manual) conf = `<span class="conf lo">${s.dead?'阵亡 · 请手动选择':tplCount()?'没认出来，请选择':'还没学过，请选择'}</span>`;
     else conf = '<span class="conf"></span>';
     div.innerHTML = thumb + `<button class="pick${h?'':' empty'}" aria-label="${TEAM_CN[team]}第${i+1}位">${h?esc(h.cn):'选择英雄'}</button>` + conf
       + (h ? `<button class="info" data-hero="${h.id}" title="${esc(h.cn)} 简介">i</button>` : '');
@@ -774,7 +827,7 @@ function pickHero(id){
   const {team, idx} = picker, s = state[team][idx];
   closePicker();
   s.hero = id; s.manual = !!id; s.score = null;
-  if(id && s.thumb && learn(id, s.thumb)) saveTemplates();
+  if(id && s.thumb && !s.dead && learn(id, s.thumb)) saveTemplates(); // 阵亡头像不学，免得污染模板
   renderAll();
   // 选完自动跳到同队下一个空格子，连续手动选人更快
   if(!id) return;
@@ -863,7 +916,7 @@ function renderPreview(){
 function renderAll(){
   document.querySelectorAll('#modeSeg button').forEach(b=>b.classList.toggle('on', +b.dataset.n===cfg.slots));
   renderTeam('enemy'); renderTeam('ally'); renderMapBar(); renderRecs();
-  $('#firstTip').hidden = templates.length > 0;
+  $('#firstTip').hidden = !!cfg.rects && tplCount() > 0;
   // 记住当前阵容，刷新页面后不用重选
   store.set('owpick.lineup', {ally:state.ally.map(s=>s.hero), enemy:state.enemy.map(s=>s.hero)});
 }
@@ -892,12 +945,13 @@ function setSource(img){
   runRecognize(false);
 }
 /** 识别要几百毫秒，先让“识别中”显示出来再算 */
-function runRecognize(keepManual){
+async function runRecognize(keepManual){
   closePicker();
-  if(templates.length) toast('识别中…');
+  toast('识别中…');
+  if(useBuiltin()) await loadBuiltin(); // 第一次识别时内置模板可能还没加载完
   setTimeout(()=>{
     recognizeAll(keepManual); renderAll();
-    if(!templates.length){ toast('还没学过头像：点每个格子选一次英雄，网页会记住'); return; }
+    if(!tplCount()){ toast('还没学过头像：点每个格子选一次英雄，网页会记住'); return; }
     const need = state.ally.concat(state.enemy).filter(needsCheck).length;
     toast(need ? `识别完成，有 ${need} 个需要确认（黄色框）` : '识别完成');
   }, 30);
@@ -1007,11 +1061,11 @@ $('#exclAllies').onchange = e=>{ cfg.excl = e.target.checked; saveCfg(); renderR
 $('#fillNeed').checked = cfg.fill;
 $('#fillNeed').onchange = e=>{ cfg.fill = e.target.checked; saveCfg(); renderRecs(); };
 $('#btnCal').onclick = openCal;
-$('#btnRerun').onclick = ()=>{ if(!src) return toast('还没有截图'); if(!templates.length) return toast('还没学过头像，先在格子里选一次英雄'); runRecognize(true); };
+$('#btnRerun').onclick = ()=>{ if(!src) return toast('还没有截图'); if(!tplCount() && !useBuiltin()) return toast('还没学过头像，先在格子里选一次英雄'); runRecognize(true); };
 $('#btnSwap').onclick = ()=>{ closePicker(); [state.ally, state.enemy] = [state.enemy, state.ally]; renderAll(); toast('已交换我方和敌方'); };
 $('#btnLearnAll').onclick = ()=>{
   let n = 0;
-  state.ally.concat(state.enemy).forEach(s=>{ if(s.hero && s.thumb && learn(s.hero, s.thumb)) n++; });
+  state.ally.concat(state.enemy).forEach(s=>{ if(s.hero && s.thumb && !s.dead && learn(s.hero, s.thumb)) n++; });
   saveTemplates(); toast(n ? `新记住 ${n} 个头像` : '没有需要新记的头像');
 };
 /** 切换 5v5 / 6v6：两种模式记分板布局不同，头像位置分开保存 */
@@ -1043,6 +1097,12 @@ $('#btnExport').onclick = ()=>{
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'owpick-templates.json'; a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href), 1000);
 };
+$('#builtinOn').checked = useBuiltin();
+$('#builtinOn').onchange = async e=>{
+  cfg.builtin = e.target.checked; saveCfg(); tplCache = null;
+  if(cfg.builtin) await loadBuiltin();
+  updateTplBadge(); renderAll();
+};
 $('#btnImport').onclick = ()=>$('#importInput').click();
 $('#importInput').onchange = async e=>{
   const f = e.target.files[0]; e.target.value = ''; if(!f) return;
@@ -1060,7 +1120,7 @@ $('#importInput').onchange = async e=>{
 };
 $('#btnWipe').onclick = ()=>{
   if(!confirm('确定清空所有已学的头像模板吗？清空后无法恢复（除非你导出过）。')) return;
-  templates = []; saveTemplates(); toast('已清空');
+  templates = []; saveTemplates(); toast('已清空自己学的模板（内置模板不受影响）');
 };
 
 /* ---------- 启动 ---------- */
@@ -1073,13 +1133,15 @@ $('#btnWipe').onclick = ()=>{
     }
   }
   templates = await loadTemplates(store.get('owpick.templates', []));
-  updateTplBadge();
+  tplCache = null; updateTplBadge();
   restoreLineup();
   renderAll();
   // 在线数据放到后台，网络慢也不影响先用起来
   if(cfg.dataUrl) loadRemoteData().then(ok=>{ if(ok){ renderAll(); setFoot(); } });
   setFoot();
   checkRoster();
+  // 内置模板放到浏览器空闲时再加载，不拖慢打开页面
+  if(useBuiltin()) (window.requestIdleCallback || setTimeout)(()=>loadBuiltin().then(renderAll), {timeout:3000});
 })();
 function setFoot(){
   $('#footNote').textContent = `克制分数来自 ${DATA.source||'本地数据'}：正数表示前者克后者，按真实对局里的单挑和团战结果统计，仅供参考。` + (DATA.estimated&&DATA.estimated.length ? ` ${DATA.estimated.map(id=>H[id]?.cn).join('、')} 的样本还不够，用的是按技能估算的值。` : '');
