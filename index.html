@@ -149,6 +149,7 @@ hr{border:0;border-top:1px solid var(--line);margin:8px 0}
   <span class="badge" id="dataBadge">数据加载中…</span>
   <span class="badge" id="tplBadge"></span>
   <span class="spacer"></span>
+  <div class="seg" id="modeSeg" title="切换 5v5 / 6v6，两种模式的头像位置分别记忆"><button data-n="5">5v5</button><button data-n="6">6v6</button></div>
   <button id="btnFile">选择图片</button>
   <button id="btnClip">从剪贴板读取</button>
   <button id="btnCal">校准头像位置</button>
@@ -600,6 +601,7 @@ function renderPreview(){
   }
 }
 function renderAll(){
+  document.querySelectorAll('#modeSeg button').forEach(b=>b.classList.toggle('on', +b.dataset.n===cfg.slots));
   renderTeam('enemy'); renderTeam('ally'); renderRecs();
   $('#firstTip').hidden = templates.length > 0;
   // 记住当前阵容，刷新页面后不用重选
@@ -715,7 +717,8 @@ $('#calReset').onclick = ()=>{ cal.rects={}; cal.step=0; drawCal(); };
 $('#calZoom').onchange = drawCal; $('#calSlots').onchange = drawCal;
 $('#calCancel').onclick = ()=>$('#calModal').classList.remove('open');
 $('#calSave').onclick = ()=>{
-  cfg.rects = cal.rects; cfg.slots = +$('#calSlots').value; saveCfg();
+  cfg.rects = cal.rects; cfg.slots = +$('#calSlots').value;
+  cfg.rectsBy = Object.assign({}, cfg.rectsBy, {[cfg.slots]: cal.rects}); saveCfg();
   resizeSlots(cfg.slots);
   $('#calModal').classList.remove('open');
   renderPreview(); runRecognize(false);
@@ -749,6 +752,17 @@ $('#btnLearnAll').onclick = ()=>{
   state.ally.concat(state.enemy).forEach(s=>{ if(s.hero && s.thumb && learn(s.hero, s.thumb)) n++; });
   saveTemplates(); toast(n ? `新记住 ${n} 个头像` : '没有需要新记的头像');
 };
+/** 切换 5v5 / 6v6：两种模式记分板布局不同，头像位置分开保存 */
+function setMode(n){
+  if(n === cfg.slots) return;
+  closePicker();
+  cfg.rectsBy = Object.assign({}, cfg.rectsBy, {[cfg.slots]: cfg.rects});
+  cfg.slots = n; cfg.rects = cfg.rectsBy[n] || null; saveCfg();
+  resizeSlots(n); renderPreview();
+  if(src && cfg.rects) runRecognize(true); else renderAll();
+  toast(`已切换到 ${n}v${n}` + (cfg.rects ? '' : '，粘贴截图后需要先框一次头像位置'));
+}
+document.querySelectorAll('#modeSeg button').forEach(b=>b.onclick=()=>setMode(+b.dataset.n));
 $('#btnClear').onclick = ()=>{ state.ally = makeSlots(cfg.slots); state.enemy = makeSlots(cfg.slots); src = null; renderPreview(); renderAll(); };
 $('#btnSettings').onclick = ()=>{ $('#dataUrl').value = cfg.dataUrl; $('#autoRoster').checked = cfg.autoRoster; updateTplBadge(); $('#setModal').classList.add('open'); };
 $('#setClose').onclick = ()=>{
