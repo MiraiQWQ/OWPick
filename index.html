@@ -407,8 +407,10 @@ async function checkRoster(){
 
 /* ---------- 地图权重 ---------- */
 const MAP_W = 2.5;   // 地图加成（百分点）× 2.5 = 加进推荐分的分数：大约相当于一组明显的克制关系
-const MODE_CN ={control:'占领', escort:'运载目标', hybrid:'攻击 / 护送', push:'机动推进', flashpoint:'闪点作战', clash:'交锋', 'payload-race':'运载竞速', assault:'攻防作战'};
+const MODE_CN ={control:'占领', escort:'运载目标', hybrid:'攻击 / 护送', push:'机动推进', flashpoint:'闪点作战', clash:'交锋', 'payload-race':'运载竞速', assault:'攻防作战', stadium:'角斗领域（快速 / 竞技里没有）'};
 const ARCH_CN = ['远程消耗', '推进', '突进'];
+const SUB_CN = {initiator:'先手型', stalwart:'阵地型', bruiser:'重锤型', sharpshooter:'狙击型', flanker:'侧袭型', specialist:'专家型',
+  recon:'侦察型', tactician:'战术型', medic:'医疗型', survivor:'生存型'};
 const mapList = () => (DATA.maps && DATA.maps.length ? DATA.maps : window.OWPICK_DATA?.maps) || [];
 const curMap = () => mapList().find(m=>m.id===cfg.map) || null;
 /** 当前是否启用地图加成（选了图、开关打开、5v5；6v6 没有地图数据） */
@@ -425,7 +427,7 @@ function renderMapBar(){
   else if(m){
     // 打法倾向：和 50% 差得明显的才提示
     const tips = (m.arch||[]).map((v,i)=>v==null ? '' : v >= 50.6 ? ARCH_CN[i]+'偏强' : v <= 49.4 ? ARCH_CN[i]+'偏弱' : '').filter(Boolean);
-    hint = `${MODE_CN[m.mode]||''}${m.cn!==m.en?' · '+esc(m.en):''} · ` + (tips.length ? `这张图${tips.join('、')}（阵容胜率统计）` : '各种阵容在这张图上胜率差不多');
+    hint = `${m.stadium?'角斗领域 · ':''}${MODE_CN[m.mode]||''}${m.cn!==m.en?' · '+esc(m.en):''} · ` + (tips.length ? `这张图${tips.join('、')}（阵容胜率统计）` : '各种阵容在这张图上胜率差不多');
   }
   $('#mapHint').innerHTML = hint;
 }
@@ -450,14 +452,15 @@ function renderMapPicker(){
   mapPicker.first = null;
   for(const m of mapList()){
     if(q && ![m.cn, m.en, m.id].some(s=>norm(s).includes(q)) && !pyMatch(m.cn, q)) continue;
-    (groups[m.mode] = groups[m.mode] || []).push(m);
+    const g = m.stadium ? 'stadium' : m.mode;
+    (groups[g] = groups[g] || []).push(m);
     if(q && !mapPicker.first) mapPicker.first = m.id;
   }
   $('#mapList').innerHTML = Object.entries(groups).map(([mode, ms])=>`<div class="pgroup">${MODE_CN[mode]||mode||'其它'}</div><div class="pgrid">`
     + ms.map(m=>`<button data-map="${m.id}" class="${[m.id===cfg.map?'cur':'', m.id===mapPicker.first?'first':''].join(' ')}" title="${esc(m.en)}">${esc(m.cn)}</button>`).join('') + '</div>').join('')
     || '<p class="muted small">没有匹配的地图</p>';
 }
-function pickMap(id){ closeMapPicker(); cfg.map = id; saveCfg(); renderMapBar(); renderRecs(); }
+function pickMap(id){ closeMapPicker(); cfg.map = id; saveCfg(); renderMapBar(); renderRecs(); if(cardHero) openCard(cardHero); }
 $('#btnMap').onclick = ()=>{ if(mapPicker.open) closeMapPicker(); else { closePicker(); openMapPicker(); } };
 $('#mapQ').addEventListener('input', renderMapPicker);
 $('#mapQ').addEventListener('keydown', e=>{ if(e.key==='Enter' && mapPicker.first){ e.preventDefault(); pickMap(mapPicker.first); } });
@@ -502,6 +505,13 @@ function openCard(id){
     html += `<section class="hc-sec"><h3>快速上手</h3>${g.tag?`<div class="hc-tag">${esc(g.tag)}</div>`:''}
       <ul class="hc-tips">${(g.tips||[]).map(t=>`<li>${esc(t)}</li>`).join('')}</ul></section>`;
   }
+  // 站位要点：通用一句 + 当前地图模式 × 细分定位
+  const pos = (window.OWPICK_POS||{})[id], m = curMap();
+  const modeTip = m && (window.OWPICK_MODE_TIPS||{})[m.mode]?.[h.sub];
+  if(pos || modeTip){
+    html += `<section class="hc-sec"><h3>站位要点 <span class="sub">${m ? `${esc(m.cn)} · ${m.stadium?'角斗领域 ':''}${MODE_CN[m.mode]||''}` : '选了地图后会按地图模式补充建议'}</span></h3>
+      <ul class="hc-tips">${pos?`<li>${esc(pos)}</li>`:''}${modeTip?`<li><b>${esc(MODE_CN[m.mode]||'')}图${SUB_CN[h.sub]?'·'+SUB_CN[h.sub]:''}：</b>${esc(modeTip)}</li>`:''}</ul></section>`;
+  }
   // 克制关系：直接用克制矩阵算
   const others = HEROES.filter(x=>x.id!==id).map(x=>[x.id, M(id, x.id)]).filter(p=>p[1]!=null);
   if(others.length){
@@ -542,7 +552,7 @@ document.addEventListener('click', e=>{
   const t = e.target.closest('[data-hero]');
   if(t){ e.stopPropagation(); openCard(t.dataset.hero); return; }
   // 点顶栏（比如切 5v5 / 6v6）不关卡片，方便对照两种模式的改动
-  if(cardHero && !e.target.closest('#heroCard, #picker, header')) closeCard();
+  if(cardHero && !e.target.closest('#heroCard, #picker, #mapPicker, #btnMap, header')) closeCard();
 });
 
 /* ---------- 截图与识别 ---------- */
@@ -725,7 +735,8 @@ const PY = Object.fromEntries(('伊yi 拉la 锐rui 半ban 藏zang 卡ka 西xi �
   /* 地图名用到的字 */
   '  南nan 极ji 岛dao 暴bao 雪xue 世shi 界jie 釜fu 山shan 皇huang 家jia 赛sai 道dao 斗dou 兽shou 场chang 多duo 兴xing 瓦wa 尔er 佩pei 兰lan '+
   '萨sa 那na 好hao 坞wu 利li 镇zhen 国guo 大da 漓li 江jiang 中zhong 城cheng 尼ni 泊bo 新xin 后hou 街jie 努nu 绿lv 洲zhou 帕pa 苏su 里li '+
-  '阿a 号hao 公gong 鲁lu 纳na 塞sai 彼bi 摩mo 亚ya 香xiang 寺si 院yuan 监jian 测ce 站zhan 直zhi 罗luo 陀tuo')
+  '阿a 号hao 公gong 鲁lu 纳na 塞sai 彼bi 摩mo 亚ya 香xiang 寺si 院yuan 监jian 测ce 站zhan 直zhi 罗luo 陀tuo '+
+  '高gao 架jia 车che 火huo 霓ni 虹hong 枢shu 纽niu 克ke 广guang 红hong 杉shan 水shui 坝ba 药yao 桶tong 矿kuang 井jing 泰tai 晤wu 区qu 五wu 行xing 学xue 维wei 竞jing 技ji')
   .split(' ').filter(Boolean).map(s=>[s[0], s.slice(1)]));
 /* 拼音只从某个字的开头算起：ha 能搜到 哈德逊，但不会因为 zha/sha 误中 */
 const pyMatch = (cn, q) => { const a = [...String(cn||'')].map(c=>PY[c]||norm(c)).filter(Boolean);

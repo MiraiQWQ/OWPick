@@ -98,8 +98,14 @@ MAP_CN = {
     "nepal": "尼泊尔", "new-junk-city": "新渣客城", "new-queen-street": "新皇后街", "numbani": "努巴尼",
     "oasis": "绿洲城", "paraiso": "帕拉伊苏", "rialto": "里阿尔托", "route-66": "66号公路",
     "runasapi": "鲁纳塞彼", "samoa": "萨摩亚", "shambali-monastery": "香巴里寺院", "suravasa": "苏拉瓦萨",
-    "watchpoint-gibraltar": "监测站：直布罗陀",
+    "watchpoint-gibraltar": "监测站：直布罗陀", "grimsvotn": "格里姆火山", "neon-junction": "霓虹枢纽",
+    # 以下是角斗领域专属地图（译名参考灰机 wiki 的地图导航）
+    "gogadoro": "高架车站", "arena-victoriae": "维多利亚竞技场", "wuxing-university-water-college": "五行大学 - 水学院",
+    "place-lacroix": "拉克瓦广场", "redwood-dam": "红杉水坝", "powder-keg-mine": "火药桶矿井", "thames-district": "泰晤士区",
 }
+# 只在角斗领域出现、快速 / 竞技比赛里没有的地图，单独分一组
+STADIUM_ONLY = {"gogadoro", "arena-victoriae", "wuxing-university-water-college", "place-lacroix", "redwood-dam",
+                "powder-keg-mine", "thames-district"}
 MODE_CN = {
     "control": "占领", "escort": "运载目标", "hybrid": "攻击 / 护送", "push": "机动推进",
     "flashpoint": "闪点作战", "clash": "交锋", "payload-race": "运载竞速", "assault": "攻防作战",
@@ -161,12 +167,13 @@ def fetch_maps(sitemap, keymap, cache):
     for slug, en, arch, rows in raw:
         # 站点的地图 slug 有时比 OverFast 的长（wuxing-university-water-college），按前缀找
         key = slug if slug in modes else next((k for k in modes if slug.startswith(k + "-")), slug)
+        mode = modes.get(key, "")
         bonus = {h: round((wr - avg[h]) * n / (n + MAP_SHRINK), 1) for h, (wr, n) in rows.items()}
         out.append({
             "id": slug, "en": en or slug, "cn": MAP_CN.get(key) or MAP_CN.get(slug) or en or slug,
-            "mode": modes.get(key, ""), "arch": arch, "b": {h: v for h, v in bonus.items() if v},
+            "mode": mode, "stadium": slug in STADIUM_ONLY, "arch": arch, "b": {h: v for h, v in bonus.items() if v},
         })
-    out.sort(key=lambda m: (list(MODE_CN).index(m["mode"]) if m["mode"] in MODE_CN else 99, m["cn"]))
+    out.sort(key=lambda m: (m["stadium"], list(MODE_CN).index(m["mode"]) if m["mode"] in MODE_CN else 99, m["cn"]))
     return out
 
 
