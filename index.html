@@ -79,12 +79,15 @@ main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px;
 .conf.hi{color:var(--good)} .conf.lo{color:var(--warn)} .conf.man{color:var(--accent)}
 .sub.warn{color:var(--warn)!important}
 /* 选英雄弹层 */
-#picker{position:fixed;z-index:15;display:none;flex-direction:column;gap:8px;width:min(440px,calc(100vw - 16px));max-height:min(480px,calc(100vh - 16px));
+#picker,#mapPicker{position:fixed;z-index:15;display:none;flex-direction:column;gap:8px;width:min(440px,calc(100vw - 16px));max-height:min(480px,calc(100vh - 16px));
   background:var(--panel-solid);border-top:2px solid var(--accent);box-shadow:0 14px 40px rgba(0,0,0,.55);padding:12px;
   clip-path:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,12px 100%,0 calc(100% - 12px))}
-#picker.open{display:flex}
-#pickQ{flex:1;min-width:0}
-#pickList{overflow:auto;min-height:0;padding-right:2px}
+#picker.open,#mapPicker.open{display:flex}
+#pickQ,#mapQ{flex:1;min-width:0}
+#pickList,#mapList{overflow:auto;min-height:0;padding-right:2px}
+#mapList .pgrid{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}
+.chip.map{background:rgba(249,158,26,.16)}
+.chip.map.neg{background:rgba(255,84,104,.12)}
 .pgroup{font:italic 700 13px var(--fh);color:var(--muted);margin:8px 0 4px;letter-spacing:.5px}
 .pgroup:first-child{margin-top:0}
 .pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:4px}
@@ -226,6 +229,11 @@ details.hc-sec>summary{cursor:pointer;font:italic 800 15px var(--fh);color:var(-
         <label class="small"><input type="checkbox" id="exclAllies" checked> 排除我方已选英雄</label>
         <label class="small" title="我方还有空位时，把缺的职业排在前面；已经满员的职业排到后面"><input type="checkbox" id="fillNeed" checked> 优先补齐我方空位</label>
       </div>
+      <div class="row" style="margin-bottom:8px">
+        <button id="btnMap" title="选当前地图，推荐会参考英雄在这张图上的胜率">地图：未选</button>
+        <label class="small" title="推荐分 = 克制分 + 英雄在本图的胜率差 × 2.5"><input type="checkbox" id="mapOn" checked> 参考地图胜率</label>
+      </div>
+      <div class="small muted" id="mapHint" style="margin:-2px 0 8px"></div>
       <div id="recList"></div>
     </div>
     <div class="card">
@@ -304,6 +312,16 @@ details.hc-sec>summary{cursor:pointer;font:italic 800 15px var(--fh);color:var(-
   <div id="hcBody"></div>
 </aside>
 
+<!-- 选地图 -->
+<div id="mapPicker" class="picker-pop" role="dialog" aria-label="选择地图">
+  <div class="row">
+    <span class="step">选地图</span>
+    <input type="text" id="mapQ" placeholder="搜索：中文 / 英文 / 拼音，回车选第一个" autocomplete="off">
+    <button id="mapClear">不选</button>
+  </div>
+  <div id="mapList"></div>
+</div>
+
 <div id="toast"></div>
 
 <script src="data.js"></script>
@@ -326,7 +344,7 @@ function esc(s){ return String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;'
 /* ---------- 配置 ---------- */
 // github.io 在国内比 raw.githubusercontent.com 好连；Pages 上的 data.js 本身也每天随仓库更新
 const DEFAULT_DATA_URL = 'https://miraiqwq.github.io/OWPick/data.json';
-const cfg = Object.assign({slots:5, rects:null, role:'all', dataUrl:DEFAULT_DATA_URL, autoRoster:true, excl:true, fill:true},store.get('owpick.cfg', {}));
+const cfg = Object.assign({slots:5, rects:null, role:'all', dataUrl:DEFAULT_DATA_URL, autoRoster:true, excl:true, fill:true, map:'', mapOn:true},store.get('owpick.cfg', {}));
 if(/raw\.githubusercontent\.com\/MiraiQWQ\/OWPick\//.test(cfg.dataUrl)) cfg.dataUrl = DEFAULT_DATA_URL; // 旧默认值迁移
 /** 带超时的 fetch，网络差时不会一直卡住 */
 function fetchT(url, opts, ms=5000){
@@ -387,6 +405,69 @@ async function checkRoster(){
   }catch{ /* 离线就算了 */ }
 }
 
+/* ---------- 地图权重 ---------- */
+const MAP_W = 2.5;   // 地图加成（百分点）× 2.5 = 加进推荐分的分数：大约相当于一组明显的克制关系
+const MODE_CN ={control:'占领', escort:'运载目标', hybrid:'攻击 / 护送', push:'机动推进', flashpoint:'闪点作战', clash:'交锋', 'payload-race':'运载竞速', assault:'攻防作战'};
+const ARCH_CN = ['远程消耗', '推进', '突进'];
+const mapList = () => (DATA.maps && DATA.maps.length ? DATA.maps : window.OWPICK_DATA?.maps) || [];
+const curMap = () => mapList().find(m=>m.id===cfg.map) || null;
+/** 当前是否启用地图加成（选了图、开关打开、5v5；6v6 没有地图数据） */
+const mapActive = () => !!curMap() && cfg.mapOn && cfg.slots < 6;
+/** 英雄在当前地图的加成（百分点，已按场次打折） */
+const mapBonus = id => { const m = curMap(); return m && m.b[id] || 0; };
+function renderMapBar(){
+  const m = curMap();
+  $('#btnMap').textContent = '地图：' + (m ? m.cn : '未选');
+  $('#mapOn').checked = cfg.mapOn;
+  let hint = '';
+  if(!mapList().length) hint = '没有地图数据，请重新运行 update_data.py';
+  else if(m && cfg.slots >= 6) hint = '6v6 暂时没有地图数据，地图胜率不参与推荐';
+  else if(m){
+    // 打法倾向：和 50% 差得明显的才提示
+    const tips = (m.arch||[]).map((v,i)=>v==null ? '' : v >= 50.6 ? ARCH_CN[i]+'偏强' : v <= 49.4 ? ARCH_CN[i]+'偏弱' : '').filter(Boolean);
+    hint = `${MODE_CN[m.mode]||''}${m.cn!==m.en?' · '+esc(m.en):''} · ` + (tips.length ? `这张图${tips.join('、')}（阵容胜率统计）` : '各种阵容在这张图上胜率差不多');
+  }
+  $('#mapHint').innerHTML = hint;
+}
+const mapPicker = {open:false, first:null};
+function openMapPicker(){
+  mapPicker.open = true; $('#mapQ').value = ''; renderMapPicker();
+  const el = $('#mapPicker'); el.style.maxHeight = ''; el.classList.add('open');
+  const r = $('#btnMap').getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
+  const x = Math.max(8, Math.min(r.left, innerWidth - w - 8));
+  // 下面放得下就放下面，否则放上面；都放不下就放空间大的一侧并压缩高度，不挡住按钮
+  const below = innerHeight - r.bottom - 14, above = r.top - 14;
+  const down = below >= h || (above < h && below >= above);
+  const room = down ? below : above;
+  if(room < h) el.style.maxHeight = Math.max(160, room) + 'px';
+  const hh = Math.min(h, Math.max(160, room));
+  el.style.left = x+'px'; el.style.top = (down ? r.bottom + 6 : Math.max(8, r.top - hh - 6))+'px';
+  $('#mapQ').focus({preventScroll:true});
+}
+function closeMapPicker(){ mapPicker.open = false; $('#mapPicker').classList.remove('open'); }
+function renderMapPicker(){
+  const q = norm($('#mapQ').value), groups = {};
+  mapPicker.first = null;
+  for(const m of mapList()){
+    if(q && ![m.cn, m.en, m.id].some(s=>norm(s).includes(q)) && !pyMatch(m.cn, q)) continue;
+    (groups[m.mode] = groups[m.mode] || []).push(m);
+    if(q && !mapPicker.first) mapPicker.first = m.id;
+  }
+  $('#mapList').innerHTML = Object.entries(groups).map(([mode, ms])=>`<div class="pgroup">${MODE_CN[mode]||mode||'其它'}</div><div class="pgrid">`
+    + ms.map(m=>`<button data-map="${m.id}" class="${[m.id===cfg.map?'cur':'', m.id===mapPicker.first?'first':''].join(' ')}" title="${esc(m.en)}">${esc(m.cn)}</button>`).join('') + '</div>').join('')
+    || '<p class="muted small">没有匹配的地图</p>';
+}
+function pickMap(id){ closeMapPicker(); cfg.map = id; saveCfg(); renderMapBar(); renderRecs(); }
+$('#btnMap').onclick = ()=>{ if(mapPicker.open) closeMapPicker(); else { closePicker(); openMapPicker(); } };
+$('#mapQ').addEventListener('input', renderMapPicker);
+$('#mapQ').addEventListener('keydown', e=>{ if(e.key==='Enter' && mapPicker.first){ e.preventDefault(); pickMap(mapPicker.first); } });
+$('#mapList').addEventListener('click', e=>{ const b = e.target.closest('button[data-map]'); if(b) pickMap(b.dataset.map); });
+$('#mapClear').onclick = ()=>pickMap('');
+$('#mapOn').onchange = e=>{ cfg.mapOn = e.target.checked; saveCfg(); renderRecs(); };
+document.addEventListener('pointerdown', e=>{
+  if(mapPicker.open && !e.target.closest('#mapPicker') && !e.target.closest('#btnMap')) closeMapPicker();
+});
+
 /* ---------- 英雄卡片：上手要点 / 克制 / 技能 / 最近改动 ---------- */
 const GUIDES = window.OWPICK_GUIDES || {};
 const RECENT_DAYS = 21;
@@ -428,7 +509,8 @@ function openCard(id){
     const bad = others.filter(p=>p[1]<0).sort((a,b)=>a[1]-b[1]).slice(0,4);
     html += `<section class="hc-sec"><h3>克制关系 <span class="sub">对局统计</span></h3>
       <div class="chips" style="margin:0 0 4px"><span class="small muted">擅长打</span>${good.map(p=>chip(p[0],'good',p[1])).join('')||'<span class="small muted">无</span>'}</div>
-      <div class="chips" style="margin:0"><span class="small muted">怕</span>${bad.map(p=>chip(p[0],'bad',p[1])).join('')||'<span class="small muted">无</span>'}</div></section>`;
+      <div class="chips" style="margin:0"><span class="small muted">怕</span>${bad.map(p=>chip(p[0],'bad',p[1])).join('')||'<span class="small muted">无</span>'}</div>
+      ${curMap() && cfg.slots < 6 ? `<div class="small" style="margin-top:4px">在${esc(curMap().cn)}的胜率比平时 <b class="${mapBonus(id)>=0?'pos':'neg'}">${mapBonus(id)>=0?'+':''}${mapBonus(id).toFixed(1)}%</b></div>` : ''}</section>`;
   }
   // 最近改动
   const mode = patchMode(), all = heroPatches(id), ps = modePatches(id);
@@ -639,8 +721,12 @@ const PY = Object.fromEntries(('伊yi 拉la 锐rui 半ban 藏zang 卡ka 西xi �
   '托tuo 比bi 昂ang 玛ma 刹sha 探tan 奇qi 斩zhan 仇chou 无wu 漾yang 末mo 日ri 铁tie 拳quan 朱zhu 诺nuo 查zha 莉li '+
   '死si 怨yuan 神shen 毛mao 加jia 法fa 老lao 之zhi 鹰ying 渣zha 客ke 女nv 王wang 温wen 顿dun 源yuan 氏shi 狂kuang 鼠shu '+
   '猎lie 空kong 瑞rui 稀xi 生sheng 命ming 梭suo 破po 坏huai 球qiu 禅chan 雅ya 秩zhi 序xu 光guang 索suo 杰jie 恩en 美mei '+
-  '艾ai 什shi 莫mo 莱lai 因yin 血xue 律lv 格ge 路lu 霸ba 金jin 驭yu 雾wu 子zi 飞fei 猫mao 骇hai 灾zai 黑hei 影ying 百bai 合he')
-  .split(' ').map(s=>[s[0], s.slice(1)]));
+  '艾ai 什shi 莫mo 莱lai 因yin 血xue 律lv 格ge 路lu 霸ba 金jin 驭yu 雾wu 子zi 飞fei 猫mao 骇hai 灾zai 黑hei 影ying 百bai 合he'+
+  /* 地图名用到的字 */
+  '  南nan 极ji 岛dao 暴bao 雪xue 世shi 界jie 釜fu 山shan 皇huang 家jia 赛sai 道dao 斗dou 兽shou 场chang 多duo 兴xing 瓦wa 尔er 佩pei 兰lan '+
+  '萨sa 那na 好hao 坞wu 利li 镇zhen 国guo 大da 漓li 江jiang 中zhong 城cheng 尼ni 泊bo 新xin 后hou 街jie 努nu 绿lv 洲zhou 帕pa 苏su 里li '+
+  '阿a 号hao 公gong 鲁lu 纳na 塞sai 彼bi 摩mo 亚ya 香xiang 寺si 院yuan 监jian 测ce 站zhan 直zhi 罗luo 陀tuo')
+  .split(' ').filter(Boolean).map(s=>[s[0], s.slice(1)]));
 /* 拼音只从某个字的开头算起：ha 能搜到 哈德逊，但不会因为 zha/sha 误中 */
 const pyMatch = (cn, q) => { const a = [...String(cn||'')].map(c=>PY[c]||norm(c)).filter(Boolean);
   return a.some((_,i)=>a.slice(i).join('').startsWith(q) || a.slice(i).map(p=>p[0]).join('').startsWith(q)); };
@@ -718,17 +804,19 @@ function renderRecs(){
     ans.innerHTML = ''; $('#recSub').textContent = ''; return;
   }
   const pool = HEROES.filter(h=>(role==='all'||h.role===role) && !(excl && allies.has(h.id)));
+  const useMap = mapActive();
   const rows = pool.map(h=>{
     let score = 0, known = 0; const parts = [];
     for(const e of enemies){ const v = M(h.id, e); if(v!=null){ score+=v; known++; parts.push([e,v]); } }
-    return {h, score, known, parts};
+    const mb = useMap ? mapBonus(h.id) : 0;
+    return {h, score: score + mb*MAP_W, known, parts, mb};
   }).filter(r=>r.known>0);
   // 考虑队友：缺的职业优先，已满员的职业靠后，同一档内按克制分排序
   const needs = cfg.fill ? allyNeeds() : null;
   const tier = h => !needs ? 0 : needs[h.role] > 0 ? 0 : needs[h.role] === 0 ? 1 : 2;
   rows.sort((a,b)=>tier(a.h)-tier(b.h) || b.score-a.score);
   const lack = needs ? ROLE_ORDER.filter(r=>needs[r]>0).map(r=>`${ROLE_CN[r]} ${needs[r]}`) : [];
-  $('#recSub').textContent = `针对 ${enemies.length} 名敌人` + (lack.length ? ` · 我方还缺 ${lack.join('、')}` : '');
+  $('#recSub').textContent = `针对 ${enemies.length} 名敌人` + (useMap ? ` · ${curMap().cn}` : '') + (lack.length ? ` · 我方还缺 ${lack.join('、')}` : '');
   list.innerHTML = rows.slice(0,8).map((r,i)=>{
     const good = r.parts.filter(p=>p[1]>=2).sort((a,b)=>b[1]-a[1]);
     const bad = r.parts.filter(p=>p[1]<=-2).sort((a,b)=>a[1]-b[1]);
@@ -736,9 +824,9 @@ function renderRecs(){
     return `<div class="rec"><div class="rank">${i+1}</div>
       <div><span class="hname" data-hero="${r.h.id}" title="查看简介">${esc(r.h.cn)}</span> <span class="small muted">${ROLE_CN[r.h.role]}</span>${est}${recentTag(r.h.id)}${needs ? (needs[r.h.role]>0 ? '<span class="tag need">补位</span>' : '<span class="tag full">'+ROLE_CN[r.h.role]+'已满</span>') : ''}</div>
       <div class="score ${r.score>=0?'pos':'neg'}">${r.score>=0?'+':''}${r.score.toFixed(1)}</div>
-      <div class="chips">${good.length?'<span class="small muted">克制</span>'+good.map(p=>chip(p[0],'good',p[1])).join(''):''}
+      <div class="chips">${r.mb ? `<span class="chip map ${r.mb<0?'neg':''}" title="这个英雄在本图的胜率比它平时${r.mb>0?'高':'低'} ${Math.abs(r.mb).toFixed(1)} 个百分点（已按场次打折），推荐分 ${r.mb>0?'+':''}${(r.mb*MAP_W).toFixed(1)}">本图胜率 ${r.mb>0?'+':''}${r.mb.toFixed(1)}%</span>` : ''}${good.length?'<span class="small muted">克制</span>'+good.map(p=>chip(p[0],'good',p[1])).join(''):''}
         ${bad.length?'<span class="small muted">怕</span>'+bad.map(p=>chip(p[0],'bad',p[1])).join(''):''}
-        ${!good.length&&!bad.length?'<span class="small muted">没有明显的克制或被克</span>':''}</div></div>`;
+        ${!good.length&&!bad.length&&!r.mb?'<span class="small muted">没有明显的克制或被克</span>':''}</div></div>`;
   }).join('') || '<p class="muted">这个位置没有可推荐的英雄。</p>';
 
   ans.innerHTML = [...new Set(enemies)].map(e=>{
@@ -763,7 +851,7 @@ function renderPreview(){
 }
 function renderAll(){
   document.querySelectorAll('#modeSeg button').forEach(b=>b.classList.toggle('on', +b.dataset.n===cfg.slots));
-  renderTeam('enemy'); renderTeam('ally'); renderRecs();
+  renderTeam('enemy'); renderTeam('ally'); renderMapBar(); renderRecs();
   $('#firstTip').hidden = templates.length > 0;
   // 记住当前阵容，刷新页面后不用重选
   store.set('owpick.lineup', {ally:state.ally.map(s=>s.hero), enemy:state.enemy.map(s=>s.hero)});
@@ -890,6 +978,7 @@ document.addEventListener('keydown', e=>{
   const calOpen = $('#calModal').classList.contains('open'), setOpen = $('#setModal').classList.contains('open');
   if(e.key==='Escape'){
     if(picker.open) closePicker();
+    else if(mapPicker.open) closeMapPicker();
     else if(cardHero) closeCard();
     else if(setOpen) $('#setClose').click();
     else if(calOpen) $('#calCancel').click();

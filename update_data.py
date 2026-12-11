@@ -73,18 +73,101 @@ def parse_counter_page(html):
     return out
 
 
-def fetch_page(slug, cache):
+def fetch_page(slug, cache, kind="counters"):
+    name = slug if kind == "counters" else f"{kind}-{slug}"
     if cache:
-        p = os.path.join(cache, slug + ".html")
+        p = os.path.join(cache, name + ".html")
         if os.path.exists(p) and time.time() - os.path.getmtime(p) < 12 * 3600:
             with open(p, encoding="utf-8") as f:
                 return f.read(), False
-    html = get(f"{CW}/stats/overwatch/counters/{slug}")
+    html = get(f"{CW}/stats/overwatch/{kind}/{slug}")
     if cache:
         os.makedirs(cache, exist_ok=True)
-        with open(os.path.join(cache, slug + ".html"), "w", encoding="utf-8") as f:
+        with open(os.path.join(cache, name + ".html"), "w", encoding="utf-8") as f:
             f.write(html)
     return html, True
+
+
+# ---------- 地图 ----------
+# 国服地图名；没有的先显示英文名
+MAP_CN = {
+    "aatlis": "阿特利斯", "antarctic-peninsula": "南极半岛", "blizzard-world": "暴雪世界", "busan": "釜山",
+    "circuit-royal": "皇家赛道", "colosseo": "斗兽场", "dorado": "多拉多", "eichenwalde": "艾兴瓦尔德",
+    "esperanca": "埃斯佩兰萨", "havana": "哈瓦那", "hollywood": "好莱坞", "ilios": "伊利奥斯",
+    "junkertown": "渣客镇", "kings-row": "国王大道", "lijiang-tower": "漓江塔", "midtown": "中城",
+    "nepal": "尼泊尔", "new-junk-city": "新渣客城", "new-queen-street": "新皇后街", "numbani": "努巴尼",
+    "oasis": "绿洲城", "paraiso": "帕拉伊苏", "rialto": "里阿尔托", "route-66": "66号公路",
+    "runasapi": "鲁纳塞彼", "samoa": "萨摩亚", "shambali-monastery": "香巴里寺院", "suravasa": "苏拉瓦萨",
+    "watchpoint-gibraltar": "监测站：直布罗陀",
+}
+MODE_CN = {
+    "control": "占领", "escort": "运载目标", "hybrid": "攻击 / 护送", "push": "机动推进",
+    "flashpoint": "闪点作战", "clash": "交锋", "payload-race": "运载竞速", "assault": "攻防作战",
+}
+MAP_MIN_MATCHES = 3000   # 英雄场次合计太少的地图（多半是街机 / 活动图）不要
+MAP_SHRINK = 800         # 场次越少，地图加成打的折扣越大：差值 × n / (n + MAP_SHRINK)
+
+
+def parse_map_page(html):
+    """返回 (英文名, [poke, rush, dive] 胜率, {英雄slug: (胜率, 场次)})"""
+    title = re.search(r"<title>([^<]*?) Hero Win Rates", html)
+    en = title.group(1).replace("&#x27;", "'").replace("&amp;", "&") if title else ""
+    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
+    arch = []
+    for k in ("Poke", "Rush", "Dive"):
+        m = re.search(k + r" ([\d.]+) %", text)
+        arch.append(float(m.group(1)) if m else None)
+    rows = {}
+    for h, wr, n in re.findall(r'href="/stats/overwatch/heroes/([a-z0-9-]+)".{0,1500}?Win rate ([\d.]+)%\.[^(]{0,40}\(([\d,]+) tracked', html, re.S):
+        rows.setdefault(h, (float(wr), int(n.replace(",", ""))))
+    return en, arch, rows
+
+
+def fetch_maps(sitemap, keymap, cache):
+    """每张地图每个英雄的地图加成：(本图胜率 − 该英雄所有地图的平均胜率)，按场次打折，单位是百分点。"""
+    slugs = sorted(set(re.findall(r"stats/overwatch/maps/([a-z0-9-]+)<", sitemap)))
+    slugs = [s for s in slugs if not s.endswith("-stadium")]
+    try:
+        modes = {m["key"]: (m.get("gamemodes") or [""])[0] for m in json.loads(get(f"{OVERFAST}/maps"))}
+    except Exception:
+        modes = {}
+    raw = []
+    for i, slug in enumerate(slugs):
+        try:
+            html, fresh = fetch_page(slug, cache, "maps")
+        except Exception as e:
+            print(f"  地图 {slug} 获取失败：{e}")
+            continue
+        en, arch, rows = parse_map_page(html)
+        rows = {keymap[norm(h)]: v for h, v in rows.items() if norm(h) in keymap}
+        total = sum(n for _, n in rows.values())
+        if total >= MAP_MIN_MATCHES:
+            raw.append((slug, en, arch, rows))
+        else:
+            print(f"  跳过样本太少的地图 {slug}（{total} 场）")
+        if fresh:
+            time.sleep(1.5)
+        if (i + 1) % 10 == 0:
+            print(f"  [{i + 1}/{len(slugs)}]")
+    # 每个英雄跨地图的平均胜率（按场次加权）
+    acc = {}
+    for _, _, _, rows in raw:
+        for h, (wr, n) in rows.items():
+            a = acc.setdefault(h, [0.0, 0])
+            a[0] += wr * n
+            a[1] += n
+    avg = {h: s / n for h, (s, n) in acc.items() if n}
+    out = []
+    for slug, en, arch, rows in raw:
+        # 站点的地图 slug 有时比 OverFast 的长（wuxing-university-water-college），按前缀找
+        key = slug if slug in modes else next((k for k in modes if slug.startswith(k + "-")), slug)
+        bonus = {h: round((wr - avg[h]) * n / (n + MAP_SHRINK), 1) for h, (wr, n) in rows.items()}
+        out.append({
+            "id": slug, "en": en or slug, "cn": MAP_CN.get(key) or MAP_CN.get(slug) or en or slug,
+            "mode": modes.get(key, ""), "arch": arch, "b": {h: v for h, v in bonus.items() if v},
+        })
+    out.sort(key=lambda m: (list(MODE_CN).index(m["mode"]) if m["mode"] in MODE_CN else 99, m["cn"]))
+    return out
 
 
 # ---------- 繁转简 ----------
@@ -278,6 +361,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cache", help="页面缓存目录")
     ap.add_argument("--no-info", action="store_true", help="不更新英雄技能 / 补丁改动（沿用旧数据）")
+    ap.add_argument("--no-maps", action="store_true", help="不更新地图胜率（沿用旧数据）")
     args = ap.parse_args()
     try:
         with open(os.path.join(HERE, "data.json"), encoding="utf-8") as f:
@@ -350,7 +434,16 @@ def main():
             patches = p
         else:
             print("  没取到任何补丁，沿用旧数据")
-    matrix =[[(round(M[a][b], 1) if b in M[a] else None) for b in ids] for a in ids]
+    maps = old.get("maps", [])
+    if not args.no_maps:
+        print("获取地图胜率…")
+        m = fetch_maps(sitemap, keymap, args.cache)
+        if len(m) >= 10:
+            maps = m
+            print(f"  {len(maps)} 张地图")
+        else:
+            print(f"  只取到 {len(m)} 张地图，可能网站改版了，沿用旧数据")
+    matrix = [[(round(M[a][b], 1) if b in M[a] else None) for b in ids] for a in ids]
     data = {
         "version": 1,
         "updated": datetime.date.today().isoformat(),
@@ -361,6 +454,7 @@ def main():
         "nodata": nodata,
         "info": info,
         "patches": patches,
+        "maps": maps,
     }
     with open(os.path.join(HERE, "data.json"), "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
