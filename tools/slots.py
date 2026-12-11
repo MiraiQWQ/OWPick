@@ -46,10 +46,21 @@ def find_slots(img, n, pad=0.04):
             merged.append(r)
     merged = [r for r in merged if r[1] - r[0] > H * 0.08]
     merged.sort(key=lambda r: r[1] - r[0], reverse=True)
-    if len(merged) < 2:
+    E = merged[0] if merged else None
+    if E and E[0] > H * 0.4 and 0.035 < (E[1] - E[0]) / n / H < 0.075 and (
+            len(merged) < 2 or merged[1][1] - merged[1][0] < 0.8 * (E[1] - E[0])):
+        # webcam/overlay hides most of the ally strip: take the ally block from the top of its first visible
+        # strip row (usually row 1 is still uncovered), with the same height as the enemy block
+        eh = E[1] - E[0]
+        tops = [r[0] for r in runs(prof) if r[0] > H * 0.08 and r[0] + eh <= E[0] and r[1] - r[0] > H * 0.012]
+        if not tops:
+            raise ValueError(f"blocks {merged}")
+        A = (tops[0], tops[0] + eh)
+    elif len(merged) < 2:
         raise ValueError(f"blocks {merged}")
-    A, E = sorted(merged[:2])
-    E = (E[0], E[0] + (A[1] - A[0]))  # both teams have the same row height; enemy run may overshoot
+    else:
+        A, E = sorted(merged[:2])
+        E = (E[0], E[0] + (A[1] - A[0]))  # both teams have the same row height; enemy run may overshoot
     if not (0.035 < (A[1] - A[0]) / n / H < 0.075):
         raise ValueError(f"odd row height {(A[1]-A[0])/n/H:.3f}")
     out = {"strip": (int(x0), int(x1))}
