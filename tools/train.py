@@ -52,7 +52,7 @@ def crop(im, b, dx=0, dy=0):
 
 
 # frames whose board layout the slot finder mis-crops (checked by eye on the contact sheet): (video id, t) -> teams to skip
-SKIP = {("A6CQhxxthC4", 466): ("ally", "enemy"), ("R-q2I1ne1oE", 309): ("enemy",),
+SKIP = {("A6CQhxxthC4", 466): ("ally", "enemy"), ("R-q2I1ne1oE", 309): ("ally", "enemy"),
         ("BDrQy851HiE", 2810): ("enemy",), ("BDrQy851HiE", 1326): ("enemy",),
         ("hBIMhHVWRgA", 741): ("ally", "enemy")}  # overlay (ad/banner) breaks the strip
 
