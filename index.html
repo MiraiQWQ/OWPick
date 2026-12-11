@@ -204,8 +204,15 @@ function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('sh
 function esc(s){ return String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 
 /* ---------- 配置 ---------- */
-const DEFAULT_DATA_URL = 'https://raw.githubusercontent.com/MiraiQWQ/OWPick/main/data.json';
+// github.io 在国内比 raw.githubusercontent.com 好连；Pages 上的 data.js 本身也每天随仓库更新
+const DEFAULT_DATA_URL = 'https://miraiqwq.github.io/OWPick/data.json';
 const cfg = Object.assign({slots:5, rects:null, role:'all', dataUrl:DEFAULT_DATA_URL, autoRoster:true}, store.get('owpick.cfg', {}));
+if(/raw\.githubusercontent\.com\/MiraiQWQ\/OWPick\//.test(cfg.dataUrl)) cfg.dataUrl = DEFAULT_DATA_URL; // 旧默认值迁移
+/** 带超时的 fetch，网络差时不会一直卡住 */
+function fetchT(url, opts, ms=5000){
+  const ac = new AbortController(), t = setTimeout(()=>ac.abort(), ms);
+  return fetch(url, Object.assign({signal:ac.signal}, opts)).finally(()=>clearTimeout(t));
+}
 const saveCfg = () => store.set('owpick.cfg', cfg);
 
 /* ---------- 英雄与克制数据 ---------- */
@@ -233,15 +240,17 @@ function addRosterHero(h){
 async function loadRemoteData(){
   if(!cfg.dataUrl) return false;
   try{
-    const r = await fetch(cfg.dataUrl, {cache:'no-cache'});
+    const r = await fetchT(cfg.dataUrl, {cache:'no-cache'});
     if(!r.ok) throw new Error('HTTP '+r.status);
     const d = await r.json();
-    if(!useData(d, '在线')) throw new Error('格式不对');
+    if(!d || !Array.isArray(d.heroes) || !Array.isArray(d.matrix)) throw new Error('格式不对');
+    if(DATA && DATA.heroes.length && (d.updated||'') < (DATA.updated||'')){ $('#dataStatus').textContent = '本地数据更新，未替换'; return false; }
+    useData(d, '在线');
     store.set('owpick.remoteData', d);
     $('#dataStatus').textContent = '已更新：'+(d.updated||'');
     return true;
   }catch(e){
-    $('#dataStatus').textContent = '在线数据获取失败：'+e.message;
+    $('#dataStatus').textContent = '在线数据获取失败：'+(e.name==='AbortError'?'连接超时':e.message);
     const cached = store.get('owpick.remoteData', null);
     if(cached && (!window.OWPICK_DATA || (cached.updated||'') > (window.OWPICK_DATA.updated||''))) useData(cached, '在线缓存');
     return false;
@@ -250,7 +259,7 @@ async function loadRemoteData(){
 async function checkRoster(){
   if(!cfg.autoRoster) return;
   try{
-    const [en, tw] = await Promise.all(['en-us','zh-tw'].map(l=>fetch('https://overfast-api.tekrop.fr/heroes?locale='+l).then(r=>{ if(!r.ok) throw 0; return r.json(); })));
+    const [en, tw] = await Promise.all(['en-us','zh-tw'].map(l=>fetchT('https://overfast-api.tekrop.fr/heroes?locale='+l, {}, 8000).then(r=>{ if(!r.ok) throw 0; return r.json(); })));
     const twName = Object.fromEntries(tw.map(h=>[h.key,h.name]));
     const added = [];
     en.forEach(h=>{ if(addRosterHero({id:h.key, en:h.name, cn:twName[h.key]||h.name, role:h.role, sub:h.subrole})) added.push(twName[h.key]||h.name); });
@@ -604,13 +613,17 @@ $('#btnWipe').onclick = ()=>{
       DATA = {heroes:[], matrix:[], estimated:[]};
     }
   }
-  if(cfg.dataUrl) await loadRemoteData();
   templates = await loadTemplates(store.get('owpick.templates', []));
   updateTplBadge();
   renderAll();
-  $('#footNote').textContent = `克制分数来自 ${DATA.source||'本地数据'}：正数表示前者克后者，按真实对局里的单挑和团战结果统计，仅供参考。` + (DATA.estimated&&DATA.estimated.length ? ` ${DATA.estimated.map(id=>H[id]?.cn).join('、')} 的样本还不够，用的是按技能估算的值。` : '');
+  // 在线数据放到后台，网络慢也不影响先用起来
+  if(cfg.dataUrl) loadRemoteData().then(ok=>{ if(ok){ renderAll(); setFoot(); } });
+  setFoot();
   checkRoster();
 })();
+function setFoot(){
+  $('#footNote').textContent = `克制分数来自 ${DATA.source||'本地数据'}：正数表示前者克后者，按真实对局里的单挑和团战结果统计，仅供参考。` + (DATA.estimated&&DATA.estimated.length ? ` ${DATA.estimated.map(id=>H[id]?.cn).join('、')} 的样本还不够，用的是按技能估算的值。` : '');
+}
 
 /* 测试用 */
 window.OWPick = {state, cfg, get templates(){return templates;}, setSource, recognizeAll, renderAll, learn, saveTemplates, M};
