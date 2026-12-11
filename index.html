@@ -484,6 +484,18 @@ function renderTeam(team){
 /* ---------- 选英雄弹层 ---------- */
 const picker = {open:false, team:null, idx:0, first:null};
 const norm = s => String(s||'').toLowerCase().replace(/[\s.:·'’\-]/g, '');
+/* 英雄名用到的汉字 → 拼音（多音字按英雄名读法），用于拼音 / 首字母搜索 */
+const PY = Object.fromEntries(('伊yi 拉la 锐rui 半ban 藏zang 卡ka 西xi 迪di 卢lu 奥ao 哈ha 德de 逊xun 回hui 声sheng 埃ai 姆mu 雷lei '+
+  '堡bao 垒lei 士shi 兵bing 天tian 使shi 丽li 莎sha 安an 娜na 燃ran 巴ba 蒂di 斯si 特te 布bu 吉ji 塔ta 弗fu 蕾lei 娅ya '+
+  '托tuo 比bi 昂ang 玛ma 刹sha 探tan 奇qi 斩zhan 仇chou 无wu 漾yang 末mo 日ri 铁tie 拳quan 朱zhu 诺nuo 查zha 莉li '+
+  '死si 怨yuan 神shen 毛mao 加jia 法fa 老lao 之zhi 鹰ying 渣zha 客ke 女nv 王wang 温wen 顿dun 源yuan 氏shi 狂kuang 鼠shu '+
+  '猎lie 空kong 瑞rui 稀xi 生sheng 命ming 梭suo 破po 坏huai 球qiu 禅chan 雅ya 秩zhi 序xu 光guang 索suo 杰jie 恩en 美mei '+
+  '艾ai 什shi 莫mo 莱lai 因yin 血xue 律lv 格ge 路lu 霸ba 金jin 驭yu 雾wu 子zi 飞fei 猫mao 骇hai 灾zai 黑hei 影ying 百bai 合he')
+  .split(' ').map(s=>[s[0], s.slice(1)]));
+/* 拼音只从某个字的开头算起：ha 能搜到 哈德逊，但不会因为 zha/sha 误中 */
+const pyMatch = (cn, q) => { const a = [...String(cn||'')].map(c=>PY[c]||norm(c)).filter(Boolean);
+  return a.some((_,i)=>a.slice(i).join('').startsWith(q) || a.slice(i).map(p=>p[0]).join('').startsWith(q)); };
+const heroMatch = (h, q) => !q || [h.cn, h.en, h.id].some(s=>norm(s).includes(q)) || pyMatch(h.cn, q);
 function openPicker(team, i, anchor){
   Object.assign(picker, {open:true, team, idx:i});
   $('#pickTitle').textContent = `${TEAM_CN[team]} ${i+1}`;
@@ -501,7 +513,7 @@ function renderPicker(){
   const used = new Set(state[picker.team].map(s=>s.hero).filter(Boolean));
   let html = ''; picker.first = null;
   for(const role of ROLE_ORDER){
-    const list = HEROES.filter(h=>h.role===role && (!q || norm(h.cn).includes(q) || norm(h.en).includes(q) || norm(h.id).includes(q)))
+    const list = HEROES.filter(h=>h.role===role && heroMatch(h, q))
       .sort((a,b)=>a.cn.localeCompare(b.cn,'zh'));
     if(!list.length) continue;
     if(q && !picker.first) picker.first = list[0].id;
