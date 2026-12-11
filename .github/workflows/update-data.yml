@@ -1,0 +1,32 @@
+name: 每日更新克制数据
+
+on:
+  schedule:
+    - cron: "17 20 * * *"   # 每天北京时间 04:17
+  workflow_dispatch:         # 也可以在 Actions 页面手动运行
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 生成 data.json / data.js
+        run: python update_data.py
+      - name: 有变化就提交
+        run: |
+          if git diff --quiet -- data.json data.js; then
+            echo "数据没有变化"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data.json data.js
+          git commit -m "自动更新克制数据 $(date -u +%Y-%m-%d)"
+          git push

@@ -1,0 +1,619 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OWPick 阵容克制</title>
+<style>
+:root{
+  --bg:#0f1218; --panel:#171b23; --panel2:#1e2430; --line:#2a3140; --text:#e7eaf0; --muted:#8d96a8;
+  --accent:#f99e1a; --good:#3fb97a; --bad:#e5484d; --warn:#e5b53a;
+  --tank:#4f8ff7; --damage:#e5484d; --support:#3fb97a;
+  --radius:10px;
+}
+@media (prefers-color-scheme: light){
+  :root{ --bg:#f3f4f7; --panel:#ffffff; --panel2:#f0f2f6; --line:#d9dde5; --text:#1b1f27; --muted:#626b7c; }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,"Microsoft YaHei",sans-serif}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#111;font-weight:600}
+button:disabled{opacity:.45;cursor:not-allowed}
+select,input[type=text],input[type=url]{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:4px 6px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+header h1{font-size:18px;margin:0 8px 0 0}
+header h1 span{color:var(--accent)}
+.badge{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:2px 10px}
+.spacer{flex:1}
+main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;padding:16px;max-width:1500px;margin:0 auto}
+@media (max-width:900px){main{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin-bottom:16px}
+.card h2{font-size:15px;margin:0 0 10px;display:flex;align-items:center;gap:8px}
+.card h2 .sub{font-weight:400;color:var(--muted);font-size:12px}
+.drop{border:2px dashed var(--line);border-radius:var(--radius);padding:18px;text-align:center;color:var(--muted)}
+.drop.over{border-color:var(--accent);color:var(--text)}
+.drop kbd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:0 5px;color:var(--text)}
+#preview{display:block;max-width:100%;margin:10px auto 0;border-radius:6px}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}
+.slot{background:var(--panel2);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:8px;padding:8px;display:flex;flex-direction:column;align-items:center;gap:6px}
+.slot.tank{border-left-color:var(--tank)} .slot.damage{border-left-color:var(--damage)} .slot.support{border-left-color:var(--support)}
+.slot .thumb{width:56px;height:56px;border-radius:6px;background:var(--bg);object-fit:cover;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:11px}
+.slot select{width:100%}
+.conf{font-size:11px;color:var(--muted);min-height:16px}
+.conf.hi{color:var(--good)} .conf.lo{color:var(--warn)} .conf.man{color:var(--accent)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:transparent}
+.seg button.on{background:var(--accent);color:#111;font-weight:600}
+.rec{display:grid;grid-template-columns:26px 1fr auto;gap:4px 10px;padding:10px 0;border-bottom:1px solid var(--line);align-items:start}
+.rec:last-child{border-bottom:0}
+.rank{color:var(--muted);font-weight:600;text-align:right}
+.hname{font-weight:600}
+.score{font-weight:700;font-variant-numeric:tabular-nums}
+.pos{color:var(--good)} .neg{color:var(--bad)}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;grid-column:2/4}
+.chip{font-size:12px;border-radius:999px;padding:1px 8px;background:var(--panel2);border:1px solid var(--line)}
+.chip.good{border-color:color-mix(in srgb,var(--good) 60%,transparent)}
+.chip.bad{border-color:color-mix(in srgb,var(--bad) 60%,transparent)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:1px}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+.ans{padding:6px 0;border-bottom:1px solid var(--line)}
+.ans:last-child{border-bottom:0}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:10;padding:16px}
+.modal.open{display:flex}
+.modal .box{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);width:min(1400px,100%);max-height:100%;display:flex;flex-direction:column;padding:14px;gap:10px}
+.modal .box.narrow{width:min(560px,100%);overflow:auto}
+#calModal .box{height:100%}
+#calWrap{overflow:auto;flex:1;min-height:0;border:1px solid var(--line);border-radius:6px;background:#000}
+#calCanvas{display:block;cursor:crosshair;touch-action:none}
+.step{font-weight:600;color:var(--accent)}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 16px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20}
+#toast.show{opacity:1}
+.field{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
+.field input{width:100%}
+hr{border:0;border-top:1px solid var(--line);margin:8px 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>OW<span>Pick</span></h1>
+  <span class="badge" id="dataBadge">数据加载中…</span>
+  <span class="badge" id="tplBadge"></span>
+  <span class="spacer"></span>
+  <button id="btnFile">选择图片</button>
+  <button id="btnClip">从剪贴板读取</button>
+  <button id="btnCal">校准头像位置</button>
+  <button id="btnSettings">设置</button>
+  <input type="file" id="fileInput" accept="image/*" hidden>
+</header>
+
+<main>
+  <section>
+    <div class="card">
+      <div class="drop" id="drop">
+        在游戏里按 <kbd>Tab</kbd> 打开记分板并截图，然后在这里按 <kbd>Ctrl</kbd>+<kbd>V</kbd> 粘贴，或把图片拖进来。<br>
+        <span class="small">没有截图也可以直接在下面手动选英雄。</span>
+        <canvas id="preview" hidden></canvas>
+      </div>
+    </div>
+    <div class="card">
+      <h2>敌方阵容 <span class="sub">识别不对就在下拉框里改，网页会记住这个头像</span></h2>
+      <div class="slots" id="enemySlots"></div>
+    </div>
+    <div class="card">
+      <h2>我方阵容</h2>
+      <div class="slots" id="allySlots"></div>
+    </div>
+    <div class="row">
+      <button id="btnRerun">用已学头像重新识别</button>
+      <button id="btnLearnAll">把当前结果全部记为模板</button>
+      <button id="btnClear">清空阵容</button>
+    </div>
+  </section>
+
+  <section>
+    <div class="card">
+      <h2>推荐英雄 <span class="sub" id="recSub"></span></h2>
+      <div class="row" style="margin-bottom:8px">
+        <div class="seg" id="roleSeg">
+          <button data-role="all">全部</button><button data-role="tank">坦克</button><button data-role="damage">输出</button><button data-role="support">支援</button>
+        </div>
+        <label class="small"><input type="checkbox" id="exclAllies" checked> 排除我方已选英雄</label>
+      </div>
+      <div id="recList"></div>
+    </div>
+    <div class="card">
+      <h2>逐个应对 <span class="sub">每个敌人最怕谁</span></h2>
+      <div id="ansList"></div>
+    </div>
+    <p class="small muted" id="footNote"></p>
+  </section>
+</main>
+
+<!-- 校准 -->
+<div class="modal" id="calModal">
+  <div class="box">
+    <div class="row">
+      <span class="step" id="calStep"></span>
+      <span class="spacer"></span>
+      <label class="small">每队人数
+        <select id="calSlots"><option value="5">5</option><option value="6">6</option></select></label>
+      <label class="small">缩放
+        <select id="calZoom"><option value="fit">适应窗口</option><option value="1">100%</option><option value="2">200%</option></select></label>
+    </div>
+    <div class="small muted">用鼠标拖框，紧贴框住英雄头像本身。只需要框每队的第 1 个和最后 1 个，中间的会自动均分。第 1 个和最后 1 个的框大小尽量一致。</div>
+    <div id="calWrap"><canvas id="calCanvas"></canvas></div>
+    <div class="row">
+      <button id="calUndo">撤销上一步</button>
+      <button id="calReset">重来</button>
+      <span class="spacer"></span>
+      <button id="calCancel">取消</button>
+      <button class="primary" id="calSave" disabled>保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 设置 -->
+<div class="modal" id="setModal">
+  <div class="box narrow">
+    <h2 style="margin:0">设置</h2>
+    <div class="field">
+      <label for="dataUrl">在线克制数据地址（可选）</label>
+      <input type="url" id="dataUrl" placeholder="https://…/data.json">
+      <span class="small muted">填 update_data.py 生成的 data.json 的公开地址（例如 GitHub raw 链接）。每次打开网页会自动拉取，取不到就用本地 data.js。</span>
+      <div class="row"><button id="btnFetchData">立即更新</button><span class="small muted" id="dataStatus"></span></div>
+    </div>
+    <div class="field">
+      <label><input type="checkbox" id="autoRoster" checked> 联网检查新英雄名单（OverFast API）</label>
+      <span class="small muted">发现本地数据里没有的新英雄时自动加入下拉框（暂无克制数据）。</span>
+    </div>
+    <hr>
+    <div class="field">
+      <label>头像模板</label>
+      <span class="small muted" id="tplStats"></span>
+      <div class="row">
+        <button id="btnExport">导出模板</button>
+        <button id="btnImport">导入模板</button>
+        <button id="btnWipe">清空模板</button>
+        <input type="file" id="importInput" accept="application/json,.json" hidden>
+      </div>
+    </div>
+    <div class="row"><span class="spacer"></span><button class="primary" id="setClose">关闭</button></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script src="data.js"></script>
+<script>
+'use strict';
+/* ---------- 工具 ---------- */
+const $ = s => document.querySelector(s);
+const ROLE_CN = {tank:'坦克', damage:'输出', support:'支援'};
+const ROLE_ORDER = ['tank','damage','support'];
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch{ return d; } },
+  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); return true; }catch{ return false; } },
+  del(k){ try{ localStorage.removeItem(k); }catch{} },
+};
+let toastTimer;
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),2600); }
+function esc(s){ return String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+/* ---------- 配置 ---------- */
+const DEFAULT_DATA_URL = 'https://raw.githubusercontent.com/MiraiQWQ/OWPick/main/data.json';
+const cfg = Object.assign({slots:5, rects:null, role:'all', dataUrl:DEFAULT_DATA_URL, autoRoster:true}, store.get('owpick.cfg', {}));
+const saveCfg = () => store.set('owpick.cfg', cfg);
+
+/* ---------- 英雄与克制数据 ---------- */
+let DATA = null, HEROES = [], H = {}, IDX = {};
+function useData(d, label){
+  if(!d || !Array.isArray(d.heroes) || !Array.isArray(d.matrix)) return false;
+  DATA = d; HEROES = d.heroes.slice(); H = {}; IDX = {};
+  d.heroes.forEach((h,i)=>{ IDX[h.id]=i; });
+  HEROES.forEach(h=>{ H[h.id]=h; });
+  $('#dataBadge').textContent = `克制数据 ${d.updated||'?'} · ${HEROES.length} 名英雄 · ${label}`;
+  return true;
+}
+/** a 对 b 的克制分数（正 = a 克 b），没有数据返回 null */
+function M(a, b){
+  const i = IDX[a], j = IDX[b];
+  if(i===undefined || j===undefined) return null;
+  const v = DATA.matrix[i][j];
+  return v===undefined ? null : v;
+}
+function addRosterHero(h){
+  if(H[h.id]) return false;
+  const nh = {id:h.id, en:h.en, cn:h.cn, role:h.role, sub:h.sub, new:true, nodata:true};
+  HEROES.push(nh); H[h.id]=nh; return true;
+}
+async function loadRemoteData(){
+  if(!cfg.dataUrl) return false;
+  try{
+    const r = await fetch(cfg.dataUrl, {cache:'no-cache'});
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    const d = await r.json();
+    if(!useData(d, '在线')) throw new Error('格式不对');
+    store.set('owpick.remoteData', d);
+    $('#dataStatus').textContent = '已更新：'+(d.updated||'');
+    return true;
+  }catch(e){
+    $('#dataStatus').textContent = '在线数据获取失败：'+e.message;
+    const cached = store.get('owpick.remoteData', null);
+    if(cached && (!window.OWPICK_DATA || (cached.updated||'') > (window.OWPICK_DATA.updated||''))) useData(cached, '在线缓存');
+    return false;
+  }
+}
+async function checkRoster(){
+  if(!cfg.autoRoster) return;
+  try{
+    const [en, tw] = await Promise.all(['en-us','zh-tw'].map(l=>fetch('https://overfast-api.tekrop.fr/heroes?locale='+l).then(r=>{ if(!r.ok) throw 0; return r.json(); })));
+    const twName = Object.fromEntries(tw.map(h=>[h.key,h.name]));
+    const added = [];
+    en.forEach(h=>{ if(addRosterHero({id:h.key, en:h.name, cn:twName[h.key]||h.name, role:h.role, sub:h.subrole})) added.push(twName[h.key]||h.name); });
+    if(added.length){ toast('发现新英雄：'+added.join('、')+'（暂无克制数据）'); renderAll(); }
+  }catch{ /* 离线就算了 */ }
+}
+
+/* ---------- 截图与识别 ---------- */
+const TS = 48, FS = 24;         // 缩略图尺寸 / 特征尺寸
+const TH_HI = 0.88, TH_LO = 0.72; // 置信度阈值
+let src = null;                 // 当前截图 canvas
+let templates = [];             // {hero, url, feat}
+const fcv = document.createElement('canvas'); fcv.width = fcv.height = FS;
+const fctx = fcv.getContext('2d', {willReadFrequently:true});
+const tmp = document.createElement('canvas'); tmp.width = tmp.height = TS;
+
+function newCanvas(w, h){ const c=document.createElement('canvas'); c.width=w; c.height=h||w; return c; }
+function feature(canvas){
+  fctx.imageSmoothingQuality = 'high';
+  fctx.clearRect(0,0,FS,FS); fctx.drawImage(canvas, 0,0,canvas.width,canvas.height, 0,0,FS,FS);
+  const d = fctx.getImageData(0,0,FS,FS).data, v = new Float32Array(FS*FS*3);
+  let m = 0;
+  for(let i=0,j=0;i<d.length;i+=4){ v[j++]=d[i]; v[j++]=d[i+1]; v[j++]=d[i+2]; }
+  for(let i=0;i<v.length;i++) m+=v[i]; m/=v.length;
+  let n = 0; for(let i=0;i<v.length;i++){ v[i]-=m; n+=v[i]*v[i]; }
+  n = Math.sqrt(n)||1; for(let i=0;i<v.length;i++) v[i]/=n;
+  return v;
+}
+function dot(a, b){ let s=0; for(let i=0;i<a.length;i++) s+=a[i]*b[i]; return s; }
+function cropThumb(box, dx=0, dy=0, target){
+  const c = target || newCanvas(TS), ctx = c.getContext('2d', {willReadFrequently:true});
+  ctx.imageSmoothingQuality = 'high';
+  ctx.clearRect(0,0,TS,TS);
+  ctx.drawImage(src, box[0]+dx, box[1]+dy, box[2]-box[0], box[3]-box[1], 0,0,TS,TS);
+  return c;
+}
+/** 按校准结果算出每个格子的像素框 */
+function boxesFor(team, rects, n, W, Hh){
+  const a = rects[team+'First'], b = rects[team+'Last'], out = [];
+  for(let i=0;i<n;i++){
+    const t = n>1 ? i/(n-1) : 0;
+    const f = a.map((v,k)=>v+(b[k]-v)*t);
+    out.push([Math.round(f[0]*W), Math.round(f[1]*Hh), Math.round(f[2]*W), Math.round(f[3]*Hh)]);
+  }
+  return out;
+}
+function matchBox(box){
+  const thumb = cropThumb(box);
+  if(!templates.length) return {thumb, hero:'', score:null};
+  // 在 ±15% 范围内平移搜索，容忍校准框画得不够准
+  const step = Math.max(1, Math.round((box[2]-box[0])*0.05));
+  const best = {};
+  for(let oy=-3;oy<=3;oy++) for(let ox=-3;ox<=3;ox++){
+    const q = feature(ox||oy ? cropThumb(box, ox*step, oy*step, tmp) : thumb);
+    for(const t of templates){ const s = dot(q, t.feat); if(!(best[t.hero] >= s)) best[t.hero] = s; }
+  }
+  let hero='', score=-1;
+  for(const [k,v] of Object.entries(best)) if(v>score){ score=v; hero=k; }
+  return {thumb, hero, score};
+}
+function recognizeAll(keepManual){
+  if(!src || !cfg.rects) return;
+  for(const team of ['ally','enemy']){
+    boxesFor(team, cfg.rects, cfg.slots, src.width, src.height).forEach((box,i)=>{
+      const s = state[team][i], r = matchBox(box);
+      s.thumb = r.thumb; s.thumbUrl = r.thumb.toDataURL();
+      if(keepManual && s.manual) return;
+      s.manual = false; s.score = r.score;
+      s.hero = (r.hero && r.score >= TH_LO) ? r.hero : '';
+    });
+  }
+}
+
+/* ---------- 模板（边用边学） ---------- */
+function loadImg(url){ return new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=rej; i.src=url; }); }
+async function loadTemplates(list){
+  const out = [];
+  for(const t of list){
+    try{ const img = await loadImg(t.url); const c = newCanvas(TS); c.getContext('2d').drawImage(img,0,0,TS,TS); out.push({hero:t.hero, url:t.url, feat:feature(c)}); }catch{}
+  }
+  return out;
+}
+function saveTemplates(){
+  const ok = store.set('owpick.templates', templates.map(t=>({hero:t.hero, url:t.url})));
+  if(!ok) toast('浏览器存储空间不够，模板没能保存，建议先导出备份');
+  updateTplBadge();
+}
+function learn(hero, thumb){
+  if(!hero || !thumb) return false;
+  const feat = feature(thumb);
+  const same = templates.filter(t=>t.hero===hero);
+  if(same.some(t=>dot(t.feat, feat) > 0.97)) return false; // 已经有几乎一样的
+  if(same.length >= 12) templates.splice(templates.indexOf(same[0]), 1);
+  templates.push({hero, url:thumb.toDataURL('image/png'), feat});
+  return true;
+}
+function updateTplBadge(){
+  const heroes = new Set(templates.map(t=>t.hero)).size;
+  $('#tplBadge').textContent = `已认识 ${heroes} 名英雄`;
+  $('#tplStats').textContent = `共 ${templates.length} 个头像模板，覆盖 ${heroes} 名英雄。模板只保存在这个浏览器里。`;
+}
+
+/* ---------- 阵容状态 ---------- */
+const makeSlots = n => Array.from({length:n}, ()=>({hero:'', score:null, manual:false, thumb:null, thumbUrl:''}));
+const state = {ally: makeSlots(cfg.slots), enemy: makeSlots(cfg.slots)};
+function resizeSlots(n){
+  for(const team of ['ally','enemy']){
+    const old = state[team]; state[team] = makeSlots(n);
+    old.slice(0,n).forEach((s,i)=>state[team][i]=s);
+  }
+}
+
+/* ---------- 渲染 ---------- */
+function heroOptions(selected){
+  let html = '<option value="">（空 / 未选）</option>';
+  for(const role of ROLE_ORDER){
+    const list = HEROES.filter(h=>h.role===role).sort((a,b)=>a.cn.localeCompare(b.cn,'zh'));
+    html += `<optgroup label="${ROLE_CN[role]}">` + list.map(h=>`<option value="${h.id}"${h.id===selected?' selected':''}>${esc(h.cn)}</option>`).join('') + '</optgroup>';
+  }
+  return html;
+}
+function renderTeam(team){
+  const el = $('#'+team+'Slots'); el.innerHTML = '';
+  state[team].forEach((s,i)=>{
+    const h = H[s.hero];
+    const div = document.createElement('div');
+    div.className = 'slot' + (h ? ' '+h.role : '');
+    const thumb = s.thumbUrl ? `<img class="thumb" src="${s.thumbUrl}" alt="">` : `<div class="thumb">${i+1}</div>`;
+    let conf = '';
+    if(s.manual) conf = '<span class="conf man">手动</span>';
+    else if(s.score!=null && s.hero) conf = `<span class="conf ${s.score>=TH_HI?'hi':'lo'}">相似度 ${Math.round(s.score*100)}%${s.score<TH_HI?' · 请确认':''}</span>`;
+    else if(s.thumbUrl) conf = `<span class="conf lo">${templates.length?'没认出来，请选择':'还没学过，请选择'}</span>`;
+    else conf = '<span class="conf"></span>';
+    div.innerHTML = thumb + `<select aria-label="${team==='enemy'?'敌方':'我方'}第${i+1}位">${heroOptions(s.hero)}</select>` + conf;
+    div.querySelector('select').addEventListener('change', e=>{
+      s.hero = e.target.value; s.manual = true;
+      if(s.hero && s.thumb && learn(s.hero, s.thumb)) saveTemplates();
+      renderAll();
+    });
+    el.appendChild(div);
+  });
+}
+function chip(id, cls, val){
+  const h = H[id]; if(!h) return '';
+  const v = val!=null ? ` ${val>0?'+':''}${val.toFixed(1)}` : '';
+  return `<span class="chip ${cls||''}"><span class="dot" style="background:var(--${h.role})"></span>${esc(h.cn)}${v}</span>`;
+}
+function renderRecs(){
+  const enemies = state.enemy.map(s=>s.hero).filter(Boolean);
+  const allies = new Set(state.ally.map(s=>s.hero).filter(Boolean));
+  const role = cfg.role, excl = $('#exclAllies').checked;
+  document.querySelectorAll('#roleSeg button').forEach(b=>b.classList.toggle('on', b.dataset.role===role));
+  const list = $('#recList'), ans = $('#ansList');
+  if(!enemies.length){
+    list.innerHTML = '<p class="muted">先粘贴截图，或手动选出敌方英雄。</p>';
+    ans.innerHTML = ''; $('#recSub').textContent = ''; return;
+  }
+  const pool = HEROES.filter(h=>(role==='all'||h.role===role) && !(excl && allies.has(h.id)));
+  const rows = pool.map(h=>{
+    let score = 0, known = 0; const parts = [];
+    for(const e of enemies){ const v = M(h.id, e); if(v!=null){ score+=v; known++; parts.push([e,v]); } }
+    return {h, score, known, parts};
+  }).filter(r=>r.known>0).sort((a,b)=>b.score-a.score);
+  $('#recSub').textContent = `针对 ${enemies.length} 名敌人`;
+  list.innerHTML = rows.slice(0,8).map((r,i)=>{
+    const good = r.parts.filter(p=>p[1]>=2).sort((a,b)=>b[1]-a[1]);
+    const bad = r.parts.filter(p=>p[1]<=-2).sort((a,b)=>a[1]-b[1]);
+    const est = DATA.estimated && DATA.estimated.includes(r.h.id) ? ' <span class="small muted">(估算)</span>' : '';
+    return `<div class="rec"><div class="rank">${i+1}</div>
+      <div><span class="hname">${esc(r.h.cn)}</span> <span class="small muted">${ROLE_CN[r.h.role]}</span>${est}</div>
+      <div class="score ${r.score>=0?'pos':'neg'}">${r.score>=0?'+':''}${r.score.toFixed(1)}</div>
+      <div class="chips">${good.length?'<span class="small muted">克制</span>'+good.map(p=>chip(p[0],'good',p[1])).join(''):''}
+        ${bad.length?'<span class="small muted">怕</span>'+bad.map(p=>chip(p[0],'bad',p[1])).join(''):''}
+        ${!good.length&&!bad.length?'<span class="small muted">没有明显的克制或被克</span>':''}</div></div>`;
+  }).join('') || '<p class="muted">这个位置没有可推荐的英雄。</p>';
+
+  ans.innerHTML = [...new Set(enemies)].map(e=>{
+    const best = pool.map(h=>[h.id, M(h.id,e)]).filter(p=>p[1]!=null && p[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,5);
+    const nodata = H[e] && H[e].nodata;
+    return `<div class="ans">${chip(e)} <span class="muted small">→</span> ${best.length?best.map(p=>chip(p[0],'good',p[1])).join(' '):`<span class="small muted">${nodata?'这个英雄暂无克制数据':'没有明显克制它的英雄'}</span>`}</div>`;
+  }).join('');
+}
+function renderPreview(){
+  const c = $('#preview');
+  if(!src){ c.hidden = true; return; }
+  c.hidden = false;
+  const s = Math.min(1, 900/src.width);
+  c.width = Math.round(src.width*s); c.height = Math.round(src.height*s);
+  const ctx = c.getContext('2d'); ctx.drawImage(src,0,0,c.width,c.height);
+  if(cfg.rects){
+    for(const [team,color] of [['ally','#4f8ff7'],['enemy','#e5484d']]){
+      ctx.strokeStyle = color; ctx.lineWidth = 2;
+      boxesFor(team, cfg.rects, cfg.slots, c.width, c.height).forEach(b=>ctx.strokeRect(b[0],b[1],b[2]-b[0],b[3]-b[1]));
+    }
+  }
+}
+function renderAll(){ renderTeam('enemy'); renderTeam('ally'); renderRecs(); }
+
+/* ---------- 截图输入 ---------- */
+async function loadBlob(blob){
+  try{
+    const url = URL.createObjectURL(blob), img = await loadImg(url);
+    URL.revokeObjectURL(url);
+    setSource(img);
+  }catch{ toast('这张图片打不开'); }
+}
+function setSource(img){
+  src = newCanvas(img.naturalWidth||img.width, img.naturalHeight||img.height);
+  src.getContext('2d').drawImage(img,0,0);
+  state.ally.concat(state.enemy).forEach(s=>s.manual=false);
+  renderPreview();
+  if(!cfg.rects){ toast('第一次使用，请先框出头像位置'); openCal(); return; }
+  recognizeAll(false); renderAll();
+}
+document.addEventListener('paste', e=>{
+  const item = [...(e.clipboardData?.items||[])].find(i=>i.type.startsWith('image/'));
+  if(item){ e.preventDefault(); loadBlob(item.getAsFile()); }
+});
+$('#btnClip').onclick = async ()=>{
+  try{
+    for(const item of await navigator.clipboard.read()){
+      const type = item.types.find(t=>t.startsWith('image/'));
+      if(type){ loadBlob(await item.getType(type)); return; }
+    }
+    toast('剪贴板里没有图片');
+  }catch{ toast('浏览器不允许读剪贴板，请直接按 Ctrl+V'); }
+};
+$('#btnFile').onclick = ()=>$('#fileInput').click();
+$('#fileInput').onchange = e=>{ const f=e.target.files[0]; if(f) loadBlob(f); e.target.value=''; };
+const drop = $('#drop');
+['dragenter','dragover'].forEach(ev=>document.addEventListener(ev, e=>{ e.preventDefault(); drop.classList.add('over'); }));
+['dragleave','drop'].forEach(ev=>document.addEventListener(ev, e=>{ e.preventDefault(); if(ev==='drop'||e.target===document.documentElement) drop.classList.remove('over'); }));
+document.addEventListener('drop', e=>{ const f=[...(e.dataTransfer?.files||[])].find(f=>f.type.startsWith('image/')); if(f) loadBlob(f); });
+
+/* ---------- 校准 ---------- */
+const STEPS = [['allyFirst','我方 第 1 个头像'],['allyLast','我方 最后 1 个头像'],['enemyFirst','敌方 第 1 个头像'],['enemyLast','敌方 最后 1 个头像']];
+const cal = {rects:{}, step:0, drag:null};
+function openCal(){
+  if(!src){ toast('先粘贴一张记分板截图'); return; }
+  cal.rects = {}; cal.step = 0; cal.drag = null;
+  $('#calSlots').value = String(cfg.slots);
+  $('#calModal').classList.add('open');
+  drawCal();
+}
+function calScale(){
+  const z = $('#calZoom').value, w = $('#calWrap');
+  return z==='fit' ? Math.min(1, (w.clientWidth-4)/src.width, (w.clientHeight-4)/src.height) : +z;
+}
+function drawCal(){
+  const s = calScale(), c = $('#calCanvas'), ctx = c.getContext('2d');
+  c.width = Math.round(src.width*s); c.height = Math.round(src.height*s);
+  ctx.drawImage(src,0,0,c.width,c.height);
+  const done = cal.step >= STEPS.length;
+  STEPS.forEach(([k])=>{
+    const r = cal.rects[k]; if(!r) return;
+    ctx.strokeStyle = k.startsWith('ally') ? '#4f8ff7' : '#e5484d'; ctx.lineWidth = 2;
+    ctx.strokeRect(r[0]*c.width, r[1]*c.height, (r[2]-r[0])*c.width, (r[3]-r[1])*c.height);
+  });
+  if(done){
+    const n = +$('#calSlots').value;
+    for(const [team,color] of [['ally','#4f8ff7'],['enemy','#e5484d']]){
+      ctx.strokeStyle = color; ctx.setLineDash([4,3]);
+      boxesFor(team, cal.rects, n, c.width, c.height).forEach((b,i)=>{ ctx.strokeRect(b[0],b[1],b[2]-b[0],b[3]-b[1]); ctx.fillStyle=color; ctx.fillText(String(i+1), b[0]+2, b[1]-3); });
+      ctx.setLineDash([]);
+    }
+  }
+  if(cal.drag){ const d=cal.drag; ctx.strokeStyle='#f99e1a'; ctx.lineWidth=2; ctx.strokeRect(d.x0,d.y0,d.x1-d.x0,d.y1-d.y0); }
+  $('#calStep').textContent = done ? '全部框好了，检查一下虚线框是否都套在头像上，然后保存' : `第 ${cal.step+1}/4 步：框出 ${STEPS[cal.step][1]}`;
+  $('#calSave').disabled = !done;
+}
+const calCanvas = $('#calCanvas');
+function calPos(e){ const r = calCanvas.getBoundingClientRect(); return [e.clientX-r.left, e.clientY-r.top]; }
+calCanvas.addEventListener('pointerdown', e=>{
+  if(cal.step >= STEPS.length) return;
+  const [x,y] = calPos(e); cal.drag = {x0:x,y0:y,x1:x,y1:y}; calCanvas.setPointerCapture(e.pointerId);
+});
+calCanvas.addEventListener('pointermove', e=>{ if(!cal.drag) return; const [x,y]=calPos(e); cal.drag.x1=x; cal.drag.y1=y; drawCal(); });
+calCanvas.addEventListener('pointerup', ()=>{
+  const d = cal.drag; cal.drag = null; if(!d) return;
+  const w = calCanvas.width, h = calCanvas.height;
+  if(Math.abs(d.x1-d.x0) < 4 || Math.abs(d.y1-d.y0) < 4){ drawCal(); return; }
+  cal.rects[STEPS[cal.step][0]] = [Math.min(d.x0,d.x1)/w, Math.min(d.y0,d.y1)/h, Math.max(d.x0,d.x1)/w, Math.max(d.y0,d.y1)/h];
+  cal.step++; drawCal();
+});
+$('#calUndo').onclick = ()=>{ if(cal.step>0){ cal.step--; delete cal.rects[STEPS[cal.step][0]]; drawCal(); } };
+$('#calReset').onclick = ()=>{ cal.rects={}; cal.step=0; drawCal(); };
+$('#calZoom').onchange = drawCal; $('#calSlots').onchange = drawCal;
+$('#calCancel').onclick = ()=>$('#calModal').classList.remove('open');
+$('#calSave').onclick = ()=>{
+  cfg.rects = cal.rects; cfg.slots = +$('#calSlots').value; saveCfg();
+  resizeSlots(cfg.slots);
+  $('#calModal').classList.remove('open');
+  renderPreview(); recognizeAll(false); renderAll();
+  toast('位置已保存。第一次请在下拉框里选一下每个英雄，网页会记住');
+};
+window.addEventListener('resize', ()=>{ if($('#calModal').classList.contains('open')) drawCal(); });
+
+/* ---------- 其它按钮 ---------- */
+document.querySelectorAll('#roleSeg button').forEach(b=>b.onclick=()=>{ cfg.role=b.dataset.role; saveCfg(); renderRecs(); });
+$('#exclAllies').onchange = renderRecs;
+$('#btnCal').onclick = openCal;
+$('#btnRerun').onclick = ()=>{ if(!src) return toast('还没有截图'); recognizeAll(true); renderAll(); };
+$('#btnLearnAll').onclick = ()=>{
+  let n = 0;
+  state.ally.concat(state.enemy).forEach(s=>{ if(s.hero && s.thumb && learn(s.hero, s.thumb)) n++; });
+  saveTemplates(); toast(n ? `新记住 ${n} 个头像` : '没有需要新记的头像');
+};
+$('#btnClear').onclick = ()=>{ state.ally = makeSlots(cfg.slots); state.enemy = makeSlots(cfg.slots); src = null; renderPreview(); renderAll(); };
+$('#btnSettings').onclick = ()=>{ $('#dataUrl').value = cfg.dataUrl; $('#autoRoster').checked = cfg.autoRoster; updateTplBadge(); $('#setModal').classList.add('open'); };
+$('#setClose').onclick = ()=>{
+  cfg.dataUrl = $('#dataUrl').value.trim(); cfg.autoRoster = $('#autoRoster').checked; saveCfg();
+  $('#setModal').classList.remove('open');
+};
+$('#btnFetchData').onclick = async ()=>{
+  cfg.dataUrl = $('#dataUrl').value.trim(); saveCfg();
+  if(!cfg.dataUrl){ $('#dataStatus').textContent = '先填地址'; return; }
+  $('#dataStatus').textContent = '获取中…';
+  if(await loadRemoteData()) renderAll();
+};
+$('#btnExport').onclick = ()=>{
+  const blob = new Blob([JSON.stringify({app:'OWPick', version:1, cfg:{slots:cfg.slots, rects:cfg.rects}, templates:templates.map(t=>({hero:t.hero,url:t.url}))})], {type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'owpick-templates.json'; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 1000);
+};
+$('#btnImport').onclick = ()=>$('#importInput').click();
+$('#importInput').onchange = async e=>{
+  const f = e.target.files[0]; e.target.value = ''; if(!f) return;
+  try{
+    const d = JSON.parse(await f.text());
+    if(d.app!=='OWPick' || !Array.isArray(d.templates)) throw 0;
+    const have = new Set(templates.map(t=>t.url));
+    const add = await loadTemplates(d.templates.filter(t=>t && t.hero && t.url && !have.has(t.url)));
+    templates.push(...add); saveTemplates();
+    if(d.cfg && d.cfg.rects && confirm('文件里还有头像位置校准，要一起导入吗？（分辨率和界面一样时才有用）')){
+      cfg.rects = d.cfg.rects; cfg.slots = d.cfg.slots||5; saveCfg(); resizeSlots(cfg.slots); renderPreview();
+    }
+    toast(`导入了 ${add.length} 个头像模板`); renderAll();
+  }catch{ toast('不是有效的 OWPick 模板文件'); }
+};
+$('#btnWipe').onclick = ()=>{
+  if(!confirm('确定清空所有已学的头像模板吗？清空后无法恢复（除非你导出过）。')) return;
+  templates = []; saveTemplates(); toast('已清空');
+};
+
+/* ---------- 启动 ---------- */
+(async function init(){
+  if(!useData(window.OWPICK_DATA, '本地')){
+    const cached = store.get('owpick.remoteData', null);
+    if(!useData(cached, '在线缓存')){
+      $('#dataBadge').textContent = '没有找到 data.js，请先运行 update_data.py';
+      DATA = {heroes:[], matrix:[], estimated:[]};
+    }
+  }
+  if(cfg.dataUrl) await loadRemoteData();
+  templates = await loadTemplates(store.get('owpick.templates', []));
+  updateTplBadge();
+  renderAll();
+  $('#footNote').textContent = `克制分数来自 ${DATA.source||'本地数据'}：正数表示前者克后者，按真实对局里的单挑和团战结果统计，仅供参考。` + (DATA.estimated&&DATA.estimated.length ? ` ${DATA.estimated.map(id=>H[id]?.cn).join('、')} 的样本还不够，用的是按技能估算的值。` : '');
+  checkRoster();
+})();
+
+/* 测试用 */
+window.OWPick = {state, cfg, get templates(){return templates;}, setSource, recognizeAll, renderAll, learn, saveTemplates, M};
+</script>
+</body>
+</html>
