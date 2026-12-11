@@ -140,6 +140,39 @@ main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px;
 .field input{width:100%}
 .field input[type=checkbox]{width:auto;margin:0 6px 0 0;vertical-align:-2px}
 hr{border:0;border-top:1px solid var(--line);margin:8px 0}
+/* 英雄卡片（右侧抽屉） */
+[data-hero]{cursor:pointer}
+.hname[data-hero]:hover,.chip[data-hero]:hover{text-decoration:underline;text-underline-offset:3px}
+.slot .info{position:absolute;top:4px;left:4px;width:22px;height:22px;padding:0;clip-path:none;border-radius:50%;font:italic 800 13px/22px var(--fh);background:rgba(255,255,255,.12)}
+.tag.patch{background:rgba(255,255,255,.08);color:var(--text)}
+.tag.patch.up{background:rgba(79,209,139,.18);color:var(--good)} .tag.patch.down{background:rgba(255,84,104,.18);color:var(--bad)}
+#heroCard{position:fixed;top:0;right:0;bottom:0;z-index:12;width:min(440px,100vw);background:var(--panel-solid);border-left:2px solid var(--accent);box-shadow:-12px 0 40px rgba(0,0,0,.5);
+  transform:translateX(105%);transition:transform .18s ease-out;display:flex;flex-direction:column}
+#heroCard.open{transform:none}
+#hcHead{--rc:var(--accent);display:flex;align-items:center;gap:10px;padding:14px 16px 12px;border-bottom:1px solid var(--line);box-shadow:inset 0 3px 0 var(--rc)}
+#hcHead.tank{--rc:var(--tank)} #hcHead.damage{--rc:var(--damage)} #hcHead.support{--rc:var(--support)}
+#hcHead h2{font:italic 800 24px/1.1 var(--fh);margin:0}
+#hcHead .meta{font-size:12px;color:var(--muted)}
+#hcBody{overflow:auto;padding:4px 16px 20px;flex:1}
+.hc-sec{margin-top:14px}
+.hc-sec>h3{font:italic 800 15px var(--fh);letter-spacing:.5px;margin:0 0 6px;color:var(--accent);display:flex;align-items:center;gap:8px}
+.hc-sec>h3 .sub{font:400 12px system-ui,"Microsoft YaHei",sans-serif;color:var(--muted)}
+.hc-tag{font-weight:700;margin:2px 0 6px}
+.hc-tips{margin:0;padding-left:20px} .hc-tips li{margin:3px 0}
+.hc-ab{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:13px}
+.hc-ab b{white-space:nowrap}
+.hc-ab span{color:var(--muted)}
+details.hc-sec>summary{cursor:pointer;font:italic 800 15px var(--fh);color:var(--accent);letter-spacing:.5px;list-style-position:inside}
+.hp{display:inline-flex;gap:6px;font-size:12px}
+.hp i{font-style:normal;padding:1px 7px;background:rgba(255,255,255,.08)}
+.hp i.ar{color:var(--warn)} .hp i.sh{color:var(--ally)}
+.patch{border-left:3px solid var(--line);padding:4px 0 4px 10px;margin:8px 0}
+.patch .ph{font-size:12px;color:var(--muted);display:flex;gap:8px;align-items:center}
+.patch .dev{font-size:12px;color:var(--muted);margin:4px 0;font-style:italic}
+.patch .gt{font-weight:700;font-size:13px;margin-top:4px}
+.patch ul{margin:2px 0;padding-left:18px;font-size:13px}
+.patch li.up{color:var(--good)} .patch li.down{color:var(--bad)}
+.patch li.up::marker{content:"▲ "} .patch li.down::marker{content:"▼ "}
 ::-webkit-scrollbar{width:8px;height:8px} ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18)} ::-webkit-scrollbar-track{background:transparent}
 </style>
 </head>
@@ -265,9 +298,16 @@ hr{border:0;border-top:1px solid var(--line);margin:8px 0}
   <div id="pickList"></div>
 </div>
 
+<!-- 英雄卡片 -->
+<aside id="heroCard" role="dialog" aria-label="英雄简介" aria-hidden="true">
+  <div id="hcHead"><div><h2 id="hcName"></h2><div class="meta" id="hcMeta"></div></div><span class="spacer"></span><button id="hcClose" aria-label="关闭">关闭</button></div>
+  <div id="hcBody"></div>
+</aside>
+
 <div id="toast"></div>
 
 <script src="data.js"></script>
+<script src="guides.js"></script>
 <script>
 'use strict';
 /* ---------- 工具 ---------- */
@@ -347,9 +387,86 @@ async function checkRoster(){
   }catch{ /* 离线就算了 */ }
 }
 
+/* ---------- 英雄卡片：上手要点 / 克制 / 技能 / 最近改动 ---------- */
+const GUIDES = window.OWPICK_GUIDES || {};
+const RECENT_DAYS = 21;
+// 在线数据可能是旧版本、没有技能和补丁字段，这时退回本地 data.js 里的
+const heroInfo = id => (DATA.info && DATA.info[id]) || window.OWPICK_DATA?.info?.[id] || null;
+const heroPatches = id => (DATA.patches || window.OWPICK_DATA?.patches || {})[id] || [];
+const patchMode = () => cfg.slots >= 6 ? '6v6' : '5v5';
+/** 当前模式（5v5 / 6v6）下的改动，错误修正两种模式都算 */
+const modePatches = id => heroPatches(id).filter(p=>p.m===patchMode() || p.m==='all');
+const daysAgo = d => (Date.now() - new Date(d+'T00:00:00').getTime()) / 864e5;
+/** 改动方向汇总：>0 偏加强，<0 偏削弱 */
+const patchDir = p => p.g.reduce((s,g)=>s + g[1].reduce((t,l)=>t+(l[1]||0), 0), 0);
+function recentTag(id){
+  const ps = modePatches(id).filter(p=>p.k==='balance' && daysAgo(p.d) <= RECENT_DAYS);
+  if(!ps.length) return '';
+  const d = ps.reduce((s,p)=>s+patchDir(p), 0);
+  const [cls, txt] = d>0 ? ['up','近期加强'] : d<0 ? ['down','近期削弱'] : ['','近期调整'];
+  return `<span class="tag patch ${cls}" title="${ps[0].d} 平衡性改动，点名字看详情">${txt}</span>`;
+}
+let cardHero = null;
+function openCard(id){
+  const h = H[id]; if(!h) return;
+  closePicker(); cardHero = id;
+  const info = heroInfo(id), g = GUIDES[id];
+  $('#hcHead').className = h.role;
+  $('#hcName').textContent = h.cn;
+  const hp = info && info.hp;
+  $('#hcMeta').innerHTML = `${ROLE_CN[h.role]||''}${h.en && h.en!==h.cn ? ' · '+esc(h.en) : ''}`
+    + (hp ? ` · <span class="hp"><i>生命 ${hp.health}</i>${hp.armor?`<i class="ar">护甲 ${hp.armor}</i>`:''}${hp.shields?`<i class="sh">护盾 ${hp.shields}</i>`:''}</span>` : '');
+  let html = '';
+  if(g){
+    html += `<section class="hc-sec"><h3>快速上手</h3>${g.tag?`<div class="hc-tag">${esc(g.tag)}</div>`:''}
+      <ul class="hc-tips">${(g.tips||[]).map(t=>`<li>${esc(t)}</li>`).join('')}</ul></section>`;
+  }
+  // 克制关系：直接用克制矩阵算
+  const others = HEROES.filter(x=>x.id!==id).map(x=>[x.id, M(id, x.id)]).filter(p=>p[1]!=null);
+  if(others.length){
+    const good = others.filter(p=>p[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,4);
+    const bad = others.filter(p=>p[1]<0).sort((a,b)=>a[1]-b[1]).slice(0,4);
+    html += `<section class="hc-sec"><h3>克制关系 <span class="sub">对局统计</span></h3>
+      <div class="chips" style="margin:0 0 4px"><span class="small muted">擅长打</span>${good.map(p=>chip(p[0],'good',p[1])).join('')||'<span class="small muted">无</span>'}</div>
+      <div class="chips" style="margin:0"><span class="small muted">怕</span>${bad.map(p=>chip(p[0],'bad',p[1])).join('')||'<span class="small muted">无</span>'}</div></section>`;
+  }
+  // 最近改动
+  const mode = patchMode(), all = heroPatches(id), ps = modePatches(id);
+  html += `<section class="hc-sec"><h3>最近改动 <span class="sub">${mode} · 官方补丁说明</span></h3>`;
+  if(ps.length){
+    html += ps.map(p=>{
+      const dir = patchDir(p);
+      const badge = p.k==='fix' ? '<span class="tag patch">错误修正</span>' : dir>0 ? '<span class="tag patch up">偏加强</span>' : dir<0 ? '<span class="tag patch down">偏削弱</span>' : '<span class="tag patch">调整</span>';
+      return `<div class="patch"><div class="ph"><b>${esc(p.d)}</b>${daysAgo(p.d)<=RECENT_DAYS?'<span class="small" style="color:var(--accent)">新</span>':''}${badge}</div>
+        ${p.dev?`<div class="dev">${esc(p.dev)}</div>`:''}
+        ${p.g.map(g=>`${g[0]?`<div class="gt">${esc(g[0])}</div>`:''}<ul>${g[1].map(l=>`<li class="${l[1]>0?'up':l[1]<0?'down':''}">${esc(l[0])}</li>`).join('')}</ul>`).join('')}</div>`;
+    }).join('') + '<p class="small muted">▲▼ 是按数值变化粗略判断的加强 / 削弱，仅供参考。</p>';
+  }else{
+    html += `<p class="small muted">${all.length ? `最近几次补丁里没有 ${mode} 模式下的改动。` : '最近几次补丁里没有这个英雄的改动。'}</p>`;
+  }
+  html += '</section>';
+  if(info && info.ab && info.ab.length){
+    html += `<details class="hc-sec"${g?'':' open'}><summary>技能（${info.ab.length}）</summary>
+      <div class="hc-ab" style="margin-top:6px">${info.ab.map(a=>`<b>${esc(a[0])}</b><span>${esc(a[1])}</span>`).join('')}</div></details>`;
+  }
+  if(!g && !info) html += '<p class="small muted">暂时没有这个英雄的简介。</p>';
+  $('#hcBody').innerHTML = html; $('#hcBody').scrollTop = 0;
+  const card = $('#heroCard'); card.classList.add('open'); card.setAttribute('aria-hidden', 'false');
+}
+function closeCard(){ cardHero = null; const c = $('#heroCard'); c.classList.remove('open'); c.setAttribute('aria-hidden', 'true'); }
+$('#hcClose').onclick = closeCard;
+// 点任何带 data-hero 的英雄名 / 标签都能打开卡片
+document.addEventListener('click', e=>{
+  const t = e.target.closest('[data-hero]');
+  if(t){ e.stopPropagation(); openCard(t.dataset.hero); return; }
+  // 点顶栏（比如切 5v5 / 6v6）不关卡片，方便对照两种模式的改动
+  if(cardHero && !e.target.closest('#heroCard, #picker, header')) closeCard();
+});
+
 /* ---------- 截图与识别 ---------- */
 const TS = 48, FS = 24;         // 缩略图尺寸 / 特征尺寸
 const TH_HI = 0.88, TH_LO = 0.72; // 置信度阈值
+const DEAD_HI = 0.55, DEAD_LO = 0.40; // 阵亡头像（只比外圈轮廓）的阈值
 let src = null;                 // 当前截图 canvas
 let templates = [];             // {hero, url, feat}
 const fcv = document.createElement('canvas'); fcv.width = fcv.height = FS;
@@ -367,6 +484,28 @@ function feature(canvas){
   let n = 0; for(let i=0;i<v.length;i++){ v[i]-=m; n+=v[i]*v[i]; }
   n = Math.sqrt(n)||1; for(let i=0;i<v.length;i++) v[i]/=n;
   return v;
+}
+/* 阵亡头像：中间盖着白色骷髅、整体变暗发红。
+   这时只看外圈轮廓（挖掉中心、转灰度），不受骷髅和红色滤镜影响 */
+const RING = (()=>{ const m=[], c=(FS-1)/2; for(let y=0;y<FS;y++) for(let x=0;x<FS;x++) m.push(Math.hypot(x-c,y-c) > FS*0.30); return m; })();
+function ringFeature(canvas){
+  fctx.clearRect(0,0,FS,FS); fctx.drawImage(canvas, 0,0,canvas.width,canvas.height, 0,0,FS,FS);
+  const d = fctx.getImageData(0,0,FS,FS).data, v = [];
+  for(let i=0;i<RING.length;i++) if(RING[i]){ const k=i*4; v.push(0.299*d[k]+0.587*d[k+1]+0.114*d[k+2]); }
+  let m = 0; for(const x of v) m+=x; m/=v.length;
+  let n = 0; for(let i=0;i<v.length;i++){ v[i]-=m; n+=v[i]*v[i]; }
+  n = Math.sqrt(n)||1; return Float32Array.from(v, x=>x/n);
+}
+function isDead(canvas){
+  fctx.clearRect(0,0,FS,FS); fctx.drawImage(canvas, 0,0,canvas.width,canvas.height, 0,0,FS,FS);
+  const d = fctx.getImageData(0,0,FS,FS).data, c = (FS-1)/2;
+  let white=0, nc=0, bright=0, no=0;
+  for(let y=0;y<FS;y++) for(let x=0;x<FS;x++){
+    const k=(y*FS+x)*4, r=Math.hypot(x-c,y-c), mx=Math.max(d[k],d[k+1],d[k+2]), mn=Math.min(d[k],d[k+1],d[k+2]);
+    if(r < FS*0.22){ nc++; if(mn>150 && mx-mn<60) white++; }
+    else if(r > FS*0.35){ no++; bright += (d[k]+d[k+1]+d[k+2])/3; }
+  }
+  return white/nc >= 0.25 && bright/no < 80; // 中间大片白（骷髅）+ 外圈很暗
 }
 function dot(a, b){ let s=0; for(let i=0;i<a.length;i++) s+=a[i]*b[i]; return s; }
 function cropThumb(box, dx=0, dy=0, target){
@@ -388,27 +527,35 @@ function boxesFor(team, rects, n, W, Hh){
 }
 function matchBox(box){
   const thumb = cropThumb(box);
-  if(!templates.length) return {thumb, hero:'', score:null};
+  const dead = isDead(thumb);
+  if(!templates.length) return {thumb, hero:'', score:null, dead};
   // 在 ±15% 范围内平移搜索，容忍校准框画得不够准
   const step = Math.max(1, Math.round((box[2]-box[0])*0.05));
   const best = {};
   for(let oy=-3;oy<=3;oy++) for(let ox=-3;ox<=3;ox++){
-    const q = feature(ox||oy ? cropThumb(box, ox*step, oy*step, tmp) : thumb);
-    for(const t of templates){ const s = dot(q, t.feat); if(!(best[t.hero] >= s)) best[t.hero] = s; }
+    const c = ox||oy ? cropThumb(box, ox*step, oy*step, tmp) : thumb;
+    const q = dead ? ringFeature(c) : feature(c);
+    for(const t of templates){ const s = dot(q, dead ? t.ring : t.feat); if(!(best[t.hero] >= s)) best[t.hero] = s; }
   }
-  let hero='', score=-1;
-  for(const [k,v] of Object.entries(best)) if(v>score){ score=v; hero=k; }
-  return {thumb, hero, score};
+  let hero='', score=-1, second=-1;
+  for(const [k,v] of Object.entries(best)){
+    if(v>score){ second=score; score=v; hero=k; } else if(v>second) second=v;
+  }
+  return {thumb, hero, score, dead, margin: score-second};
 }
 function recognizeAll(keepManual){
   if(!src || !cfg.rects) return;
   for(const team of ['ally','enemy']){
     boxesFor(team, cfg.rects, cfg.slots, src.width, src.height).forEach((box,i)=>{
-      const s = state[team][i], r = matchBox(box);
-      s.thumb = r.thumb; s.thumbUrl = r.thumb.toDataURL();
+      const s = state[team][i], r = matchBox(box), prev = s.hero;
+      s.thumb = r.thumb; s.thumbUrl = r.thumb.toDataURL(); s.dead = r.dead;
       if(keepManual && s.manual) return;
-      s.manual = false; s.score = r.score;
-      s.hero = (r.hero && r.score >= TH_LO) ? r.hero : '';
+      s.manual = false; s.score = r.score; s.kept = false;
+      // 阵亡时只能靠外圈轮廓认，分数天然偏低，单独用一套阈值；还要和第二名拉开差距才算有把握
+      s.sure = r.dead ? (r.score >= DEAD_HI && r.margin >= 0.2) : r.score >= TH_HI;
+      s.hero = (r.hero && r.score >= (r.dead ? DEAD_LO : TH_LO)) ? r.hero : '';
+      // 阵亡又认不出：先沿用这个格子上一张截图的英雄，并提示确认
+      if(r.dead && !s.hero && prev){ s.hero = prev; s.kept = true; s.score = null; }
     });
   }
 }
@@ -418,7 +565,7 @@ function loadImg(url){ return new Promise((res,rej)=>{ const i=new Image(); i.on
 async function loadTemplates(list){
   const out = [];
   for(const t of list){
-    try{ const img = await loadImg(t.url); const c = newCanvas(TS); c.getContext('2d').drawImage(img,0,0,TS,TS); out.push({hero:t.hero, url:t.url, feat:feature(c)}); }catch{}
+    try{ const img = await loadImg(t.url); const c = newCanvas(TS); c.getContext('2d').drawImage(img,0,0,TS,TS); out.push({hero:t.hero, url:t.url, feat:feature(c), ring:ringFeature(c)}); }catch{}
   }
   return out;
 }
@@ -433,7 +580,7 @@ function learn(hero, thumb){
   const same = templates.filter(t=>t.hero===hero);
   if(same.some(t=>dot(t.feat, feat) > 0.97)) return false; // 已经有几乎一样的
   if(same.length >= 12) templates.splice(templates.indexOf(same[0]), 1);
-  templates.push({hero, url:thumb.toDataURL('image/png'), feat});
+  templates.push({hero, url:thumb.toDataURL('image/png'), feat, ring:ringFeature(thumb)});
   return true;
 }
 function updateTplBadge(){
@@ -455,7 +602,7 @@ function resizeSlots(n){
 /* ---------- 渲染 ---------- */
 const TEAM_CN = {ally:'我方', enemy:'敌方'};
 /** 这个格子是否需要用户确认（识别不确定或没认出来） */
-const needsCheck = s => !!s.thumbUrl && !s.manual && (!s.hero || s.score < TH_HI);
+const needsCheck = s => !!s.thumbUrl && !s.manual && (!s.hero || s.kept || !s.sure);
 function renderTeam(team){
   const el = $('#'+team+'Slots'); el.innerHTML = '';
   state[team].forEach((s,i)=>{
@@ -465,10 +612,12 @@ function renderTeam(team){
     const thumb = s.thumbUrl ? `<img class="thumb" src="${s.thumbUrl}" alt="">` : `<div class="thumb">${i+1}</div>`;
     let conf = '';
     if(s.manual && s.hero) conf = '<span class="conf man">手动</span>';
-    else if(s.score!=null && s.hero) conf = `<span class="conf ${s.score>=TH_HI?'hi':'lo'}">相似度 ${Math.round(s.score*100)}%${s.score<TH_HI?' · 请确认':''}</span>`;
-    else if(s.thumbUrl && !s.manual) conf = `<span class="conf lo">${templates.length?'没认出来，请选择':'还没学过，请选择'}</span>`;
+    else if(s.kept && s.hero) conf = '<span class="conf lo">阵亡 · 沿用上次，请确认</span>';
+    else if(s.score!=null && s.hero) conf = `<span class="conf ${s.sure?'hi':'lo'}">${s.dead?'阵亡 · ':''}相似度 ${Math.round(s.score*100)}%${s.sure?'':' · 请确认'}</span>`;
+    else if(s.thumbUrl && !s.manual) conf = `<span class="conf lo">${s.dead?'阵亡 · ':''}${templates.length?'没认出来，请选择':'还没学过，请选择'}</span>`;
     else conf = '<span class="conf"></span>';
-    div.innerHTML = thumb + `<button class="pick${h?'':' empty'}" aria-label="${TEAM_CN[team]}第${i+1}位">${h?esc(h.cn):'选择英雄'}</button>` + conf;
+    div.innerHTML = thumb + `<button class="pick${h?'':' empty'}" aria-label="${TEAM_CN[team]}第${i+1}位">${h?esc(h.cn):'选择英雄'}</button>` + conf
+      + (h ? `<button class="info" data-hero="${h.id}" title="${esc(h.cn)} 简介">i</button>` : '');
     div.querySelector('.pick').addEventListener('click', e=>{
       if(picker.open && picker.team===team && picker.idx===i) closePicker();
       else openPicker(team, i, e.currentTarget);
@@ -547,7 +696,7 @@ document.addEventListener('pointerdown', e=>{
 function chip(id, cls, val){
   const h = H[id]; if(!h) return '';
   const v = val!=null ? ` ${val>0?'+':''}${val.toFixed(1)}` : '';
-  return `<span class="chip ${cls||''}"><span class="dot" style="background:var(--${h.role})"></span>${esc(h.cn)}${v}</span>`;
+  return `<span class="chip ${cls||''}" data-hero="${id}" title="查看 ${esc(h.cn)} 简介"><span class="dot" style="background:var(--${h.role})"></span>${esc(h.cn)}${v}</span>`;
 }
 /** 我方阵容各职业还缺几个（5 人 1-2-2，6 人 2-2-2），没有空位时返回 null */
 function allyNeeds(){
@@ -585,7 +734,7 @@ function renderRecs(){
     const bad = r.parts.filter(p=>p[1]<=-2).sort((a,b)=>a[1]-b[1]);
     const est = DATA.estimated && DATA.estimated.includes(r.h.id) ? ' <span class="small muted">(估算)</span>' : '';
     return `<div class="rec"><div class="rank">${i+1}</div>
-      <div><span class="hname">${esc(r.h.cn)}</span> <span class="small muted">${ROLE_CN[r.h.role]}</span>${est}${needs ? (needs[r.h.role]>0 ? '<span class="tag need">补位</span>' : '<span class="tag full">'+ROLE_CN[r.h.role]+'已满</span>') : ''}</div>
+      <div><span class="hname" data-hero="${r.h.id}" title="查看简介">${esc(r.h.cn)}</span> <span class="small muted">${ROLE_CN[r.h.role]}</span>${est}${recentTag(r.h.id)}${needs ? (needs[r.h.role]>0 ? '<span class="tag need">补位</span>' : '<span class="tag full">'+ROLE_CN[r.h.role]+'已满</span>') : ''}</div>
       <div class="score ${r.score>=0?'pos':'neg'}">${r.score>=0?'+':''}${r.score.toFixed(1)}</div>
       <div class="chips">${good.length?'<span class="small muted">克制</span>'+good.map(p=>chip(p[0],'good',p[1])).join(''):''}
         ${bad.length?'<span class="small muted">怕</span>'+bad.map(p=>chip(p[0],'bad',p[1])).join(''):''}
@@ -741,6 +890,7 @@ document.addEventListener('keydown', e=>{
   const calOpen = $('#calModal').classList.contains('open'), setOpen = $('#setModal').classList.contains('open');
   if(e.key==='Escape'){
     if(picker.open) closePicker();
+    else if(cardHero) closeCard();
     else if(setOpen) $('#setClose').click();
     else if(calOpen) $('#calCancel').click();
     return;
@@ -772,6 +922,7 @@ function setMode(n){
   cfg.slots = n; cfg.rects = cfg.rectsBy[n] || null; saveCfg();
   resizeSlots(n); renderPreview();
   if(src && cfg.rects) runRecognize(true); else renderAll();
+  if(cardHero) openCard(cardHero); // 卡片里的改动按模式区分，跟着刷新
   toast(`已切换到 ${n}v${n}` + (cfg.rects ? '' : '，粘贴截图后需要先框一次头像位置'));
 }
 document.querySelectorAll('#modeSeg button').forEach(b=>b.onclick=()=>setMode(+b.dataset.n));

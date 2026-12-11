@@ -87,10 +87,203 @@ def fetch_page(slug, cache):
     return html, True
 
 
+# ---------- 繁转简 ----------
+# t2s.json 由 OpenCC 词典整理（单字表 + 少量词组），只用标准库就能转换
+# 台服 → 国服 的游戏用语（英雄名另外按 CN 表替换）
+TERMS = {
+    "肉盾型": "重装", "攻擊型": "输出", "輔助型": "支援", "肉盾": "重装",
+    "開發者註解：": "", "開發者評論：": "",
+    "終極技": "终极技能", "鬥技場": "角斗领域", "鬥陣特攻": "守望先锋", "開發者評論": "设计师观点",
+}
+
+
+# OpenCC 当作异体字保留、但国服不用的字
+CHAR_FIX = {"覈": "核", "砲": "炮", "纔": "才", "裏": "里", "着": "着", "綫": "线", "麪": "面", "牀": "床", "羣": "群"}
+
+
+class T2S:
+    def __init__(self, extra=None):
+        with open(os.path.join(HERE, "t2s.json"), encoding="utf-8") as f:
+            t = json.load(f)
+        c = t["chars"]
+        self.chars = {c[i]: c[i + 1] for i in range(0, len(c), 2)}
+        self.chars.update(CHAR_FIX)
+        self.phr = dict(t["phrases"])
+        self.phr.update(TERMS)
+        self.phr.update(extra or {})
+        self.maxlen = max(map(len, self.phr))
+
+    def __call__(self, s):
+        out, i, n = [], 0, len(s)
+        while i < n:
+            for L in range(min(self.maxlen, n - i), 1, -1):
+                v = self.phr.get(s[i:i + L])
+                if v is not None:
+                    out.append(v)
+                    i += L
+                    break
+            else:
+                out.append(self.chars.get(s[i], s[i]))
+                i += 1
+        return "".join(out)
+
+
+def strip_tags(s):
+    s = re.sub(r"<[^>]+>", "", s)
+    for a, b in (("&nbsp;", " "), ("&amp;", "&"), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", '"'), ("&#39;", "'")):
+        s = s.replace(a, b)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+# ---------- 英雄详情（OverFast） ----------
+def fetch_details(ids, conv, old):
+    """{id: {hp:{health,armor,shields}, ab:[[技能名, 说明], ...]}}；取不到的沿用旧数据。"""
+    out = {}
+    for i, k in enumerate(ids):
+        try:
+            d = json.loads(get(f"{OVERFAST}/heroes/{k}?locale=zh-tw"))
+            hp = d.get("hitpoints") or {}
+            out[k] = {
+                "hp": {x: hp.get(x, 0) for x in ("health", "armor", "shields")},
+                "ab": [[conv(a["name"]), conv(strip_tags(a.get("description", "")))] for a in d.get("abilities", [])],
+            }
+        except Exception as e:
+            print(f"  {k} 详情获取失败（{e}），沿用旧数据")
+            if k in old:
+                out[k] = old[k]
+        time.sleep(0.3)
+        if (i + 1) % 10 == 0:
+            print(f"  [{i + 1}/{len(ids)}]")
+    return out
+
+
+# ---------- 补丁说明（暴雪官网 zh-tw） ----------
+PN = "https://overwatch.blizzard.com/zh-tw/news/patch-notes/"
+LOWER_BETTER = ("冷卻", "延遲", "散佈", "擴散", "消耗", "受到的傷害", "受到傷害", "裝填時間", "施放時間", "恢復時間", "後搖", "前搖", "充能時間", "自身傷害", "命中區域", "準備時間", "啟動時間", "所需", "鎖定時間", "蓄力時間", "引爆時間", "衰退")
+HIGHER_BETTER = ("傷害", "治療", "生命值", "護甲", "裝甲", "護盾", "竊取", "超量治療", "射速", "彈藥", "昏迷", "數量", "持續時間", "範圍", "半徑", "速度", "彈匣", "距離", "減傷", "射速", "加成")
+
+
+def line_dir(text):
+    """粗略判断一条改动是加强(1)、削弱(-1)还是看不出(0)。"""
+    m = re.search(r"從[^\d從]{0,4}([\d.]+)[^從]*?(?:提高|降低|增加|減少|縮短|延長|縮小|擴大|降|升|調整|改)[^\d]{0,3}(?:至|為|到)[^\d]{0,4}([\d.]+)", text)
+    if not m:
+        return 0
+    try:
+        a, b = float(m.group(1)), float(m.group(2))
+    except ValueError:
+        return 0
+    if a == b:
+        return 0
+    up = 1 if b > a else -1
+    if any(w in text for w in LOWER_BETTER):
+        return -up
+    if any(w in text for w in HIGHER_BETTER):
+        return up
+    return 0
+
+
+def parse_hero_block(b):
+    name = re.search(r'PatchNotesHeroUpdate-name">([^<]*)<', b)
+    dev = re.search(r'PatchNotesHeroUpdate-dev">(.*?)</div>', b, re.S)
+    groups = []
+    g = re.search(r'PatchNotesHeroUpdate-generalUpdates">(.*?)</div>', b, re.S)
+    if g:
+        # 通用改动里可能有多段 <p><strong>小标题</strong></p><ul>…</ul>
+        for part in re.split(r"(?=<p>)", g.group(1)):
+            lis = [strip_tags(x) for x in re.findall(r"<li>(.*?)</li>", part, re.S)]
+            title = strip_tags(part.split("<ul>")[0])
+            if lis or title:
+                groups.append([title, lis])
+    for a in re.findall(r'PatchNotesAbilityUpdate-name">(.*?)</div>\s*<div class="PatchNotesAbilityUpdate-detailList">(.*?)</div>', b, re.S):
+        groups.append([strip_tags(a[0]), [strip_tags(x) for x in re.findall(r"<li>(.*?)</li>", a[1], re.S)]])
+    return (strip_tags(name.group(1)) if name else ""), (strip_tags(dev.group(1)) if dev else ""), groups
+
+
+def parse_patch_page(html):
+    """返回 [(日期, 标题, [(英雄名, 模式, 类型, 开发者说明, 改动分组), ...]), ...]"""
+    patches = []
+    for p in html.split('class="PatchNotes-patch ')[1:]:
+        pid = re.search(r'id="patch-(\d{4}-\d{2}-\d{2})', p)
+        title = re.search(r'PatchNotes-patchTitle">([^<]*)<', p)
+        if not pid:
+            continue
+        ctx, items = "5v5", []
+        for sec in re.split(r'<div class="PatchNotes-section ', p)[1:]:
+            kind = sec.split('"', 1)[0]
+            st = re.search(r'PatchNotes-sectionTitle">([^<]*)<', sec)
+            st = strip_tags(st.group(1)) if st else ""
+            if "hero_update" not in kind:
+                if "6v6" in st:
+                    ctx = "6v6"
+                elif "5v5" in st or st == "英雄更新":
+                    ctx = "5v5"
+                elif "鬥技場" in st:
+                    ctx = "stadium"
+                elif kind.endswith("generic_update"):
+                    ctx = "other"
+                continue
+            if "鬥技場" in st or ctx == "stadium":
+                continue
+            typ, mode = "balance", (ctx if ctx in ("5v5", "6v6") else "5v5")
+            if "修正" in st:
+                typ, mode = "fix", "all"
+            for b in sec.split('<div class="PatchNotesHeroUpdate">')[1:]:
+                name, dev, groups = parse_hero_block(b)
+                if name and (groups or dev):
+                    items.append((name, mode, typ, dev, groups))
+        patches.append((pid.group(1), strip_tags(title.group(1)) if title else "", items))
+    return patches
+
+
+def fetch_patches(name2id, conv, months=3, keep=3):
+    """每个英雄保留最近 keep 次改动：{id: [{d, t, m, k, dev, g:[[标题, [[改动, 方向], ...]], ...]}, ...]}"""
+    today = datetime.date.today()
+    urls = [PN]
+    y, m = today.year, today.month
+    for _ in range(months - 1):
+        y, m = (y, m - 1) if m > 1 else (y - 1, 12)
+        urls.append(f"{PN}live/{y}/{m:02d}/")
+    seen, out, unknown = set(), {}, set()
+    for u in urls:
+        try:
+            html = get(u)
+        except Exception as e:
+            print(f"  补丁页获取失败 {u}：{e}")
+            continue
+        for date, title, items in parse_patch_page(html):
+            if date in seen:
+                continue
+            seen.add(date)
+            for name, mode, typ, dev, groups in items:
+                hid = name2id.get(re.sub(r"[\s:：.·\-]", "", name).lower())
+                if not hid:
+                    unknown.add(name)
+                    continue
+                out.setdefault(hid, []).append({
+                    "d": date, "t": conv(title), "m": mode, "k": typ, "dev": conv(dev),
+                    "g": [[conv(gt), [[conv(x), line_dir(x)] for x in lis]] for gt, lis in groups],
+                })
+        time.sleep(1)
+    if unknown:
+        print("  补丁里有认不出的英雄名：", "、".join(sorted(unknown)))
+    for hid in out:
+        out[hid].sort(key=lambda e: e["d"], reverse=True)
+        # 同一天 5v5 / 6v6 各算一条；只保留最近 keep 个日期
+        dates = sorted({e["d"] for e in out[hid]}, reverse=True)[:keep]
+        out[hid] = [e for e in out[hid] if e["d"] in dates]
+    return out, len(seen)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cache", help="页面缓存目录")
+    ap.add_argument("--no-info", action="store_true", help="不更新英雄技能 / 补丁改动（沿用旧数据）")
     args = ap.parse_args()
+    try:
+        with open(os.path.join(HERE, "data.json"), encoding="utf-8") as f:
+            old = json.load(f)
+    except Exception:
+        old = {}
 
     print("获取英雄名单…")
     en = json.loads(get(f"{OVERFAST}/heroes?locale=en-us"))
@@ -141,7 +334,23 @@ def main():
         return 1
 
     ids = [h["id"] for h in heroes]
-    matrix = [[(round(M[a][b], 1) if b in M[a] else None) for b in ids] for a in ids]
+    info, patches, npatch = old.get("info", {}), old.get("patches", {}), 0
+    if not args.no_info:
+        names = {}
+        for h in heroes:
+            for n in (h["en"], h["cn"], tw.get(h["id"], "")):
+                if n:
+                    names[re.sub(r"[\s:：.·\-]", "", n).lower()] = h["id"]
+        conv = T2S({tw[h["id"]]: h["cn"] for h in heroes if len(tw.get(h["id"], "")) >= 2 and tw[h["id"]] != h["cn"]})
+        print("获取英雄技能…")
+        info = fetch_details(ids, conv, info)
+        print("获取补丁说明…")
+        p, npatch = fetch_patches(names, conv)
+        if npatch:
+            patches = p
+        else:
+            print("  没取到任何补丁，沿用旧数据")
+    matrix =[[(round(M[a][b], 1) if b in M[a] else None) for b in ids] for a in ids]
     data = {
         "version": 1,
         "updated": datetime.date.today().isoformat(),
@@ -150,6 +359,8 @@ def main():
         "matrix": matrix,
         "estimated": estimated,
         "nodata": nodata,
+        "info": info,
+        "patches": patches,
     }
     with open(os.path.join(HERE, "data.json"), "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
