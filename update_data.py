@@ -183,6 +183,7 @@ def fetch_maps(sitemap, keymap, cache):
 TERMS = {
     "肉盾型": "重装", "攻擊型": "输出", "輔助型": "支援", "肉盾": "重装",
     "開發者註解：": "", "開發者評論：": "",
+    "閃光彈": "闪光弹",  # 猎空台服叫「閃光」，不加这条会被转成「猎空弹」
     "終極技": "终极技能", "鬥技場": "角斗领域", "鬥陣特攻": "守望先锋", "開發者評論": "设计师观点",
 }
 
@@ -226,17 +227,90 @@ def strip_tags(s):
 
 
 # ---------- 英雄详情（OverFast） ----------
+CNSITE = "https://ow.blizzard.cn"
+
+
+def fetch_cn_heroes():
+    """国服官网（网易）的英雄配置：{去掉 - 的英雄 id: 配置}，技能和威能都是国服原文。
+    官网是单页应用，配置文件名带哈希，先从英雄页找到页面脚本，再从脚本里找配置文件地址。"""
+    try:
+        html = get(f"{CNSITE}/heroes/ana/")
+        js = re.search(r'src="(https://[^"]+?/js/heroes/ana/index_[0-9a-f]+\.js)"', html).group(1)
+        cfg = re.search(r'"(static/heroConfigs_[0-9a-f]+\.json)"', get(js)).group(1)
+        base = js.split("/js/heroes/")[0] + "/"
+        heroes = json.loads(get(base + cfg))["heroConfigs"]
+        print(f"  国服官网：{len(heroes)} 名英雄")
+        return {norm(h["id"]): h for h in heroes}
+    except Exception as e:
+        print(f"  国服官网数据获取失败（{e}），技能和威能改用台服文字转简体")
+        return {}
+
+
+# 国服官网漏掉的技能：英雄 id: [(插入位置, 技能名, 说明), ...]，官网已经有同名技能就不补
+CN_AB_FIX = {
+    "cassidy": [(2, "闪光弹", "阻碍面前的敌人，使其减速并无法使用位移技能")],
+    "anran": [(99, "点燃", "火焰攻击命中敌人会使其燃烧（被动）")],
+}
+
+
+def fix_cn_abilities(k, ab, n_overfast):
+    for i, name, desc in CN_AB_FIX.get(k, []):
+        if all(a[0] != name for a in ab):
+            ab.insert(min(i, len(ab)), [name, desc])
+    if len(ab) < n_overfast:
+        print(f"  注意：国服官网 {k} 只有 {len(ab)} 个技能，OverFast 有 {n_overfast} 个，可能漏了，可以补进 CN_AB_FIX")
+    return ab
+
+
+CN_PERK_KEYS = (("minor", "MinorPerk1"), ("minor", "MinorPerk2"), ("major", "MajorPerk1"), ("major", "MajorPerk2"))
+
+
+def fetch_perks(k, tw, cn, conv):
+    """威能：[[级别 minor/major, 英文名, 中文名, 说明, 图标], ...]。
+    中文优先用国服官网原文，没有才用台服转简体；英文名用来对应 perks.js 里的推荐规则（两边顺序一致）。"""
+    try:
+        en = json.loads(get(f"{OVERFAST}/heroes/{k}?locale=en-us")).get("perks") or {}
+    except Exception as e:
+        print(f"  {k} 英文威能获取失败（{e}）")
+        en = {}
+    en_names = [x["name"] for t in ("minor", "major") for x in (en.get(t) or [])]
+    cn_perks = [((cn or {}).get(key) or [None])[0] for _, key in CN_PERK_KEYS]
+    if all(cn_perks):
+        if len(en_names) != 4:
+            en_names = [""] * 4   # 英文名对不上就不给推荐，只显示说明
+        return [[t, n, strip_tags(p.get("Name", "")), strip_tags(p.get("Description", "")), p.get("IconUri", "")]
+                for (t, _), n, p in zip(CN_PERK_KEYS, en_names, cn_perks)]
+    out = []
+    for tier in ("minor", "major"):
+        a, b = en.get(tier) or [], tw.get(tier) or []
+        if len(a) != len(b):
+            return None
+        for x, y in zip(a, b):
+            out.append([tier, x["name"], conv(y["name"]), conv(strip_tags(y.get("description", ""))), y.get("icon", "")])
+    return out or None
+
+
 def fetch_details(ids, conv, old):
-    """{id: {hp:{health,armor,shields}, ab:[[技能名, 说明], ...]}}；取不到的沿用旧数据。"""
+    """{id: {hp:{health,armor,shields}, ab:[[技能名, 说明], ...], pk:[威能...]}}；取不到的沿用旧数据。
+    技能和威能优先用国服官网原文，生命值用 OverFast。"""
+    cnsite = fetch_cn_heroes()
     out = {}
     for i, k in enumerate(ids):
         try:
             d = json.loads(get(f"{OVERFAST}/heroes/{k}?locale=zh-tw"))
             hp = d.get("hitpoints") or {}
-            out[k] = {
-                "hp": {x: hp.get(x, 0) for x in ("health", "armor", "shields")},
-                "ab": [[conv(a["name"]), conv(strip_tags(a.get("description", "")))] for a in d.get("abilities", [])],
-            }
+            cn = cnsite.get(norm(k))
+            ab = [[strip_tags(a.get("name", "")), strip_tags(a.get("desc", ""))] for a in (cn or {}).get("skillIntros") or []]
+            if ab:
+                ab = fix_cn_abilities(k, ab, len(d.get("abilities", [])))
+            else:
+                ab = [[conv(a["name"]), conv(strip_tags(a.get("description", "")))] for a in d.get("abilities", [])]
+            out[k] = {"hp": {x: hp.get(x, 0) for x in ("health", "armor", "shields")}, "ab": ab}
+            pk = fetch_perks(k, d.get("perks") or {}, cn, conv)
+            if pk:
+                out[k]["pk"] = pk
+            elif (old.get(k) or {}).get("pk"):
+                out[k]["pk"] = old[k]["pk"]
         except Exception as e:
             print(f"  {k} 详情获取失败（{e}），沿用旧数据")
             if k in old:

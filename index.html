@@ -165,6 +165,21 @@ hr{border:0;border-top:1px solid var(--line);margin:8px 0}
 .hc-ab{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:13px}
 .hc-ab b{white-space:nowrap}
 .hc-ab span{color:var(--muted)}
+.perkline{grid-column:2/4;display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:3px;cursor:pointer}
+.perkline .pk b{font-weight:600}
+.perkline:hover .pk b{text-decoration:underline;text-underline-offset:3px}
+.pk-tier{margin:4px 0 10px}
+.pk-tl{font-size:12px;color:var(--muted);margin-bottom:4px;display:flex;gap:8px;align-items:baseline}
+.perk{display:grid;grid-template-columns:32px 1fr;gap:8px;padding:6px 8px;border-left:3px solid transparent;background:rgba(255,255,255,.04);margin-bottom:4px}
+.pk-tier.has .perk:not(.on){opacity:.6}
+.perk.on{border-left-color:var(--accent);background:rgba(249,158,26,.12)}
+.perk .pi{width:32px;height:32px}
+.perk .pi img{width:32px;height:32px;display:block}
+.perk .pn{display:flex;flex-wrap:wrap;align-items:center;row-gap:2px}
+.perk .pn b{margin-right:2px}
+.perk .pd{font-size:13px;color:var(--muted)}
+.perk .pw{font-size:12px;margin-top:3px}
+.tag.pick{background:var(--accent);color:#1a1205;font-weight:700}
 details.hc-sec>summary{cursor:pointer;font:italic 800 15px var(--fh);color:var(--accent);letter-spacing:.5px;list-style-position:inside}
 .hp{display:inline-flex;gap:6px;font-size:12px}
 .hp i{font-style:normal;padding:1px 7px;background:rgba(255,255,255,.08)}
@@ -330,6 +345,7 @@ details.hc-sec>summary{cursor:pointer;font:italic 800 15px var(--fh);color:var(-
 
 <script src="data.js"></script>
 <script src="guides.js"></script>
+<script src="perks.js"></script>
 <script>
 'use strict';
 /* ---------- 工具 ---------- */
@@ -516,6 +532,8 @@ function openCard(id){
     html += `<section class="hc-sec"><h3>站位要点 <span class="sub">${m ? `${esc(m.cn)} · ${m.stadium?'角斗领域 ':''}${MODE_CN[m.mode]||''}` : '选了地图后会按地图模式补充建议'}</span></h3>
       <ul class="hc-tips">${pos?`<li>${esc(pos)}</li>`:''}${modeTip?`<li><b>${esc(MODE_CN[m.mode]||'')}图${SUB_CN[h.sub]?'·'+SUB_CN[h.sub]:''}：</b>${esc(modeTip)}</li>`:''}</ul></section>`;
   }
+  const pkHtml = perkSection(id);
+  if(pkHtml) html += `<section class="hc-sec" id="hcPerks">${pkHtml}</section>`;
   // 克制关系：直接用克制矩阵算
   const others = HEROES.filter(x=>x.id!==id).map(x=>[x.id, M(id, x.id)]).filter(p=>p[1]!=null);
   if(others.length){
@@ -558,6 +576,81 @@ document.addEventListener('click', e=>{
   // 点顶栏（比如切 5v5 / 6v6）不关卡片，方便对照两种模式的改动
   if(cardHero && !e.target.closest('#heroCard, #picker, #mapPicker, #btnMap, header')) closeCard();
 });
+
+/* ---------- 威能推荐：perks.js 里的经验规则 × 当前敌方阵容 / 我方阵容 / 地图 ---------- */
+const PERK_RULES = window.OWPICK_PERKS || {};
+const PERK_TRAITS = window.OWPICK_PERK_TRAITS || {};
+const ARCH_KEYS = ['map_poke', 'map_brawl', 'map_dive'];
+const PERK_CLOSE = 0.15;   // 同一级两个威能分差小于这个就算「均可」
+// 威能列表 [级别, 英文名, 中文名, 说明, 图标]；在线数据是旧版本时退回本地 data.js
+const heroPerks = id => (DATA.info && DATA.info[id] && DATA.info[id].pk) || window.OWPICK_DATA?.info?.[id]?.pk || null;
+function hasTrait(t, id){
+  const T = PERK_TRAITS[t], h = H[id];
+  return !!(T && h && (T.role ? h.role===T.role : (T.heroes||[]).includes(id)));
+}
+/** 条件 key 在当前局面下的值（敌我按人数，地图按 0 / ±1）和说明 */
+function perkCond(key, ctx){
+  const ally = key.startsWith('ally_'), t = ally ? key.slice(5) : key;
+  if(PERK_TRAITS[t]){
+    const hs = [...new Set(ally ? ctx.allies : ctx.enemies)].filter(id=>hasTrait(t, id));
+    return [hs.length, hs.length ? `${ally?'我方':'对面'}${PERK_TRAITS[t].cn}：${hs.map(id=>H[id].cn).join('、')}` : ''];
+  }
+  const m = ctx.map; if(!m) return [0, ''];
+  const ai = ARCH_KEYS.indexOf(key);
+  if(ai >= 0){
+    const v = (m.arch||[])[ai], d = v==null ? 0 : v >= 50.6 ? 1 : v <= 49.4 ? -1 : 0;
+    return [d, d ? `${m.cn}${ARCH_CN[ai]}${d>0?'偏强':'偏弱'}` : ''];
+  }
+  return key===m.mode ? [1, `${MODE_CN[key]||key}图`] : [0, ''];
+}
+/** 每一级（小 / 大威能）各算一遍：[{tier, ps:[...], best, close}]；没有威能数据返回 null */
+function perkPlan(id){
+  const pk = heroPerks(id); if(!pk || !pk.length) return null;
+  const rules = PERK_RULES[id] || {};
+  const ctx = {
+    enemies: state.enemy.map(s=>s.hero).filter(x=>H[x]),
+    allies: state.ally.map(s=>s.hero).filter(x=>H[x] && x!==id),
+    map: curMap(),
+  };
+  return ['minor', 'major'].map(tier=>{
+    const ps = pk.filter(p=>p[0]===tier).map(p=>{
+      const r = rules[p[1]], why = [];
+      let score = r ? r[0] : null;
+      if(r) for(const [k, w] of Object.entries(r[1]||{})){
+        const [v, txt] = perkCond(k, ctx);
+        if(v){ score += v*w; if(v*w > 0) why.push([v*w, txt]); }
+      }
+      return {en:p[1], cn:p[2], desc:p[3], icon:p[4], note:r ? r[2] : '', score, why:why.sort((a,b)=>b[0]-a[0]).map(x=>x[1])};
+    });
+    const sc = ps.filter(p=>p.score!=null);
+    if(sc.length < 2) return {tier, ps, best:null, close:true};
+    const best = sc.reduce((a,b)=>b.score > a.score ? b : a);
+    const close = sc.every(p=>p===best || best.score - p.score < PERK_CLOSE);
+    return {tier, ps, best, close};
+  });
+}
+const TIER_CN = {minor:'2 级 · 小威能', major:'3 级 · 大威能'};
+function perkSection(id){
+  const plan = perkPlan(id); if(!plan) return '';
+  const hasEnemy = state.enemy.some(s=>H[s.hero]);
+  const sub = (hasEnemy ? '按当前敌方阵容' + (curMap() ? '和地图' : '') : '还没选敌方英雄，先按通用情况') + ' · 经验规则';
+  return `<h3>威能推荐 <span class="sub">${sub}</span></h3>` + plan.map(t=>{
+    const pick = t.best && !t.close ? t.best : null;
+    return `<div class="pk-tier${pick?' has':''}"><div class="pk-tl">${TIER_CN[t.tier]}${t.best && t.close ? '<span>两个都行，看习惯</span>' : ''}</div>`
+      + t.ps.map(p=>{
+        const on = p===pick;
+        const why = on && p.why.length ? '（' + p.why.slice(0,2).join('；') + '）' : '';
+        return `<div class="perk${on?' on':''}"><span class="pi">${p.icon?`<img src="${esc(p.icon)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}</span>
+          <div><div class="pn"><b>${esc(p.cn)}</b>${on?'<span class="tag pick">推荐</span>':''}</div><div class="pd">${esc(p.desc)}</div>${p.note?`<div class="pw">${esc(p.note)}${esc(why)}</div>`:''}</div></div>`;
+      }).join('') + '</div>';
+  }).join('');
+}
+/** 推荐列表里的一行简要：小 / 大威能各选哪个 */
+function perkLine(id){
+  const plan = perkPlan(id); if(!plan || !plan.some(t=>t.best)) return '';
+  return `<div class="perkline small" data-hero="${id}" title="点开看威能说明和理由"><span class="muted">威能</span>`
+    + plan.map(t=>`<span class="pk">${t.tier==='minor'?'小':'大'}：${!t.best ? '—' : t.close ? '<span class="muted">均可</span>' : `<b>${esc(t.best.cn)}</b>`}</span>`).join('') + '</div>';
+}
 
 /* ---------- 截图与识别 ---------- */
 const TS = 48, FS = 24;         // 缩略图尺寸 / 特征尺寸
@@ -890,7 +983,7 @@ function renderRecs(){
       <div class="score ${r.score>=0?'pos':'neg'}">${r.score>=0?'+':''}${r.score.toFixed(1)}</div>
       <div class="chips">${r.mb ? `<span class="chip map ${r.mb<0?'neg':''}" title="这个英雄在本图的胜率比它平时${r.mb>0?'高':'低'} ${Math.abs(r.mb).toFixed(1)} 个百分点（已按场次打折），推荐分 ${r.mb>0?'+':''}${(r.mb*MAP_W).toFixed(1)}">本图胜率 ${r.mb>0?'+':''}${r.mb.toFixed(1)}%</span>` : ''}${good.length?'<span class="small muted">克制</span>'+good.map(p=>chip(p[0],'good',p[1])).join(''):''}
         ${bad.length?'<span class="small muted">怕</span>'+bad.map(p=>chip(p[0],'bad',p[1])).join(''):''}
-        ${!good.length&&!bad.length&&!r.mb?'<span class="small muted">没有明显的克制或被克</span>':''}</div></div>`;
+        ${!good.length&&!bad.length&&!r.mb?'<span class="small muted">没有明显的克制或被克</span>':''}</div>${perkLine(r.h.id)}</div>`;
   }).join('') || '<p class="muted">这个位置没有可推荐的英雄。</p>';
 
   ans.innerHTML = [...new Set(enemies)].map(e=>{
@@ -898,6 +991,8 @@ function renderRecs(){
     const nodata = H[e] && H[e].nodata;
     return `<div class="ans">${chip(e)} <span class="muted small">→</span> ${best.length?best.map(p=>chip(p[0],'good',p[1])).join(' '):`<span class="small muted">${nodata?'这个英雄暂无克制数据':'没有明显克制它的英雄'}</span>`}</div>`;
   }).join('');
+  // 打开着的英雄卡片：阵容变了就刷新威能推荐（不重建整张卡，免得滚动位置跳回顶部）
+  if(cardHero){ const el = $('#hcPerks'); if(el) el.innerHTML = perkSection(cardHero); }
 }
 function renderPreview(){
   const c = $('#preview');
