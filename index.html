@@ -662,6 +662,10 @@ const TH_HI = 0.88, TH_LO = 0.72; // 置信度阈值
 /* 阵亡头像（白色骷髅或复活倒计时圈）不识别英雄，留给用户手动选。
    模板包里 hero 为 _dead 的模板是各种阵亡头像：它比最像的真英雄还高出 DEAD_MARGIN，就判为阵亡 */
 const DEAD = '_dead', DEAD_MARGIN = 0.06;
+/* 还没露面的敌人在记分板上是一个带“?”的人形剪影。模板包里 hero 为 _unknown 的模板专收这种头像：
+   它比最像的真英雄还像，就留空、标“未知”，也不会被学成模板（不然“?”会被记成某个英雄） */
+const UNKNOWN = '_unknown';
+const isPseudo = h => h === DEAD || h === UNKNOWN;
 let src = null;                 // 当前截图 canvas
 let templates = [];             // 用户自己学的模板 {hero, url, feat}，存在浏览器本地
 let builtin = [];               // 网站内置模板 {hero, feat}（tpl/atlas.webp），每次从网站读，不占本地存储
@@ -857,7 +861,7 @@ function tplMatrix(){
     if(!(t.hero in idx)){ idx[t.hero] = heroes.length; heroes.push(t.hero); }
     hi[i] = idx[t.hero];
   });
-  return tplCache = {m, hi, heroes, n:list.length, dead: idx[DEAD] ?? -1};
+  return tplCache = {m, hi, heroes, n:list.length, dead: idx[DEAD] ?? -1, unknown: idx[UNKNOWN] ?? -1};
 }
 const near = document.createElement('canvas');
 function matchBox(box){
@@ -885,8 +889,9 @@ function matchBox(box){
     }
   }
   let hero='', score=-1;
-  best.forEach((v,h)=>{ if(h!==T.dead && v>score){ score=v; hero=T.heroes[h]; } });
+  best.forEach((v,h)=>{ if(h!==T.dead && h!==T.unknown && v>score){ score=v; hero=T.heroes[h]; } });
   if(T.dead >= 0 && best[T.dead] > score + DEAD_MARGIN) return {thumb, hero:'', score:null, dead:true};
+  if(T.unknown >= 0 && best[T.unknown] > score) return {thumb, hero:'', score:null, dead:false, unknown:true};
   return {thumb, hero, score: hero ? score : null, dead:false};
 }
 function recognizeAll(keepManual){
@@ -894,7 +899,7 @@ function recognizeAll(keepManual){
   for(const team of ['ally','enemy']){
     slotBoxes(team, src.width, src.height).forEach((box,i)=>{
       const s = state[team][i], r = matchBox(box), prev = s.hero;
-      s.thumb = r.thumb; s.thumbUrl = r.thumb.toDataURL(); s.dead = r.dead;
+      s.thumb = r.thumb; s.thumbUrl = r.thumb.toDataURL(); s.dead = r.dead; s.unknown = !!r.unknown;
       if(keepManual && s.manual) return;
       s.manual = false; s.score = r.score; s.kept = false;
       s.sure = !r.dead && r.score >= TH_HI;
@@ -928,7 +933,7 @@ function loadBuiltin(){
         ctx.drawImage(img, (i%info.cols)*S, Math.floor(i/info.cols)*S, S, S, 0,0,S,S);
         out.push({hero, feat:feature(c)});
       });
-      builtin = out; builtinState = 'ready';
+      builtin = out; builtinState = 'ready'; purgeUnknown();
     }catch{ builtin = []; builtinState = 'failed'; }
     tplCache = null; updateTplBadge();
   })();
@@ -940,20 +945,28 @@ function saveTemplates(){
   if(!ok) toast('浏览器存储空间不够，模板没能保存，建议先导出备份');
   updateTplBadge();
 }
+/** 和内置的“?”头像很像：这种头像不该存成英雄模板 */
+const looksUnknown = feat => builtin.some(t=>t.hero===UNKNOWN && dot(t.feat, feat) > 0.9);
+/** 以前没有“?”模板时，用户可能把“?”头像记成了某个英雄（比如莫伊拉），内置模板加载后清掉这些 */
+function purgeUnknown(){
+  const keep = templates.filter(t=>isPseudo(t.hero) || !looksUnknown(t.feat));
+  if(keep.length < templates.length){ templates = keep; saveTemplates(); }
+}
 function learn(hero, thumb){
   if(!hero || !thumb) return false;
   const feat = feature(thumb);
   const same = templates.filter(t=>t.hero===hero);
   if(same.some(t=>dot(t.feat, feat) > 0.97)) return false; // 已经有几乎一样的
+  if(looksUnknown(feat)) return false; // “?”头像不当成任何英雄来学
   if(useBuiltin() && builtin.some(t=>t.hero===hero && dot(t.feat, feat) > 0.97)) return false; // 内置里已经有
   if(same.length >= 12) templates.splice(templates.indexOf(same[0]), 1);
   templates.push({hero, url:thumb.toDataURL('image/png'), feat});
   return true;
 }
 function updateTplBadge(){
-  const heroes = new Set(allTemplates().map(t=>t.hero).filter(h=>h!==DEAD)).size;
-  const own = new Set(templates.map(t=>t.hero).filter(h=>h!==DEAD)).size;
-  const bHeroes = new Set(builtin.map(t=>t.hero).filter(h=>h!==DEAD)).size;
+  const heroes = new Set(allTemplates().map(t=>t.hero).filter(h=>!isPseudo(h))).size;
+  const own = new Set(templates.map(t=>t.hero).filter(h=>!isPseudo(h))).size;
+  const bHeroes = new Set(builtin.map(t=>t.hero).filter(h=>!isPseudo(h))).size;
   $('#tplBadge').textContent = `已认识 ${heroes} 名英雄`;
   $('#tplStats').textContent = `自己学的 ${templates.length} 个头像模板，覆盖 ${own} 名英雄，只保存在这个浏览器里。`;
   $('#builtinStats').textContent = {loading:'加载中…', failed:'加载失败（离线或打开的是本地文件），只用自己学的模板。',
@@ -973,7 +986,7 @@ function resizeSlots(n){
 /* ---------- 渲染 ---------- */
 const TEAM_CN = {ally:'我方', enemy:'敌方'};
 /** 这个格子是否需要用户确认（识别不确定或没认出来） */
-const needsCheck = s => !!s.thumbUrl && !s.manual && (!s.hero || s.kept || !s.sure);
+const needsCheck = s => !!s.thumbUrl && !s.manual && !s.unknown && (!s.hero || s.kept || !s.sure);
 function renderTeam(team){
   const el = $('#'+team+'Slots'); el.innerHTML = '';
   state[team].forEach((s,i)=>{
@@ -985,6 +998,7 @@ function renderTeam(team){
     if(s.manual && s.hero) conf = '<span class="conf man">手动</span>';
     else if(s.kept && s.hero) conf = '<span class="conf lo">阵亡 · 沿用上次，请确认</span>';
     else if(s.score!=null && s.hero) conf = `<span class="conf ${s.sure?'hi':'lo'}">相似度 ${Math.round(s.score*100)}%${s.sure?'':' · 请确认'}</span>`;
+    else if(s.unknown && !s.manual) conf = '<span class="conf">未知（还没露面）</span>';
     else if(s.thumbUrl && !s.manual) conf = `<span class="conf lo">${s.dead?'阵亡 · 请手动选择':tplCount()?'没认出来，请选择':'还没学过，请选择'}</span>`;
     else conf = '<span class="conf"></span>';
     div.innerHTML = thumb + `<button class="pick${h?'':' empty'}" aria-label="${TEAM_CN[team]}第${i+1}位">${h?esc(h.cn):'选择英雄'}</button>` + conf
@@ -1053,7 +1067,7 @@ function pickHero(id){
   const {team, idx} = picker, s = state[team][idx];
   closePicker();
   s.hero = id; s.manual = !!id; s.score = null;
-  if(id && s.thumb && !s.dead && learn(id, s.thumb)) saveTemplates(); // 阵亡头像不学，免得污染模板
+  if(id && s.thumb && !s.dead && !s.unknown && learn(id, s.thumb)) saveTemplates(); // 阵亡和“?”头像不学，免得污染模板
   renderAll();
   // 选完自动跳到同队下一个空格子，连续手动选人更快
   if(!id) return;
@@ -1295,7 +1309,7 @@ $('#btnRerun').onclick = ()=>{ if(!src) return toast('还没有截图'); if(!tpl
 $('#btnSwap').onclick = ()=>{ closePicker(); [state.ally, state.enemy] = [state.enemy, state.ally]; renderAll(); toast('已交换我方和敌方'); };
 $('#btnLearnAll').onclick = ()=>{
   let n = 0;
-  state.ally.concat(state.enemy).forEach(s=>{ if(s.hero && s.thumb && !s.dead && learn(s.hero, s.thumb)) n++; });
+  state.ally.concat(state.enemy).forEach(s=>{ if(s.hero && s.thumb && !s.dead && !s.unknown && learn(s.hero, s.thumb)) n++; });
   saveTemplates(); toast(n ? `新记住 ${n} 个头像` : '没有需要新记的头像');
 };
 /** 切换 5v5 / 6v6：两种模式记分板布局不同，头像位置分开保存 */
@@ -1346,7 +1360,7 @@ $('#importInput').onchange = async e=>{
     if(d.app!=='OWPick' || !Array.isArray(d.templates)) throw 0;
     const have = new Set(templates.map(t=>t.url));
     const add = await loadTemplates(d.templates.filter(t=>t && t.hero && t.url && !have.has(t.url)));
-    templates.push(...add); saveTemplates();
+    templates.push(...add); saveTemplates(); purgeUnknown();
     if(d.cfg && d.cfg.rects && confirm('文件里还有头像位置校准，要一起导入吗？（分辨率和界面一样时才有用）')){
       cfg.rects = d.cfg.rects; cfg.slots = d.cfg.slots||5; saveCfg(); resizeSlots(cfg.slots); renderPreview();
     }

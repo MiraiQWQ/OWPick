@@ -16,6 +16,7 @@ TH_HI, TH_LO = 0.88, 0.72
 DEAD = "_dead"      # pseudo-hero: dead portraits (skull or respawn countdown); matched like any hero
 DEAD_MARGIN = 0.06  # slot is dead when its best _dead score beats the best real hero by this much
 DEAD_CAP = 40
+UNKNOWN = "_unknown"  # pseudo-hero: the "?" silhouette of an enemy not seen yet; labelled by hand, matched like any hero
 c = (FS - 1) / 2
 yy, xx = np.mgrid[0:FS, 0:FS]
 R = np.hypot(xx - c, yy - c)
@@ -179,6 +180,10 @@ def main():
         print(f"{name:28s} n={n:4d} top1={top1/n:6.1%} | auto-filled {len(filled)/n:6.1%} of which right {fok/max(1,len(filled)):6.1%}"
               f" | green(sure) {len(sure)/n:6.1%} of which right {sok/max(1,len(sure)):6.1%}")
 
+    unk = [r for r in rows if r["truth"] == UNKNOWN]
+    print(f"unknown '?' slots: {sum(r['pred'] == UNKNOWN for r in unk)}/{len(unk)} recognised as unknown;"
+          f" real heroes taken for unknown: {sum(r['pred'] == UNKNOWN and r['truth'] != UNKNOWN for r in rows)}")
+    rows = [r for r in rows if r["truth"] != UNKNOWN]
     kn = [r for r in rows if r["known"]]
     stats(kn, "all (hero seen elsewhere)")
     stats([r for r in kn if not r["dead"]], "  alive")
