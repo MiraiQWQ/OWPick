@@ -214,7 +214,7 @@ details.hc-sec>summary{cursor:pointer;font:italic 800 15px var(--fh);color:var(-
 .pgrid button.on{background:rgba(249,158,26,.3);color:var(--text);font-weight:700}
 .pgrid button.on::after{content:" ✓";color:var(--accent)}
 #poolList{overflow:auto;min-height:0}
-#btnWatch.on{background:rgba(79,209,139,.25);color:var(--good)}
+#btnWatch.on,#btnClip.on{background:rgba(79,209,139,.25);color:var(--good)}
 #btnWatch.on:hover{background:rgba(255,84,104,.8);color:#fff}
 #hcPool{padding:5px 12px;font-size:13px}
 #hcPool.on{color:var(--warn)}
@@ -246,7 +246,7 @@ details.hc-sec>summary{cursor:pointer;font:italic 800 15px var(--fh);color:var(-
   <span class="spacer"></span>
   <div class="seg" id="modeSeg" title="切换 5v5 / 6v6，两种模式的头像位置分别记忆"><button data-n="5">5v5</button><button data-n="6">6v6</button></div>
   <button id="btnFile">选择图片</button>
-  <button id="btnClip">从剪贴板读取</button>
+  <button id="btnClip" hidden>● 自动读剪贴板</button>
   <button id="btnWatch" hidden>自动读截图文件夹</button>
   <button id="btnCal">校准头像位置</button>
   <button id="btnSettings">设置</button>
@@ -257,9 +257,9 @@ details.hc-sec>summary{cursor:pointer;font:italic 800 15px var(--fh);color:var(-
   <section>
     <div class="card">
       <div class="drop" id="drop">
-        在游戏里按 <kbd>Tab</kbd> 打开记分板并截图，然后在这里按 <kbd>Ctrl</kbd>+<kbd>V</kbd> 粘贴，或把图片拖进来。<br>
+        在游戏里按 <kbd>Tab</kbd> 打开记分板并截图（<kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> 或 <kbd>PrintScreen</kbd>），切回这个网页就会自动读剪贴板里的截图；也可以按 <kbd>Ctrl</kbd>+<kbd>V</kbd> 粘贴，或把图片拖进来。<br>
         <span class="small">没有截图也可以直接点下面的格子手动选英雄（可以输入中文或英文名搜索）。</span>
-        <div class="tips" id="firstTip" hidden>第一次使用：<b>①</b> 粘贴截图 → <b>②</b> 自动找头像并识别（找不到时手动框一次） → <b>③</b> 认不出的格子选一次英雄，网页会记住</div>
+        <div class="tips" id="firstTip" hidden>第一次使用：<b>①</b> 截图后切回网页（第一次浏览器问能不能看剪贴板，点允许） → <b>②</b> 自动找头像并识别（找不到时手动框一次） → <b>③</b> 认不出的格子选一次英雄，网页会记住</div>
         <canvas id="preview" hidden title="点击放大 / 缩小"></canvas>
       </div>
     </div>
@@ -457,7 +457,7 @@ function esc(s){ return String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;'
 /* ---------- 配置 ---------- */
 // github.io 在国内比 raw.githubusercontent.com 好连；Pages 上的 data.js 本身也每天随仓库更新
 const DEFAULT_DATA_URL = 'https://miraiqwq.github.io/OWPick/data.json';
-const cfg = Object.assign({slots:5, rects:null, role:'all', dataUrl:DEFAULT_DATA_URL, autoRoster:true, excl:true, fill:true, map:'', mapOn:true, pool:[], poolOnly:false, synOn:true, tierOn:true, styleOn:true, banSort:'combined'},store.get('owpick.cfg', {}));
+const cfg = Object.assign({slots:5, rects:null, role:'all', dataUrl:DEFAULT_DATA_URL, autoRoster:true, excl:true, fill:true, map:'', mapOn:true, pool:[], poolOnly:false, synOn:true, tierOn:true, styleOn:true, banSort:'combined', autoClip:true},store.get('owpick.cfg', {}));
 if(/raw\.githubusercontent\.com\/MiraiQWQ\/OWPick\//.test(cfg.dataUrl)) cfg.dataUrl = DEFAULT_DATA_URL; // 旧默认值迁移
 /** 带超时的 fetch，网络差时不会一直卡住 */
 function fetchT(url, opts, ms=5000){
@@ -1683,17 +1683,63 @@ async function runRecognize(keepManual, note='', prev=null){
 }
 document.addEventListener('paste', e=>{
   const item = [...(e.clipboardData?.items||[])].find(i=>i.type.startsWith('image/'));
-  if(item){ e.preventDefault(); loadBlob(item.getAsFile()); }
+  if(item){ e.preventDefault(); const f = item.getAsFile(); blobKey(f).then(k=>{ clip.last = k; }); loadBlob(f); }
 });
-$('#btnClip').onclick = async ()=>{
+
+/* ---------- 自动读剪贴板 ----------
+   截图工具（Win+Shift+S、PrintScreen）会把截图放进剪贴板。切回网页时、以及网页在前台时每秒看一眼剪贴板，
+   有新图片就自动识别，不用按 Ctrl+V。浏览器只允许前台的网页读剪贴板：网页在后台（正在打游戏）时读不到，
+   切回来那一下就会读。第一次浏览器会问“允许查看剪贴板”，点允许一次就行 */
+const CLIP_OK = !!(navigator.clipboard && navigator.clipboard.read);
+const clip = {last:null, busy:false, denied:false, ready:false}; // ready：页面初始化完才开始读
+/** 图片指纹：同一张图不重复识别 */
+async function blobKey(b){
+  if(!crypto.subtle) return b.size + ':' + b.type;
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-1', await b.arrayBuffer()));
+  return b.size + ':' + Array.from(h, x=>x.toString(16).padStart(2,'0')).join('');
+}
+function renderClip(){
+  const b = $('#btnClip');
+  b.hidden = !CLIP_OK;
+  b.classList.toggle('on', !!cfg.autoClip && !clip.denied);
+  b.textContent = !cfg.autoClip ? '自动读剪贴板：关' : clip.denied ? '自动读剪贴板：没权限' : '● 自动读剪贴板';
+  b.title = !cfg.autoClip ? '点一下打开：截图后切回网页，会自动识别剪贴板里的新截图'
+    : clip.denied ? '浏览器没允许读剪贴板。点一下重新试（浏览器问的时候点“允许”），或者直接按 Ctrl+V'
+    : '截图后切回网页，会自动识别剪贴板里的新截图（不是记分板的图片会跳过）。点一下关掉';
+}
+/** byClick = 用户点按钮触发：同一张图也重新读，没图片时提示 */
+async function pollClip(byClick){
+  if(!CLIP_OK || clip.busy || !clip.ready) return;
+  if(!byClick && (!cfg.autoClip || clip.denied || document.hidden || !document.hasFocus())) return;
+  clip.busy = true;
   try{
+    let blob = null;
     for(const item of await navigator.clipboard.read()){
       const type = item.types.find(t=>t.startsWith('image/'));
-      if(type){ loadBlob(await item.getType(type)); return; }
+      if(type){ blob = await item.getType(type); break; }
     }
-    toast('剪贴板里没有图片');
-  }catch{ toast('浏览器不允许读剪贴板，请直接按 Ctrl+V'); }
+    if(!blob){ if(byClick) toast('剪贴板里现在没有图片，截图后切回来就会自动识别'); return; }
+    const k = await blobKey(blob);
+    if(k === clip.last && !byClick) return;
+    clip.last = k;
+    await takeImage(blob, '剪贴板里的新图片');
+  }catch(e){
+    if(!document.hasFocus() && !byClick) return; // 读的时候网页刚好切到后台，不算没权限
+    let st = 'denied';
+    try{ st = (await navigator.permissions.query({name:'clipboard-read'})).state; }catch{}
+    if(st !== 'granted'){ // 没允许（或这个浏览器不让网页自己读）：先停下，不每秒弹窗
+      clip.denied = true; renderClip();
+      toast('浏览器没允许读剪贴板，可以点顶栏按钮重新允许，或者直接按 Ctrl+V');
+    }
+  }finally{ clip.busy = false; }
+}
+$('#btnClip').onclick = ()=>{
+  if(cfg.autoClip && !clip.denied){ cfg.autoClip = false; saveCfg(); renderClip(); toast('已关掉自动读剪贴板，截图后按 Ctrl+V 粘贴'); return; }
+  cfg.autoClip = true; clip.denied = false; saveCfg(); renderClip();
+  pollClip(true);
 };
+window.addEventListener('focus', ()=>pollClip());
+setInterval(()=>pollClip(), 1000);
 $('#btnFile').onclick = ()=>$('#fileInput').click();
 $('#fileInput').onchange = e=>{ const f=e.target.files[0]; if(f) loadBlob(f); e.target.value=''; };
 const drop = $('#drop');
@@ -1759,21 +1805,24 @@ async function pollWatch(){
     stopWatch('截图文件夹读不了了（可能被移走或改了权限），已停止自动识别');
   }finally{ watch.busy = false; }
 }
-async function takeWatched(f){
+/** 自动读到的图片（文件夹 / 剪贴板）：不是记分板的截图（比如普通游戏画面）不要覆盖当前阵容，也不弹校准 */
+async function takeImage(blob, name){
   let img;
-  try{ const url = URL.createObjectURL(f); img = await loadImg(url); URL.revokeObjectURL(url); }catch{ return; }
-  // 不是记分板的截图（比如普通游戏画面）不要覆盖当前阵容，也不弹校准
+  try{ const url = URL.createObjectURL(blob); img = await loadImg(url); URL.revokeObjectURL(url); }catch{ return false; }
   if(useAutoLoc()){
     const c = newCanvas(img.naturalWidth, img.naturalHeight); c.getContext('2d').drawImage(img, 0, 0);
     let ok = null; try{ ok = findSlots(c, null, cfg.slots); }catch{}
-    if(!ok){ toast(`新截图 ${f.name} 里没找到记分板，跳过了`); return; }
-  }else if(!cfg.rects) return;
+    if(!ok){ toast(`${name}里没找到记分板，跳过了`); return false; }
+  }else if(!cfg.rects) return false;
   setSource(img);
-  if(document.hidden || !document.hasFocus()) document.title = '● 新阵容 · OWPick 阵容克制';
+  return true;
+}
+async function takeWatched(f){
+  if(await takeImage(f, `新截图 ${f.name} `) && (document.hidden || !document.hasFocus())) document.title = '● 新阵容 · OWPick 阵容克制';
 }
 const TITLE = document.title;
 window.addEventListener('focus', ()=>{ document.title = TITLE; });
-document.addEventListener('visibilitychange', ()=>{ if(!document.hidden){ document.title = TITLE; if(watch.dir) pollWatch(); } });
+document.addEventListener('visibilitychange', ()=>{ if(!document.hidden){ document.title = TITLE; if(watch.dir) pollWatch(); pollClip(); } });
 async function pickWatchDir(){
   try{
     const dir = await window.showDirectoryPicker({id:'owshots', mode:'read', startIn:'documents'});
@@ -2021,6 +2070,7 @@ $('#btnWipe').onclick = ()=>{
   setFoot();
   checkRoster();
   restoreWatch();
+  clip.ready = true; renderClip(); pollClip();
   // 内置模板放到浏览器空闲时再加载，不拖慢打开页面
   if(useBuiltin()) (window.requestIdleCallback || setTimeout)(()=>loadBuiltin().then(renderAll), {timeout:3000});
 })();
