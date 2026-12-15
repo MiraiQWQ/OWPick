@@ -13,6 +13,8 @@ from slots import find_slots
 
 TS, FS = 48, 24
 TH_HI, TH_LO = 0.88, 0.72
+TH_MID, LEAD = 0.83, 0.10  # also sure: score >= TH_MID and ahead of the runner-up hero by LEAD (index.html isSure)
+CORNER_R, DEAD_GUESS_MIN = 0.42, 0.6  # dead portraits: guess the hero from the grey corners outside the skull / countdown ring
 DEAD = "_dead"      # pseudo-hero: dead portraits (skull or respawn countdown); matched like any hero
 DEAD_MARGIN = 0.06  # slot is dead when its best _dead score beats the best real hero by this much
 DEAD_CAP = 40
@@ -53,6 +55,17 @@ def ring(thumb):
     return g / (np.linalg.norm(g) or 1)
 
 
+CORNER = R > FS * CORNER_R
+
+
+def corner(thumb):
+    """grey corners outside the skull / countdown ring, zero-mean unit-norm (index.html cornerFeat)"""
+    d = small(thumb)
+    g = (0.299 * d[..., 0] + 0.587 * d[..., 1] + 0.114 * d[..., 2])[CORNER]
+    g = g - g.mean()
+    return g / (np.linalg.norm(g) or 1)
+
+
 def is_dead(thumb):
     d = small(thumb)
     mx, mn = d.max(axis=2), d.min(axis=2)
@@ -70,7 +83,7 @@ SKIP = {}  # all 83 frames line up since the stats-panel row finder (2026-12-14)
 
 
 def vid(src):
-    m = re.search(r"v=([A-Za-z0-9_-]+)", src)
+    m = re.search(r"v=([A-Za-z0-9_-]+)", src) or re.search(r"/video/(BV[A-Za-z0-9]+)", src)  # YouTube or Bilibili
     return m.group(1) if m else src
 
 
@@ -162,6 +175,8 @@ def match(q, T, topk=TOPK):
     if not best:
         return None, -1, False
     h, v = max(best.items(), key=lambda kv: kv[1])
+    v2 = max([x for k, x in best.items() if k != h] or [-1])  # runner-up hero: a clear lead means a sure match
+    match.second = v2
     if d > v + DEAD_MARGIN:
         return None, v, True
     if u > v and u >= UNKNOWN_MIN:
@@ -187,9 +202,9 @@ def main():
                 continue
             h, sc, dead = match(q, T, TOPK)
             filled = h is not None and sc >= TH_LO
-            sure = sc >= TH_HI
+            sure = sc >= TH_HI or (sc >= TH_MID and sc - match.second >= LEAD)
             rows.append(dict(file=q["file"], team=q["team"], i=q["i"], truth=q["hero"], dead=q["dead"],
-                             pred=h, score=round(sc, 3), pred_dead=dead, filled=bool(filled), sure=bool(filled and sure),
+                             pred=h, score=round(sc, 3), second=round(match.second, 3), pred_dead=dead, filled=bool(filled), sure=bool(filled and sure),
                              known=q["hero"] in known))
     json.dump(rows, open(r"E:\OWPick\work\train\eval.json", "w"), indent=0)
 
@@ -218,6 +233,20 @@ def main():
     nd = sum(a for a, _ in allr)
     print(f"dead detector (all slots): caught {sum(a and b for a, b in allr)}/{nd}, alive flagged dead {sum(b and not a for a, b in allr)}/{len(allr)-nd}",
           [(r["file"], r["team"], r["i"], r["truth"]) for r in rows if r["pred_dead"] and not r["dead"]])
+    # dead portraits: guess from the corners (index.html deadGuess), templates from the other videos only
+    ok = n = 0
+    for v in vids:
+        alive = [s for s in slots if s["vid"] != v and s["hero"] and not s["dead"] and s["hero"] != UNKNOWN]
+        F = np.stack([corner(s["thumb"]) for s in alive])
+        for q in slots:
+            if q["vid"] != v or not q["dead"] or not q["hero"] or q["hero"] == UNKNOWN:
+                continue
+            best = {}
+            for s, x in zip(alive, F @ corner(q["thumb"])):
+                best[s["hero"]] = max(best.get(s["hero"], -9), float(x))
+            h, x = max(best.items(), key=lambda kv: kv[1])
+            n += 1; ok += x >= DEAD_GUESS_MIN and h == q["hero"]
+    print(f"dead portraits guessed from the corners: {ok}/{n} right")
     md = [r for r in kn if r["dead"] and not r["pred_dead"]]
     print(f"missed dead slots: {len(md)}; auto-filled {sum(r['filled'] for r in md)} (right {sum(r['filled'] and r['pred']==r['truth'] for r in md)}), green {sum(r['sure'] for r in md)}")
     conf = Counter((r["truth"], r["pred"]) for r in kn if not r["dead"] and r["pred"] != r["truth"] and r["filled"])

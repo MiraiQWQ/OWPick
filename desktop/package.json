@@ -1,0 +1,16 @@
+{
+  "name": "owpick-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "OWPick 桌面版：游戏里按住 Tab 再按 P 截图识别，叠加层显示推荐",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^45.7.0"
+  },
+  "dependencies": {
+    "uiohook-napi": "^1.5.5"
+  }
+}

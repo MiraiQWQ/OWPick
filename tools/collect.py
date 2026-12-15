@@ -46,8 +46,8 @@ def self_row(a, boxes):
     return int(order[0]), round(v[order[0]] - v[order[1]], 1)
 
 
-def frames_for(vid, dur, title, hero, d, per):
-    url = f"https://www.youtube.com/watch?v={vid}"
+def frames_for(vid, dur, title, hero, d, per, url=None):
+    url = url or f"https://www.youtube.com/watch?v={vid}"
     scan = os.path.join(d, "_scan_" + vid)
     r = sh([os.path.join(HERE, "owshot.py"), "scan", url, "--end", str(int(dur) - 5), "--every", "4", "--out", scan, "--jobs", "16"])
     if r.returncode:
@@ -55,16 +55,19 @@ def frames_for(vid, dur, title, hero, d, per):
     cands = []
     for s in json.load(open(os.path.join(scan, "scores.json"))):
         try:
-            find_slots(Image.open(os.path.join(scan, "thumbs", s["thumb"])))
-            cands.append(s["t"])
+            r = find_slots(Image.open(os.path.join(scan, "thumbs", s["thumb"])))
         except ValueError:
-            pass
+            continue
+        # on 384px thumbs the finder also fires on plain gameplay (score 0, no stats panel): keep only board-like ones
+        if r["panel"] and r["score"] >= 0.2:
+            cands.append(s["t"])
     # spread the candidates over the video (different rounds), at most 10 grabs
     picked = []
     for t in cands:
         if all(abs(t - p) >= 60 for p in picked):
             picked.append(t)
-    picked = picked[:: max(1, len(picked) // 10)][:10]
+    cap = max(10, per * 2)
+    picked = picked[:: max(1, len(picked) // cap)][:cap]
 
     def grab(t):
         f = os.path.join(d, f"{vid}_{int(t)}.png")
@@ -99,7 +102,7 @@ def frames_for(vid, dur, title, hero, d, per):
 
 
 def review(d):
-    metas = sorted(f for f in os.listdir(d) if f.endswith(".json") and not f.startswith("_"))
+    metas = sorted(f for f in os.listdir(d) if f.endswith(".json") and not f.startswith("_") and os.path.exists(os.path.join(d, f[:-5] + ".png")))
     tiles = []
     for m in metas:
         meta = json.load(open(os.path.join(d, m), encoding="utf-8"))
@@ -121,7 +124,35 @@ def review(d):
     sheet.save(os.path.join(d, "review.jpg"), quality=88)
 
 
+def from_urls(listfile, outdir, per):
+    """--urls FILE OUTDIR: scan every video link in FILE (one per line, YouTube or Bilibili) for Tab boards.
+    Frames go to OUTDIR/<video id>_<t>.png + .json, like the per-hero mode."""
+    urls = [l.split()[0] for l in open(listfile, encoding="utf-8") if l.strip() and not l.startswith("#")]
+    os.makedirs(outdir, exist_ok=True)
+
+    def one(url):
+        r = subprocess.run([sys.executable, "-m", "yt_dlp", "--no-warnings", "--no-playlist", "--print",
+                            "%(id)s\t%(duration)s\t%(title)s", url], capture_output=True, text=True, timeout=180,
+                           encoding="utf-8", errors="replace")
+        p = r.stdout.strip().split("\t")
+        if len(p) < 3:
+            return f"{url}: info failed {r.stderr[-200:]}"
+        vid, dur, title = p[0], float(p[1] or 0), p[2]
+        try:
+            return frames_for(vid, dur, title, "", outdir, per, url=url)
+        except Exception as e:  # one bad video must not stop the rest
+            return f"{url}: error {e}"
+
+    with ThreadPoolExecutor(3) as ex:
+        for line in ex.map(one, urls):
+            print(line, flush=True)
+    review(outdir)
+
+
 def main():
+    if sys.argv[1] == "--urls":
+        per = int(sys.argv[sys.argv.index("--per") + 1]) if "--per" in sys.argv else 6
+        return from_urls(sys.argv[2], sys.argv[3], per)
     hero, q = sys.argv[1], sys.argv[2]
     nv = int(sys.argv[sys.argv.index("--videos") + 1]) if "--videos" in sys.argv else 4
     per = int(sys.argv[sys.argv.index("--per") + 1]) if "--per" in sys.argv else 2

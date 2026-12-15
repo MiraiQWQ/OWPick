@@ -30,7 +30,7 @@ os.makedirs(CACHE, exist_ok=True)
 
 
 def run(cmd, **kw):
-    return subprocess.run(cmd, capture_output=True, text=True, **kw)
+    return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", **kw)
 
 
 def resolve(url, kind):
@@ -52,8 +52,15 @@ def resolve(url, kind):
     return u, int(h) if h.isdigit() else 0, title
 
 
+def inp(stream):
+    """ffmpeg input args. Bilibili's CDN refuses requests without a bilibili Referer."""
+    if "bilivideo" in stream or "bilibili" in stream or "hdslb" in stream:
+        return ["-headers", "Referer: https://www.bilibili.com/\r\nUser-Agent: Mozilla/5.0\r\n", "-i", stream]
+    return ["-i", stream]
+
+
 def ffmpeg_frame(stream, t, out):
-    r = run(["ffmpeg", "-v", "error", "-y", "-ss", f"{t:.3f}", "-i", stream, "-frames:v", "1",
+    r = run(["ffmpeg", "-v", "error", "-y", "-ss", f"{t:.3f}", *inp(stream), "-frames:v", "1",
              "-update", "1", out], timeout=180)
     if r.returncode != 0 or not os.path.exists(out):
         raise SystemExit(f"ffmpeg failed at t={t}: {r.stderr.strip()[-400:]}")
@@ -100,7 +107,7 @@ def cmd_scan(a):
         if os.path.exists(f):
             return
         for _ in range(3):
-            r = run(["ffmpeg", "-v", "error", "-y", "-ss", f"{tt:.2f}", "-i", u, "-frames:v", "1",
+            r = run(["ffmpeg", "-v", "error", "-y", "-ss", f"{tt:.2f}", *inp(u), "-frames:v", "1",
                      "-vf", "scale=384:-2", "-q:v", "4", "-update", "1", f], timeout=120)
             if r.returncode == 0 and os.path.exists(f):
                 return

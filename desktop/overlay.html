@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>OWPick 叠加层</title>
+<style>
+:root{
+  --bg:rgba(13,17,25,.86); --line:rgba(255,255,255,.1); --text:#eef2f7; --muted:#9aa6b8;
+  --accent:#f99e1a; --good:#4fd18b; --bad:#ff5468; --warn:#ffc23d;
+  --tank:#59a8ff; --damage:#ff5468; --support:#4fd18b;
+  --fh:Bahnschrift,"Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:transparent;overflow:hidden;user-select:none}
+body{font:13px/1.45 "Microsoft YaHei UI","Microsoft YaHei",sans-serif;color:var(--text)}
+#box{background:var(--bg);border-left:3px solid var(--accent);border-radius:2px 8px 8px 2px;padding:10px 12px 10px;
+  box-shadow:0 6px 24px rgba(0,0,0,.45);transition:opacity .15s}
+body.right #box{border-left:0;border-right:3px solid var(--accent);border-radius:8px 2px 2px 8px}
+.head{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}
+.brand{font:italic 800 14px/1 var(--fh);letter-spacing:.5px}
+.brand b{color:var(--accent)}
+.meta{color:var(--muted);font-size:12px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.win{font:700 13px/1 var(--fh);white-space:nowrap}
+.pos{color:var(--good)} .neg{color:var(--bad)}
+.msg{font-size:14px;padding:4px 0}
+.msg.err{color:var(--warn)}
+.swap{margin:2px 0 8px;padding:6px 8px;background:rgba(255,255,255,.05);border-radius:4px}
+.swap.go{background:rgba(249,158,26,.18);border:1px solid rgba(249,158,26,.5)}
+.swap .you{color:var(--muted);font-size:12px}
+.swap .v{font-weight:700;font-size:14px}
+.swap.go .v{color:var(--accent)}
+.sec{color:var(--muted);font-size:12px;margin:6px 0 3px}
+.pick{display:grid;grid-template-columns:18px 1fr auto;column-gap:6px;align-items:baseline;padding:4px 0;border-top:1px solid var(--line)}
+.pick:first-of-type{border-top:0}
+.rk{font:italic 800 15px/1 var(--fh);color:var(--muted)}
+.pick.top .rk{color:var(--accent)}
+.nm{font-weight:700;font-size:15px}
+.pick.top .nm{font-size:17px}
+.sc{font:700 14px/1 var(--fh)}
+.why{grid-column:2 / 4;color:var(--muted);font-size:12px}
+.why .g{color:var(--good)} .why .b{color:var(--bad)}
+.tag{display:inline-block;font-size:11px;line-height:1;padding:2px 5px;border-radius:3px;margin-left:5px;vertical-align:2px;font-weight:400}
+.tag.tier{font:italic 800 11px/1 var(--fh);background:rgba(255,255,255,.12);color:var(--muted)}
+.tag.cur{background:rgba(249,158,26,.25);color:var(--accent)}
+.tag.pool{background:rgba(255,194,61,.15);color:var(--warn)}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;vertical-align:1px}
+.focus{margin-top:6px;padding-top:6px;border-top:1px solid var(--line);font-size:12px}
+.focus b{color:#ff8090}
+.foot{margin-top:6px;font-size:11px;color:var(--muted)}
+.foot.warn{color:var(--warn)}
+#toast{margin-top:6px;font-size:11px;color:var(--muted)}
+#toast:empty{display:none}
+</style>
+</head>
+<body>
+<div id="box"><div id="body"></div><div id="toast"></div></div>
+<script>
+'use strict';
+const ROLE = {tank:'坦克', damage:'输出', support:'支援'};
+const $ = s => document.querySelector(s);
+/** 小工具：建元素。内容一律用 textContent，不拼 HTML */
+function el(tag, cls, text){ const e = document.createElement(tag); if(cls) e.className = cls; if(text != null) e.textContent = text; return e; }
+const fmt = v => (v >= 0 ? '+' : '') + v.toFixed(1);
+
+function render(d){
+  document.body.classList.toggle('right', d.pos === 'right');
+  const body = $('#body'); body.textContent = ''; $('#toast').textContent = '';
+  const head = el('div', 'head');
+  head.append(el('span', 'brand'));
+  head.firstChild.append('OW', el('b', null, 'Pick'));
+  const s = d.summary;
+  head.append(el('span', 'meta', s ? [s.mode + 'v' + s.mode, s.map].filter(Boolean).join(' · ') : '游戏里按住 Tab 再按 P'));
+  if(s && s.win != null){
+    const w = el('span', 'win ' + (s.win >= 56 ? 'pos' : s.win <= 44 ? 'neg' : ''), '我方 ' + s.win + '%');
+    w.title = '粗略估计';
+    head.append(w);
+  }
+  body.append(head);
+
+  if(d.kind !== 'result' || !s){
+    body.append(el('div', 'msg' + (d.kind === 'error' ? ' err' : ''), d.text || ''));
+    return done();
+  }
+  if(!s.enemies.length){
+    body.append(el('div', 'msg err', '没认出敌方英雄：点托盘图标打开主界面看看'));
+    return done();
+  }
+  // 换人建议
+  if(s.me && s.swap){
+    const sw = el('div', 'swap ' + s.swap.kind);
+    sw.append(el('div', 'you', '你现在：' + s.me.cn), el('div', 'v', s.swap.text));
+    body.append(sw);
+  }
+  // 建议选
+  body.append(el('div', 'sec', '建议选 · ' + s.roleCn + (s.usePool ? ' · 你的英雄池' : '')));
+  s.picks.forEach((p, i)=>{
+    const row = el('div', 'pick' + (i === 0 ? ' top' : ''));
+    const nm = el('div');
+    const dot = el('span', 'dot'); dot.style.background = `var(--${p.role})`;
+    nm.append(dot, el('span', 'nm', p.cn));
+    if(p.tier) nm.append(el('span', 'tag tier', p.tier));
+    if(p.cur) nm.append(el('span', 'tag cur', '你在用'));
+    if(p.pool) nm.append(el('span', 'tag pool', p.games ? '常玩 ' + p.games + ' 局' : '英雄池'));
+    row.append(el('span', 'rk', String(i + 1)), nm, el('span', 'sc ' + (p.score >= 0 ? 'pos' : 'neg'), fmt(p.score)));
+    const why = el('div', 'why');
+    if(p.good.length){ why.append('克 '); why.append(el('span', 'g', p.good.join('、'))); }
+    if(p.bad.length){ if(why.childNodes.length) why.append(' · '); why.append('怕 '); why.append(el('span', 'b', p.bad.join('、'))); }
+    if(p.map){ if(why.childNodes.length) why.append(' · '); why.append('本图 ' + fmt(p.map) + '%'); }
+    if(!why.childNodes.length) why.append('没有明显的克制关系');
+    row.append(why);
+    body.append(row);
+  });
+  if(!s.picks.length) body.append(el('div', 'msg', '这个位置没有可推荐的英雄'));
+  // 重点针对
+  if(s.focus){
+    const f = el('div', 'focus');
+    f.append('重点针对 ', el('b', null, s.focus.cn));
+    if(s.focus.hits.length) f.append('（克 ' + s.focus.hits.join('、') + '）');
+    body.append(f);
+  }
+  if(s.check) body.append(el('div', 'foot warn', `有 ${s.check} 个头像没认准，点托盘图标打开主界面改正`));
+  else if(!s.me) body.append(el('div', 'foot', '没认出你是哪一行：在主界面点「我」标一下'));
+  else if(s.famN < 5) body.append(el('div', 'foot', `已记下 ${s.famN} 局你用的英雄，满 5 局开始自动攒英雄池`));
+  done();
+}
+function done(){ requestAnimationFrame(()=>ov.size($('#box').getBoundingClientRect().height)); }
+ov.onData(render);
+ov.onToast(m=>{
+  // 只显示和识别结果有关的提示（换人、认出地图、需要确认），其余的不打扰
+  if(/换人|新的一局|认出地图|需要确认|没找到|切换/.test(m)){ $('#toast').textContent = m; done(); }
+});
+</script>
+</body>
+</html>
