@@ -88,6 +88,42 @@ def fetch_page(slug, cache, kind="counters"):
     return html, True
 
 
+# ---------- 协同（两个英雄在同一队时的搭配加成） ----------
+SYN_MIN_MATCHES = 200   # 同队场次太少的组合不要（Counterwatch 自己的“最佳搭档”也是 200 场起）
+
+
+def parse_duo_page(html):
+    """Counterwatch 每个“最佳搭档”页面里都内嵌了全部英雄两两组合的数据：
+    shrunk_win_rate 已经扣掉了两个英雄各自的强弱（和单个英雄胜率基本不相关），并向 50% 收缩过，
+    所以 (shrunk_win_rate − 50%) 就是这对组合的搭配加成。返回 {(slugA, slugB): (加成百分点, 场次)}"""
+    h = html.replace('\\"', '"')
+    slug = dict(re.findall(r'"heroId":(\d+),"canonicalId":"([a-z0-9-]+)"', h))
+    out = {}
+    for a, b, n, sw in re.findall(r'\{"hero_id":(\d+),"ally_hero_id":(\d+),"win_rate":[\d.]+,"total_matches":([\d.]+),"shrunk_win_rate":([\d.]+)\}', h):
+        if a in slug and b in slug and a != b:
+            out[(slug[a], slug[b])] = ((float(sw) - 0.5) * 100, float(n))
+    return out
+
+
+def fetch_synergy(sitemap, keymap, ids, cache):
+    """返回和克制矩阵同样排列的对称矩阵，单位百分点，没有数据的组合为 None"""
+    slugs = sorted(set(re.findall(r"stats/overwatch/best-duos/([a-z0-9-]+)<", sitemap)))
+    if not slugs:
+        return None
+    html, _ = fetch_page(slugs[0], cache, kind="best-duos")
+    pairs = parse_duo_page(html)
+    if len(pairs) < len(ids) * 5:
+        print(f"  只解析到 {len(pairs)} 对搭档数据，可能网站改版了")
+        return None
+    S = {}
+    for (a, b), (v, n) in pairs.items():
+        a, b = keymap.get(norm(a)), keymap.get(norm(b))
+        if a and b and n >= SYN_MIN_MATCHES:
+            S[(a, b)] = S[(b, a)] = round(v, 2)
+    print(f"  {len(S) // 2} 对英雄组合有搭配数据")
+    return [[S.get((a, b)) for b in ids] for a in ids]
+
+
 # ---------- 地图 ----------
 # 国服地图名；没有的先显示英文名
 MAP_CN = {
@@ -443,6 +479,7 @@ def main():
     ap.add_argument("--cache", help="页面缓存目录")
     ap.add_argument("--no-info", action="store_true", help="不更新英雄技能 / 补丁改动（沿用旧数据）")
     ap.add_argument("--no-maps", action="store_true", help="不更新地图胜率（沿用旧数据）")
+    ap.add_argument("--no-synergy", action="store_true", help="不更新搭档协同（沿用旧数据）")
     args = ap.parse_args()
     try:
         with open(os.path.join(HERE, "data.json"), encoding="utf-8") as f:
@@ -524,6 +561,18 @@ def main():
             print(f"  {len(maps)} 张地图")
         else:
             print(f"  只取到 {len(m)} 张地图，可能网站改版了，沿用旧数据")
+    synergy = old.get("synergy") if old.get("heroes") and [h["id"] for h in old["heroes"]] == ids else None
+    if not args.no_synergy:
+        print("获取搭档协同…")
+        try:
+            s = fetch_synergy(sitemap, keymap, ids, args.cache)
+        except Exception as e:
+            print("  失败：", e)
+            s = None
+        if s:
+            synergy = s
+        else:
+            print("  沿用旧数据" if synergy else "  没有协同数据")
     matrix = [[(round(M[a][b], 1) if b in M[a] else None) for b in ids] for a in ids]
     data = {
         "version": 1,
@@ -536,6 +585,7 @@ def main():
         "info": info,
         "patches": patches,
         "maps": maps,
+        "synergy": synergy,
     }
     with open(os.path.join(HERE, "data.json"), "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
