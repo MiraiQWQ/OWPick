@@ -217,6 +217,23 @@ details.hc-sec>summary{cursor:pointer;font:italic 800 15px var(--fh);color:var(-
 #btnWatch.on:hover{background:rgba(255,84,104,.8);color:#fff}
 #hcPool{padding:5px 12px;font-size:13px}
 #hcPool.on{color:var(--warn)}
+/* 梯队 / 这局形势 / 换人动态 / 禁用建议 */
+.tag.tier{font:italic 800 11px/1 var(--fh);padding:3px 6px;background:rgba(255,255,255,.1);color:var(--muted)}
+.tag.t-S{background:#ff7043;color:#1a1205} .tag.t-A{background:#ffc23d;color:#1a1205} .tag.t-B{background:rgba(79,209,139,.25);color:var(--good)}
+.tag.t-D,.tag.t-F{background:rgba(255,84,104,.16);color:#ff8090}
+.ally{color:var(--ally)}
+.mhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font:italic 800 16px var(--fh);margin-bottom:4px}
+.mhead span{font:700 13px system-ui,"Microsoft YaHei",sans-serif}
+.mbar{display:flex;height:12px;background:rgba(255,77,94,.75);clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%)}
+.mbar-a{background:linear-gradient(90deg,rgba(56,182,255,.55),var(--ally));box-shadow:2px 0 0 #fff;transition:width .3s}
+.mstyle{margin-top:8px}
+.slog{margin-top:10px;border-top:1px solid var(--line);padding-top:6px}
+.slog .chip{display:inline-block}
+.slot.swapped{border-color:var(--accent);box-shadow:inset 0 3px 0 var(--rc),0 0 12px rgba(249,158,26,.45)}
+.conf.sw{color:var(--accent);font-weight:700}
+.ban{display:grid;grid-template-columns:34px 1fr;gap:4px 12px;padding:8px 6px;border-bottom:1px solid var(--line);align-items:start}
+.ban:last-child{border-bottom:0}
+.ban .rank{font-size:20px}
 ::-webkit-scrollbar{width:8px;height:8px} ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18)} ::-webkit-scrollbar-track{background:transparent}
 </style>
 </head>
@@ -262,6 +279,10 @@ details.hc-sec>summary{cursor:pointer;font:italic 800 15px var(--fh);color:var(-
   </section>
 
   <section>
+    <div class="card" id="matchCard" hidden>
+      <h2>这局形势 <span class="sub" id="matchSub"></span></h2>
+      <div id="matchBody"></div>
+    </div>
     <div class="card" id="swapCard" hidden>
       <h2>换人建议 <span class="sub" id="swapSub"></span></h2>
       <div id="swapBody"></div>
@@ -284,12 +305,25 @@ details.hc-sec>summary{cursor:pointer;font:italic 800 15px var(--fh);color:var(-
         <label class="small" title="推荐和换人建议只在你的英雄池里挑"><input type="checkbox" id="poolOnly"> 只看我的英雄池</label>
         <label class="small" title="推荐分再加上和队友的搭配加成：两个英雄同队时比各自平时多赢的百分点 × 1.5（Counterwatch 搭档统计）"><input type="checkbox" id="synOn" checked> 参考队友搭配</label>
       </div>
+      <div class="row" style="margin-bottom:8px">
+        <label class="small" title="推荐分再加上英雄当前版本的强弱：整体胜率比 50% 高 / 低的百分点 × 1（Counterwatch 梯队榜，场次少的已向 50% 收缩）"><input type="checkbox" id="tierOn" checked> 参考版本强度</label>
+        <label class="small" title="对面阵容明显偏远程消耗 / 抱团推进 / 突进时，克它的风格加分、被它克的减分（最多 ±2 分，经验分）"><input type="checkbox" id="styleOn" checked> 参考阵容风格</label>
+      </div>
       <div class="small muted" id="mapHint" style="margin:-2px 0 8px"></div>
       <div id="recList"></div>
     </div>
     <div class="card">
       <h2>逐个应对 <span class="sub" id="ansSub">每个敌人最怕谁</span></h2>
       <div id="ansList"></div>
+    </div>
+    <div class="card">
+      <h2>禁用建议 <span class="sub" id="banSub"></span></h2>
+      <div class="row" style="margin-bottom:6px">
+        <div class="seg" id="banSeg" title="综合 = 出场率 × 平均克制分（Counterwatch 的默认排法）">
+          <button data-sort="combined">综合</button><button data-sort="pick">出场率</button><button data-sort="counter">克制强度</button>
+        </div>
+      </div>
+      <div id="banBody"></div>
     </div>
     <p class="small muted" id="footNote"></p>
   </section>
@@ -403,6 +437,7 @@ details.hc-sec>summary{cursor:pointer;font:italic 800 15px var(--fh);color:var(-
 <script src="data.js"></script>
 <script src="guides.js"></script>
 <script src="perks.js"></script>
+<script src="comps.js"></script>
 <script>
 'use strict';
 /* ---------- 工具 ---------- */
@@ -421,7 +456,7 @@ function esc(s){ return String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;'
 /* ---------- 配置 ---------- */
 // github.io 在国内比 raw.githubusercontent.com 好连；Pages 上的 data.js 本身也每天随仓库更新
 const DEFAULT_DATA_URL = 'https://miraiqwq.github.io/OWPick/data.json';
-const cfg = Object.assign({slots:5, rects:null, role:'all', dataUrl:DEFAULT_DATA_URL, autoRoster:true, excl:true, fill:true, map:'', mapOn:true, pool:[], poolOnly:false, synOn:true},store.get('owpick.cfg', {}));
+const cfg = Object.assign({slots:5, rects:null, role:'all', dataUrl:DEFAULT_DATA_URL, autoRoster:true, excl:true, fill:true, map:'', mapOn:true, pool:[], poolOnly:false, synOn:true, tierOn:true, styleOn:true, banSort:'combined'},store.get('owpick.cfg', {}));
 if(/raw\.githubusercontent\.com\/MiraiQWQ\/OWPick\//.test(cfg.dataUrl)) cfg.dataUrl = DEFAULT_DATA_URL; // 旧默认值迁移
 /** 带超时的 fetch，网络差时不会一直卡住 */
 function fetchT(url, opts, ms=5000){
@@ -437,33 +472,69 @@ function useData(d, label){
   DATA = d; HEROES = d.heroes.slice(); H = {}; IDX = {};
   d.heroes.forEach((h,i)=>{ IDX[h.id]=i; });
   HEROES.forEach(h=>{ H[h.id]=h; });
-  SYN = makeSyn(d);
+  SYN = makeTable(d, 'synergy'); MAT6 = makeTable(d, 'matrix6');
+  STATS = d.stats && d.stats['5v5'] ? d.stats : window.OWPICK_DATA?.stats || null;
   $('#dataBadge').textContent = `克制数据 ${d.updated||'?'} · ${HEROES.length} 名英雄 · ${label}`;
   return true;
 }
-/** a 对 b 的克制分数（正 = a 克 b），没有数据返回 null */
+/* 在线数据是旧版本、没有某一项（搭档 / 6v6 克制表）时，退回本地 data.js 里的（按英雄 id 查，名单顺序不同也没关系） */
+function makeTable(d, key){
+  if(Array.isArray(d[key])) return {m:d[key], idx:IDX};
+  const L = window.OWPICK_DATA;
+  if(L && Array.isArray(L[key])){ const idx = {}; L.heroes.forEach((h,i)=>{ idx[h.id] = i; }); return {m:L[key], idx}; }
+  return null;
+}
+function tget(T, a, b){
+  if(!T || a===b) return null;
+  const i = T.idx[a], j = T.idx[b];
+  if(i===undefined || j===undefined) return null;
+  const v = T.m[i] && T.m[i][j];
+  return v==null ? null : v;
+}
+const is6 = () => cfg.slots >= 6;
+/* 6v6 克制表（两个坦克，和 5v5 不完全一样）；某一对在 6v6 里样本不够时退回 5v5 的分数 */
+let MAT6 = null;
+const has6 = () => !!MAT6;
+/** a 对 b 的克制分数（正 = a 克 b），按当前 5v5 / 6v6 取，没有数据返回 null */
 function M(a, b){
+  if(is6()){ const v = tget(MAT6, a, b); if(v!=null) return v; }
   const i = IDX[a], j = IDX[b];
   if(i===undefined || j===undefined) return null;
   const v = DATA.matrix[i][j];
-  return v===undefined ? null : v;
-}
-/* 搭档协同：两个英雄在同一队时，比各自平时多赢的百分点（Counterwatch 搭档统计，已扣掉英雄本身强弱；同队不到 200 场的组合没有）。
-   在线数据是旧版本、没有这一项时，退回本地 data.js 里的（按英雄 id 查，名单顺序不同也没关系） */
-let SYN = null;
-function makeSyn(d){
-  if(Array.isArray(d.synergy)) return {m:d.synergy, idx:IDX};
-  const L = window.OWPICK_DATA;
-  if(L && Array.isArray(L.synergy)){ const idx = {}; L.heroes.forEach((h,i)=>{ idx[h.id] = i; }); return {m:L.synergy, idx}; }
-  return null;
-}
-function S(a, b){
-  if(!SYN || a===b) return null;
-  const i = SYN.idx[a], j = SYN.idx[b];
-  if(i===undefined || j===undefined) return null;
-  const v = SYN.m[i] && SYN.m[i][j];
   return v==null ? null : v;
 }
+/* 搭档协同：两个英雄在同一队时，比各自平时多赢的百分点（Counterwatch 搭档统计，已扣掉英雄本身强弱；同队不到 200 场的组合没有） */
+let SYN = null;
+const S = (a, b) => tget(SYN, a, b);
+/* 英雄强度：Counterwatch 梯队榜，{wr 胜率（已按场次向 50% 收缩）, pr 出场率 %, t 梯队 S~F, n 场次}；6v6 没有就用 5v5 的 */
+let STATS = null;
+const heroStat = id => (STATS && ((is6() && STATS['6v6'] && STATS['6v6'][id]) || STATS['5v5'][id])) || null;
+const statMode = id => STATS && is6() && STATS['6v6'] && STATS['6v6'][id] ? '6v6' : '5v5';
+
+/* ---------- 阵容风格：远程消耗 / 抱团推进 / 突进（comps.js 里的经验分） ---------- */
+const COMPS = window.OWPICK_COMPS || {};
+const STYLE_CN = ['远程消耗', '抱团推进', '突进'];
+const STYLE_SHORT = ['消耗', '推进', '突进'];
+// comps.js 没写的新英雄，按子职业给个默认值
+const SUB_STYLE = {initiator:[0,1,3], stalwart:[1,3,0], bruiser:[1,3,0], sharpshooter:[3,0,0], flanker:[0,1,3], specialist:[2,2,0],
+  recon:[2,0,2], tactician:[2,1,1], medic:[1,2,1], survivor:[1,2,1]};
+/** 英雄的风格（三项加起来 = 1），不知道返回 null */
+function heroStyle(id){
+  const v = COMPS[id] || SUB_STYLE[H[id]?.sub]; if(!v) return null;
+  const s = v[0]+v[1]+v[2]; return s ? v.map(x=>x/s) : null;
+}
+/** 一队的风格：v = 三项平均，main = 主风格（0/1/2；差不多时为 -1 表示混合） */
+function teamStyle(ids){
+  const vs = ids.map(heroStyle).filter(Boolean); if(!vs.length) return null;
+  const v = [0,1,2].map(i=>vs.reduce((s,x)=>s+x[i], 0)/vs.length);
+  const o = [0,1,2].sort((a,b)=>v[b]-v[a]);
+  return {v, main: v[o[0]] - v[o[1]] >= 0.06 ? o[0] : -1, n: vs.length};
+}
+// 猜拳：消耗(0) 克 推进(1)，推进(1) 克 突进(2)，突进(2) 克 消耗(0)
+const BEATS = [1, 2, 0];
+const beatenBy = i => (i+2)%3;
+/** 风格 a 对风格 b 的优势，-1 ~ 1 */
+function styleEdge(a, b){ let s = 0; for(let i=0;i<3;i++) s += a[i]*(b[BEATS[i]] - b[beatenBy(i)]); return s; }
 function addRosterHero(h){
   if(H[h.id]) return false;
   const nh = {id:h.id, en:h.en, cn:h.cn, role:h.role, sub:h.sub, new:true, nodata:true};
@@ -594,6 +665,9 @@ function openCard(id){
   const hp = info && info.hp;
   $('#hcMeta').innerHTML = `${ROLE_CN[h.role]||''}${h.en && h.en!==h.cn ? ' · '+esc(h.en) : ''}`
     + (hp ? ` · <span class="hp"><i>生命 ${hp.health}</i>${hp.armor?`<i class="ar">护甲 ${hp.armor}</i>`:''}${hp.shields?`<i class="sh">护盾 ${hp.shields}</i>`:''}</span>` : '');
+  const st = heroStat(id), sty = heroStyle(id);
+  if(st || sty) $('#hcMeta').innerHTML += '<br>' + [st ? `${statMode(id)} 胜率 ${st.wr.toFixed(1)}%${st.pr!=null ? ` · 出场率 ${st.pr}%` : ''}${tierTag(id)}` : '',
+    sty ? `风格：${sty.map((v,i)=>v >= 0.3 ? STYLE_SHORT[i] : '').filter(Boolean).join(' / ')}` : ''].filter(Boolean).join(' · ');
   let html = '';
   if(g){
     html += `<section class="hc-sec"><h3>快速上手</h3>${g.tag?`<div class="hc-tag">${esc(g.tag)}</div>`:''}
@@ -1189,6 +1263,7 @@ function renderTeam(team){
     else if(s.unknown && !s.manual) conf = '<span class="conf">未知（还没露面）</span>';
     else if(s.thumbUrl && !s.manual) conf = `<span class="conf lo">${s.dead?'阵亡 · 请手动选择':tplCount()?'没认出来，请选择':'还没学过，请选择'}</span>`;
     else conf = '<span class="conf"></span>';
+    if(s.swapFrom && H[s.swapFrom] && h){ div.className += ' swapped'; conf = `<span class="conf sw" title="上一张截图这一格是 ${esc(H[s.swapFrom].cn)}">刚换：${esc(H[s.swapFrom].cn)} →</span>`; }
     div.innerHTML = thumb + `<button class="pick${h?'':' empty'}" aria-label="${TEAM_CN[team]}第${i+1}位">${h?esc(h.cn):'选择英雄'}</button>` + conf
       + (h ? `<button class="info" data-hero="${h.id}" title="${esc(h.cn)} 简介">i</button>` : '')
       + (team==='ally' ? `<button class="me${isMe?' on':''}" title="${isMe ? (state.meManual ? '这是你（手动标的），点一下取消' : '这是你（从截图里高亮的那行认出来的），点一下取消') : '标记这一格是你自己，会给出换人建议'}">我</button>` : '');
@@ -1260,7 +1335,7 @@ function renderPicker(){
 function pickHero(id){
   const {team, idx} = picker, s = state[team][idx];
   closePicker();
-  s.hero = id; s.manual = !!id; s.score = null;
+  s.hero = id; s.manual = !!id; s.score = null; s.swapFrom = '';
   if(id && s.thumb && !s.dead && !s.unknown && learn(id, s.thumb)) saveTemplates(); // 阵亡和“?”头像不学，免得污染模板
   renderAll();
   // 选完自动跳到同队下一个空格子，连续手动选人更快
@@ -1292,34 +1367,53 @@ function allyNeeds(){
   filled.forEach(s=>{ need[H[s.hero].role]--; });
   return need;
 }
-/* ---------- 推荐打分：克制 + 地图 + 队友搭配 ---------- */
+/* ---------- 推荐打分：克制（坦克加权）+ 地图 + 队友搭配 + 版本强度 + 阵容风格 ---------- */
 const SYN_W = 1.5;     // 搭配加成（百分点）× 1.5 = 加进推荐分的分数
+const TIER_W = 1;      // 英雄胜率比 50% 高 / 低的百分点 × 1 = 加进推荐分的分数
+const STYLE_W = 2;     // 风格优势（-1 ~ 1）× 2 = 加进推荐分的分数
 const SWAP_MIN = 2;    // 同职业里最好的比现在的英雄高出这么多分，才建议换
+/** 对面坦克的克制分要乘的倍数：5v5 只有一个坦克，大家都要和它打交道，影响最大；6v6 有两个，稍微加一点 */
+const tankW = () => is6() ? 1.2 : 1.5;
+const roleW = id => H[id] && H[id].role === 'tank' ? tankW() : 1;
 const poolOn = () => cfg.poolOnly && cfg.pool.length > 0;
 const inPool = id => cfg.pool.includes(id);
-/** 打分用的局面：敌方英雄、队友（标了自己时不算自己那格）、地图和搭配开关 */
+/** 打分用的局面：敌方英雄、队友（标了自己时不算自己那格）、地图、搭配 / 强度 / 风格开关 */
 function recCtx(){
+  const enemies = state.enemy.map(s=>s.hero).filter(x=>H[x]);
   return {
-    enemies: state.enemy.map(s=>s.hero).filter(x=>H[x]),
+    enemies,
     mates: state.ally.filter((s,i)=>i!==state.me).map(s=>s.hero).filter(x=>H[x]),
-    useMap: mapActive(), useSyn: cfg.synOn && !!SYN,
+    useMap: mapActive(), useSyn: cfg.synOn && !!SYN, useTier: cfg.tierOn && !!STATS,
+    eStyle: cfg.styleOn ? teamStyle(enemies) : null,
   };
 }
 function evalHero(id, ctx){
   let counter = 0, known = 0, sy = 0; const parts = [], syn = [];
-  for(const e of ctx.enemies){ const v = M(id, e); if(v!=null){ counter += v; known++; parts.push([e, v]); } }
+  for(const e of ctx.enemies){ const v = M(id, e); if(v!=null){ counter += v*roleW(e); known++; parts.push([e, v]); } }
   if(ctx.useSyn) for(const a of ctx.mates){ const v = S(id, a); if(v!=null){ sy += v; syn.push([a, v]); } }
   const mb = ctx.useMap ? mapBonus(id) : 0;
-  return {h:H[id], score: counter + mb*MAP_W + sy*SYN_W, counter, known, parts, mb, sy, syn};
+  const st = ctx.useTier ? heroStat(id) : null, tb = st ? st.wr - 50 : 0;
+  const hs = ctx.eStyle && ctx.eStyle.main >= 0 ? heroStyle(id) : null, se = hs ? styleEdge(hs, ctx.eStyle.v) : 0;
+  return {h:H[id], score: counter + mb*MAP_W + sy*SYN_W + tb*TIER_W + se*STYLE_W, counter, known, parts, mb, sy, syn, tb, se, st, sm: hs ? ctx.eStyle.main : -1};
 }
 const fmt = v => (v>=0 ? '+' : '') + v.toFixed(1);
-/** 一行理由：本图胜率、克制谁、怕谁、和哪个队友搭 */
+/** 梯队小标签：S / A / B …，悬停看胜率和出场率 */
+function tierTag(id){
+  const st = heroStat(id); if(!st || !st.t) return '';
+  return `<span class="tag tier t-${st.t}" title="${statMode(id)} 胜率 ${st.wr.toFixed(1)}%${st.pr!=null?` · 出场率 ${st.pr}%`:''} · Counterwatch 梯队（场次少的已向 50% 收缩）">${st.t}</span>`;
+}
+/** 一行理由：本图胜率、版本强度、风格、克制谁、怕谁、和哪个队友搭 */
 function reasonChips(r, maxEach=99){
   const good = r.parts.filter(p=>p[1]>=2).sort((a,b)=>b[1]-a[1]).slice(0, maxEach);
   const bad = r.parts.filter(p=>p[1]<=-2).sort((a,b)=>a[1]-b[1]).slice(0, maxEach);
   const sg = r.syn.filter(p=>Math.abs(p[1])>=0.8).sort((a,b)=>b[1]-a[1]);
   const out = [];
   if(r.mb) out.push(`<span class="chip map ${r.mb<0?'neg':''}" title="这个英雄在本图的胜率比它平时${r.mb>0?'高':'低'} ${Math.abs(r.mb).toFixed(1)} 个百分点（已按场次打折），推荐分 ${fmt(r.mb*MAP_W)}">本图胜率 ${fmt(r.mb)}%</span>`);
+  if(Math.abs(r.tb) >= 1.5) out.push(`<span class="chip ${r.tb>0?'good':'bad'}" title="这个英雄当前版本的整体胜率 ${r.st.wr.toFixed(1)}%，比 50% ${r.tb>0?'高':'低'} ${Math.abs(r.tb).toFixed(1)} 个百分点，推荐分 ${fmt(r.tb*TIER_W)}">版本${r.tb>0?'强势':'弱势'} ${fmt(r.tb)}%</span>`);
+  if(Math.abs(r.se) >= 0.3 && r.sm >= 0){
+    const m = heroStyle(r.h.id), i = m.indexOf(Math.max(...m));
+    out.push(`<span class="chip ${r.se>0?'good':'bad'}" title="按阵容风格的猜拳关系（消耗克推进、推进克突进、突进克消耗），这个英雄偏${STYLE_CN[i]}，对面偏${STYLE_CN[r.sm]}，推荐分 ${fmt(r.se*STYLE_W)}">${r.se>0?'风格克':'风格被克'} · 对面${STYLE_SHORT[r.sm]}</span>`);
+  }
   if(good.length) out.push('<span class="small muted">克制</span>' + good.map(p=>chip(p[0],'good',p[1])).join(''));
   if(bad.length) out.push('<span class="small muted">怕</span>' + bad.map(p=>chip(p[0],'bad',p[1])).join(''));
   if(sg.length) out.push(`<span class="small muted" title="同队时比各自平时多赢 / 少赢的百分点，推荐分合计 ${fmt(r.sy*SYN_W)}">搭档</span>` + sg.map(p=>chip(p[0], p[1]>0?'good':'bad', p[1], '%')).join(''));
@@ -1332,7 +1426,10 @@ function renderRecs(){
   document.querySelectorAll('#roleSeg button').forEach(b=>b.classList.toggle('on', b.dataset.role===role));
   $('#poolOnly').checked = cfg.poolOnly; $('#synOn').checked = cfg.synOn;
   $('#synOn').parentElement.hidden = !SYN;
+  $('#tierOn').checked = cfg.tierOn; $('#tierOn').parentElement.hidden = !STATS;
+  $('#styleOn').checked = cfg.styleOn;
   $('#btnPool').textContent = cfg.pool.length ? `英雄池（${cfg.pool.length}）` : '英雄池';
+  renderMatch(); renderBans();
   renderSwap(ctx);
   const list = $('#recList'), ans = $('#ansList');
   if(!enemies.length){
@@ -1348,13 +1445,13 @@ function renderRecs(){
   const tier = h => !needs ? 0 : needs[h.role] > 0 ? 0 : needs[h.role] === 0 ? 1 : 2;
   rows.sort((a,b)=>tier(a.h)-tier(b.h) || b.score-a.score);
   const lack = needs ? ROLE_ORDER.filter(r=>needs[r]>0).map(r=>`${ROLE_CN[r]} ${needs[r]}`) : [];
-  $('#recSub').textContent = `针对 ${enemies.length} 名敌人` + (useMapText()) + (poolOn() ? ' · 只看英雄池' : '')
+  $('#recSub').textContent = `针对 ${enemies.length} 名敌人` + (enemies.some(e=>H[e].role==='tank') ? ` · 对面坦克 ×${tankW()}` : '') + (useMapText()) + (poolOn() ? ' · 只看英雄池' : '')
     + (lack.length ? ` · ${state.me>=0 ? '除你以外还缺' : '我方还缺'} ${lack.join('、')}` : '');
   list.innerHTML = rows.slice(0,8).map((r,i)=>{
     const id = r.h.id;
     const est = DATA.estimated && DATA.estimated.includes(id) ? ' <span class="small muted">(估算)</span>' : '';
     return `<div class="rec"><div class="rank">${i+1}</div>
-      <div><span class="hname" data-hero="${id}" title="查看简介">${esc(r.h.cn)}</span> <span class="small muted">${ROLE_CN[r.h.role]}</span>${est}${id===mine?'<span class="tag cur">你在用</span>':''}${!poolOn() && inPool(id)?'<span class="tag pool" title="在你的英雄池里">★ 英雄池</span>':''}${recentTag(id)}${needs ? (needs[r.h.role]>0 ? '<span class="tag need">补位</span>' : '<span class="tag full">'+ROLE_CN[r.h.role]+'已满</span>') : ''}</div>
+      <div><span class="hname" data-hero="${id}" title="查看简介">${esc(r.h.cn)}</span> <span class="small muted">${ROLE_CN[r.h.role]}</span>${tierTag(id)}${est}${id===mine?'<span class="tag cur">你在用</span>':''}${!poolOn() && inPool(id)?'<span class="tag pool" title="在你的英雄池里">★ 英雄池</span>':''}${recentTag(id)}${needs ? (needs[r.h.role]>0 ? '<span class="tag need">补位</span>' : '<span class="tag full">'+ROLE_CN[r.h.role]+'已满</span>') : ''}</div>
       <div class="score ${r.score>=0?'pos':'neg'}">${fmt(r.score)}</div>
       <div class="chips">${reasonChips(r)}</div>${perkLine(id)}</div>`;
   }).join('') || `<p class="muted">${poolOn() ? '英雄池里没有这个位置的英雄，点「英雄池」添加，或者取消「只看我的英雄池」。' : '这个位置没有可推荐的英雄。'}</p>`;
@@ -1397,10 +1494,118 @@ function renderSwap(ctx){
   else if(diff >= SWAP_MIN) verdict = `<div class="verdict go">建议换成 <b class="hname" data-hero="${best.h.id}">${esc(best.h.cn)}</b>：推荐分比现在的 ${esc(H[mine].cn)} 高 <b class="pos">${diff.toFixed(1)}</b></div>`;
   else if(diff > 0) verdict = `<div class="verdict stay">差别不大：${esc(H[mine].cn)} 和同职业最好的只差 ${diff.toFixed(1)} 分，按手感来就行</div>`;
   else verdict = `<div class="verdict stay">不用换：${esc(H[mine].cn)} 已经是这一局${poolOn() ? '你英雄池里' : ''}最合适的${ROLE_CN[role]}</div>`;
-  const row = (r, isCur) => `<div class="swap${isCur?' cur':''}"><div><span class="hname" data-hero="${r.h.id}" title="查看简介">${esc(r.h.cn)}</span>${isCur?'<span class="tag cur">你现在</span>':`<span class="diff ${r.score>=cur.score?'pos':'neg'}">比现在 ${fmt(r.score-cur.score)}</span>`}${recentTag(r.h.id)}</div>
+  const row = (r, isCur) => `<div class="swap${isCur?' cur':''}"><div><span class="hname" data-hero="${r.h.id}" title="查看简介">${esc(r.h.cn)}</span>${tierTag(r.h.id)}${isCur?'<span class="tag cur">你现在</span>':`<span class="diff ${r.score>=cur.score?'pos':'neg'}">比现在 ${fmt(r.score-cur.score)}</span>`}${recentTag(r.h.id)}</div>
     <div class="score ${r.score>=0?'pos':'neg'}">${fmt(r.score)}</div><div class="chips">${reasonChips(r, 3)}</div></div>`;
   $('#swapBody').innerHTML = verdict + row(cur, true) + alts.map(r=>row(r, false)).join('');
 }
+/* ---------- 这局形势：双方阵容对比，粗略估计胜率 ----------
+   参考 Counterwatch 的做法：克制、搭配、地图、版本强度、风格各算一个“我方多赢几个百分点”，加起来，
+   阵容没认全时往 50% 拉，最后限制在 10%~90%，免得看起来太绝对 */
+const MATCH_K = {counter:2, syn:0.5, style:3};
+const avg = a => a.length ? a.reduce((s,x)=>s+x, 0)/a.length : 0;
+function teamSynSum(ids){
+  let s = 0;
+  for(let i=0;i<ids.length;i++) for(let j=i+1;j<ids.length;j++){ const v = S(ids[i], ids[j]); if(v!=null) s += v; }
+  return s;
+}
+function matchup(){
+  const A = state.ally.map(s=>s.hero).filter(x=>H[x]), E = state.enemy.map(s=>s.hero).filter(x=>H[x]);
+  if(!A.length || !E.length) return null;
+  let cs = 0, cw = 0;
+  for(const a of A) for(const e of E){ const v = M(a, e); if(v!=null){ const w = roleW(a)*roleW(e); cs += v*w; cw += w; } }
+  const parts = [['克制', cw ? cs/cw*MATCH_K.counter : 0, '我方每个人对敌方每个人的克制分平均（坦克的对位加权）']];
+  if(cfg.synOn && SYN) parts.push(['搭配', (teamSynSum(A) - teamSynSum(E))*MATCH_K.syn, '队内两两搭档加成的合计，我方减敌方']);
+  if(mapActive()) parts.push(['地图', avg(A.map(mapBonus)) - avg(E.map(mapBonus)), `双方英雄在${curMap().cn}的胜率加成平均，我方减敌方`]);
+  if(cfg.tierOn && STATS){
+    const wr = ids => avg(ids.map(heroStat).filter(Boolean).map(s=>s.wr - 50));
+    parts.push(['版本强度', wr(A) - wr(E), '双方英雄当前版本整体胜率（比 50% 高多少）的平均，我方减敌方']);
+  }
+  const sa = teamStyle(A), se = teamStyle(E);
+  if(cfg.styleOn && sa && se) parts.push(['风格', styleEdge(sa.v, se.v)*MATCH_K.style, '阵容风格的猜拳关系：消耗克推进、推进克突进、突进克消耗（经验分）']);
+  const full = (A.length + E.length) / (state.ally.length + state.enemy.length);
+  const edge = parts.reduce((s,p)=>s+p[1], 0) * full;
+  return {parts, full, win: Math.max(10, Math.min(90, 50 + edge)), sa, se};
+}
+const styleName = s => s.main >= 0 ? '偏' + STYLE_CN[s.main] : '混合';
+function styleLine(a, e){
+  let txt = `我方<b>${styleName(a)}</b>，敌方<b>${styleName(e)}</b>`;
+  if(a.main >= 0 && e.main >= 0 && a.main !== e.main) txt += BEATS[a.main] === e.main ? '，<span class="pos">我方风格克对面</span>' : '，<span class="neg">对面风格克我方</span>';
+  if(e.main >= 0) txt += `。克${STYLE_SHORT[e.main]}要用<b>${STYLE_CN[beatenBy(e.main)]}</b>`;
+  return `<div class="mstyle small" title="三种风格像猜拳：远程消耗克抱团推进，抱团推进克突进，突进克远程消耗。每个英雄偏哪种是经验分（comps.js）">${txt}</div>`;
+}
+/* 换人动态：新截图和上一张比，同一格换了英雄就记下来 */
+const swapLog = [];   // [{t, team, i, from, to, me}]
+const hhmm = t => new Date(t).toTimeString().slice(0,5);
+function swapLogHtml(){
+  if(!swapLog.length) return '';
+  return '<div class="slog"><div class="small muted">换人动态（和上一张截图比）</div>' + swapLog.slice(0,6).map(x=>`<div class="small">
+    <span class="muted">${hhmm(x.t)}</span> ${x.team==='enemy' ? '<b class="neg">敌方</b>' : '<b class="ally">我方</b>'}${x.me?'（你）':''} ${chip(x.from)} → ${chip(x.to)}</div>`).join('') + '</div>';
+}
+/** 识别完新截图后调用：prev 是识别前的阵容。返回 null（没变化）、{newMatch}（多半是新的一局）或 {list} */
+function detectSwaps(prev){
+  for(const t of ['ally','enemy']) state[t].forEach(s=>{ s.swapFrom = ''; });
+  if(!prev || prev.ally.length !== state.ally.length) return null;
+  const ch = [];
+  for(const team of ['enemy','ally']) state[team].forEach((s,i)=>{
+    const p = prev[team][i];
+    // 只认有把握的识别结果，免得认错一次就报“换人”
+    if(p && H[p] && s.hero && p !== s.hero && !s.kept && (s.sure || s.manual)) ch.push({team, i, from:p, to:s.hero, me: team==='ally' && i===state.me});
+  });
+  if(!ch.length) return null;
+  if(ch.filter(c=>c.team==='enemy').length >= 3 || ch.length >= 5){ swapLog.length = 0; return {newMatch:true}; }
+  const t = Date.now();
+  ch.slice().reverse().forEach(c=>{ state[c.team][c.i].swapFrom = c.from; swapLog.unshift({...c, t}); }); // 敌方的排在最上面
+  swapLog.splice(8);
+  return {list: ch};
+}
+function swapToast(sw){
+  if(!sw) return '';
+  if(sw.newMatch) return '看起来是新的一局';
+  const txt = team => sw.list.filter(c=>c.team===team).map(c=>`${H[c.from].cn}→${H[c.to].cn}`).join('，');
+  return [txt('enemy') && '对面换人：' + txt('enemy'), txt('ally') && '队友换人：' + txt('ally')].filter(Boolean).join('；');
+}
+function renderMatch(){
+  const card = $('#matchCard'), r = matchup();
+  card.hidden = !r && !swapLog.length;
+  if(!r){ $('#matchSub').textContent = ''; $('#matchBody').innerHTML = swapLogHtml(); return; }
+  const w = Math.round(r.win);
+  $('#matchSub').textContent = '粗略估计，仅供参考' + (r.full < 1 ? ' · 阵容没认全，已往 50% 拉' : '');
+  const verdict = w >= 56 ? '<span class="pos">我方占优</span>' : w <= 44 ? '<span class="neg">敌方占优</span>' : '势均力敌';
+  $('#matchBody').innerHTML = `<div class="mhead"><b class="ally">我方 ${w}%</b><span>${verdict}</span><b class="neg">${100-w}% 敌方</b></div>
+    <div class="mbar" title="把下面几项加起来估的胜率，限制在 10%~90%"><div class="mbar-a" style="width:${w}%"></div><div class="mbar-e"></div></div>
+    <div class="chips" style="margin-top:6px">${r.parts.map(p=>`<span class="chip ${p[1]>=0.3?'good':p[1]<=-0.3?'bad':''}" title="${esc(p[2])}（单位：百分点）">${p[0]} ${fmt(p[1])}</span>`).join('')}</div>`
+    + (r.sa && r.se ? styleLine(r.sa, r.se) : '') + swapLogHtml();
+}
+
+/* ---------- 禁用建议：按出场率 × 克你的程度排（排位禁用阶段用，还看不到对面，所以只看我方） ---------- */
+function banScope(){
+  const pool = cfg.pool.filter(id=>H[id]);
+  if(pool.length) return {ids: pool, label: '你的英雄池'};
+  const mine = myHero(); if(mine) return {ids: [mine], label: H[mine].cn};
+  const al = state.ally.map(s=>s.hero).filter(x=>H[x]);
+  return al.length ? {ids: al, label: '我方阵容'} : null;
+}
+function renderBans(){
+  const sc = banScope(), body = $('#banBody');
+  document.querySelectorAll('#banSeg button').forEach(b=>b.classList.toggle('on', b.dataset.sort===cfg.banSort));
+  if(!sc){ $('#banSub').textContent = ''; body.innerHTML = '<p class="muted small">选出你的「英雄池」后，这里会算出最该禁谁：经常有人玩、又克你池子里英雄的排在前面。</p>'; return; }
+  const own = new Set(sc.ids);
+  const rows = HEROES.filter(h=>!own.has(h.id)).map(h=>{
+    const hits = sc.ids.map(p=>[p, M(h.id, p)]).filter(x=>x[1]!=null);
+    if(!hits.length) return null;
+    const threat = avg(hits.map(x=>x[1])), st = heroStat(h.id), pr = st && st.pr!=null ? st.pr : null;
+    return {h, threat, pr, combo: threat * (pr ?? 1), hits: hits.filter(x=>x[1]>=2).sort((a,b)=>b[1]-a[1])};
+  }).filter(r=>r && r.threat > 0);
+  const key = {combined:'combo', pick:'pr', counter:'threat'}[cfg.banSort] || 'combo';
+  rows.sort((a,b)=>(b[key] ?? -1) - (a[key] ?? -1) || b.threat - a.threat);
+  $('#banSub').textContent = `按${sc.label}算` + (is6() ? ' · 6v6' : '');
+  body.innerHTML = rows.slice(0,5).map((r,i)=>`<div class="ban"><div class="rank">${i+1}</div><div>
+      <span class="hname" data-hero="${r.h.id}" title="查看简介">${esc(r.h.cn)}</span> <span class="small muted">${ROLE_CN[r.h.role]}</span>${tierTag(r.h.id)}
+      <span class="small muted" style="margin-left:6px" title="对${esc(sc.label)}里每个英雄的克制分平均">平均克 ${fmt(r.threat)}${r.pr!=null ? ` · 出场率 ${r.pr}%` : ''}</span>
+      ${r.hits.length ? `<div class="chips" style="margin-top:3px"><span class="small muted">克</span>${r.hits.slice(0,5).map(p=>chip(p[0],'bad',p[1])).join('')}</div>` : ''}</div></div>`).join('')
+    || '<p class="muted small">没有明显克你这些英雄的。</p>';
+}
+
 function renderPreview(){
   const c = $('#preview');
   if(!src){ c.hidden = true; return; }
@@ -1417,7 +1622,7 @@ function renderPreview(){
 }
 function renderAll(){
   document.querySelectorAll('#modeSeg button').forEach(b=>b.classList.toggle('on', +b.dataset.n===cfg.slots));
-  renderTeam('enemy'); renderTeam('ally'); renderMapBar(); renderRecs();
+  renderTeam('enemy'); renderTeam('ally'); renderMapBar(); renderRecs(); setFoot();
   $('#firstTip').hidden = !!src || tplCount() > 0;
   // 记住当前阵容，刷新页面后不用重选
   store.set('owpick.lineup', {ally:state.ally.map(s=>s.hero), enemy:state.enemy.map(s=>s.hero), me:state.me, meManual:state.meManual});
@@ -1440,6 +1645,7 @@ async function loadBlob(blob){
   }catch{ toast('这张图片打不开'); }
 }
 function setSource(img){
+  const prev = {ally: state.ally.map(s=>s.hero), enemy: state.enemy.map(s=>s.hero)}; // 用来看谁换了英雄
   src = newCanvas(img.naturalWidth||img.width, img.naturalHeight||img.height);
   src.getContext('2d').drawImage(img,0,0);
   state.ally.concat(state.enemy).forEach(s=>s.manual=false);
@@ -1452,19 +1658,23 @@ function setSource(img){
   renderPreview();
   if(!hasBoxes()){ toast(useAutoLoc() ? '没能自动找到头像，请手动框一次头像位置' : '请先框出头像位置'); openCal(); return; }
   autoMe();
-  runRecognize(false, note);
+  runRecognize(false, note, prev);
 }
-/** 识别要几百毫秒，先让“识别中”显示出来再算 */
-async function runRecognize(keepManual, note=''){
+/** 识别要几百毫秒，先让“识别中”显示出来再算。prev = 新截图之前的阵容（只有新截图才传），用来提醒换人 */
+async function runRecognize(keepManual, note='', prev=null){
   closePicker();
   toast('识别中…');
   if(useBuiltin()) await loadBuiltin(); // 第一次识别时内置模板可能还没加载完
   setTimeout(()=>{
-    recognizeAll(keepManual); renderAll();
+    recognizeAll(keepManual);
+    const sw = prev ? detectSwaps(prev) : null;
+    renderAll();
     if(!tplCount()){ toast('还没学过头像：点每个格子选一次英雄，网页会记住'); return; }
     const need = state.ally.concat(state.enemy).filter(needsCheck).length;
     const how = autoLoc ? '' : useAutoLoc() ? '（没自动找到头像，按校准位置识别；不准就点“校准头像位置”）' : '（按校准位置）';
-    toast((need ? `识别完成，有 ${need} 个需要确认（黄色框）` : '识别完成') + note + how);
+    const swt = swapToast(sw);
+    toast((swt ? swt + '。' : '') + (need ? `识别完成，有 ${need} 个需要确认（黄色框）` : '识别完成') + note + how);
+    if(sw && sw.list && sw.list.some(c=>c.team==='enemy') && (document.hidden || !document.hasFocus())) document.title = '● 对面换人 · ' + TITLE;
   }, 30);
 }
 document.addEventListener('paste', e=>{
@@ -1677,7 +1887,8 @@ $('#fillNeed').checked = cfg.fill;
 $('#fillNeed').onchange = e=>{ cfg.fill = e.target.checked; saveCfg(); renderRecs(); };
 $('#btnCal').onclick = openCal;
 $('#btnRerun').onclick = ()=>{ if(!src) return toast('还没有截图'); if(!tplCount() && !useBuiltin()) return toast('还没学过头像，先在格子里选一次英雄'); runRecognize(true); };
-$('#btnSwap').onclick = ()=>{ closePicker(); [state.ally, state.enemy] = [state.enemy, state.ally]; state.me = -1; state.meManual = false; renderAll(); toast('已交换我方和敌方'); };
+$('#btnSwap').onclick = ()=>{ closePicker(); [state.ally, state.enemy] = [state.enemy, state.ally]; state.me = -1; swapLog.length = 0;
+  state.ally.concat(state.enemy).forEach(s=>{ s.swapFrom = ''; }); state.meManual = false; renderAll(); toast('已交换我方和敌方'); };
 $('#btnLearnAll').onclick = ()=>{
   let n = 0;
   state.ally.concat(state.enemy).forEach(s=>{ if(s.hero && s.thumb && !s.dead && !s.unknown && learn(s.hero, s.thumb)) n++; });
@@ -1698,7 +1909,7 @@ function setMode(n){
   toast(`已切换到 ${n}v${n}` + (hasBoxes() || useAutoLoc() ? '' : '，粘贴截图后需要先框一次头像位置'));
 }
 document.querySelectorAll('#modeSeg button').forEach(b=>b.onclick=()=>setMode(+b.dataset.n));
-$('#btnClear').onclick = ()=>{ state.ally = makeSlots(cfg.slots); state.enemy = makeSlots(cfg.slots); state.me = -1; state.meManual = false; src = null; renderPreview(); renderAll(); };
+$('#btnClear').onclick = ()=>{ state.ally = makeSlots(cfg.slots); state.enemy = makeSlots(cfg.slots); state.me = -1; swapLog.length = 0; state.meManual = false; src = null; renderPreview(); renderAll(); };
 /* ---------- 英雄池 ---------- */
 function togglePool(id){
   cfg.pool = inPool(id) ? cfg.pool.filter(x=>x!==id) : cfg.pool.concat(id);
@@ -1728,6 +1939,9 @@ $('#poolOnly').onchange = e=>{
   cfg.poolOnly = e.target.checked; saveCfg(); renderRecs();
 };
 $('#synOn').onchange = e=>{ cfg.synOn = e.target.checked; saveCfg(); renderRecs(); };
+$('#tierOn').onchange = e=>{ cfg.tierOn = e.target.checked; saveCfg(); renderRecs(); };
+$('#styleOn').onchange = e=>{ cfg.styleOn = e.target.checked; saveCfg(); renderRecs(); };
+document.querySelectorAll('#banSeg button').forEach(b=>b.onclick = ()=>{ cfg.banSort = b.dataset.sort; saveCfg(); renderBans(); });
 $('#btnSettings').onclick = ()=>{ $('#dataUrl').value = cfg.dataUrl; $('#autoRoster').checked = cfg.autoRoster; updateTplBadge(); $('#setModal').classList.add('open'); };
 $('#setClose').onclick = ()=>{
   cfg.dataUrl = $('#dataUrl').value.trim(); cfg.autoRoster = $('#autoRoster').checked; saveCfg();
@@ -1807,11 +2021,13 @@ $('#btnWipe').onclick = ()=>{
   if(useBuiltin()) (window.requestIdleCallback || setTimeout)(()=>loadBuiltin().then(renderAll), {timeout:3000});
 })();
 function setFoot(){
-  $('#footNote').textContent = `克制分数来自 ${DATA.source||'本地数据'}：正数表示前者克后者，按真实对局里的单挑和团战结果统计，仅供参考。` + (DATA.estimated&&DATA.estimated.length ? ` ${DATA.estimated.map(id=>H[id]?.cn).join('、')} 的样本还不够，用的是按技能估算的值。` : '');
+  $('#footNote').textContent = `克制分数来自 ${DATA.source||'本地数据'}：正数表示前者克后者，按真实对局里的单挑和团战结果统计，仅供参考。`
+    + (has6() ? ' 5v5 和 6v6 各用各自的克制表（6v6 样本不够的组合用 5v5 的）。' : ' 6v6 暂时用的是 5v5 的克制表。')
+    + (STATS ? ' 版本强度来自 Counterwatch 梯队榜。阵容风格是经验分。' : '') + (DATA.estimated&&DATA.estimated.length ? ` ${DATA.estimated.map(id=>H[id]?.cn).join('、')} 的样本还不够，用的是按技能估算的值。` : '');
 }
 
 /* 测试用 */
-window.OWPick = {state, cfg, get templates(){return templates;}, setSource, recognizeAll, renderAll, learn, saveTemplates, M, S, detectMe, evalHero, recCtx};
+window.OWPick = {state, cfg, get templates(){return templates;}, setSource, recognizeAll, renderAll, learn, saveTemplates, M, S, detectMe, evalHero, recCtx, matchup, detectSwaps, heroStat, teamStyle, swapLog};
 </script>
 </body>
 </html>

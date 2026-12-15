@@ -3,7 +3,8 @@
 
 - 英雄名单 / 职业：OverFast API (https://overfast-api.tekrop.fr)
 - 克制分数：Counterwatch 对局统计 (https://www.counterwatch.gg/stats/overwatch/counters)
-  分数含义：M[a][b] > 0 表示 a 克 b，0 表示不分上下（5v5 数据）。
+  分数含义：M[a][b] > 0 表示 a 克 b，0 表示不分上下。matrix 是 5v5，matrix6 是 6v6。
+- 英雄强度：Counterwatch 梯队榜（胜率已向 50% 收缩、出场率、梯队），5v5 和 6v6 各一份。
 
 用法:
     python update_data.py                 # 生成 data.js 和 data.json
@@ -74,7 +75,7 @@ def parse_counter_page(html):
 
 
 def fetch_page(slug, cache, kind="counters"):
-    name = slug if kind == "counters" else f"{kind}-{slug}"
+    name = slug if kind == "counters" else f"{kind}-{slug}".replace("/", "-")
     if cache:
         p = os.path.join(cache, name + ".html")
         if os.path.exists(p) and time.time() - os.path.getmtime(p) < 12 * 3600:
@@ -86,6 +87,94 @@ def fetch_page(slug, cache, kind="counters"):
         with open(os.path.join(cache, name + ".html"), "w", encoding="utf-8") as f:
             f.write(html)
     return html, True
+
+
+def fetch_counters(slugs, keymap, ids, cache, kind="counters"):
+    """抓一组克制页面，返回 {英雄id: {对手id: 分数}}（M[a][b] > 0 表示 a 克 b）"""
+    M = {h: {} for h in ids}
+    for i, slug in enumerate(slugs):
+        try:
+            html, fresh = fetch_page(slug, cache, kind)
+        except Exception as e:
+            print(f"  {kind}/{slug} 获取失败：{e}")
+            continue
+        tgt = keymap.get(norm(slug))
+        if not tgt:
+            print("  跳过未知英雄", slug)
+            continue
+        for x, v in parse_counter_page(html).items():
+            a = keymap.get(norm(x))
+            if a:
+                M[a][tgt] = v
+                M[tgt][a] = -v
+        if (i + 1) % 10 == 0 or i + 1 == len(slugs):
+            print(f"  [{i + 1}/{len(slugs)}] {slug}")
+        if fresh:
+            time.sleep(1.5)
+    return M
+
+
+def apply_manual(M):
+    """样本不足的英雄补上人工估算值，返回用了估算的英雄"""
+    estimated = []
+    for a, row in MANUAL.items():
+        for b, v in row.items():
+            if a in M and b in M and b not in M[a]:
+                M[a][b] = float(v)
+                M[b][a] = -float(v)
+                if a not in estimated:
+                    estimated.append(a)
+    return estimated
+
+
+def to_matrix(M, ids):
+    return [[(round(M[a][b], 1) if b in M[a] else None) for b in ids] for a in ids]
+
+
+# ---------- 英雄强度（梯队榜：胜率 / 出场率 / 梯队） ----------
+def parse_tier_page(html):
+    """返回 {英雄slug: {wr: 胜率(已向 50% 收缩), pr: 出场率%, t: 梯队 S-F, n: 场次}}"""
+    out = {}
+    for sec in re.split(r'<div data-tier="', html)[1:]:
+        tier = sec[:1]
+        for chunk in sec.split('<tr class="tier-row')[1:]:
+            s = re.search(r'href="/stats/overwatch/heroes/([a-z0-9-]+)"', chunk)
+            w = re.search(r'Overall win rate ([\d.]+)%', chunk)
+            if not s or not w or s.group(1) in out:
+                continue
+            n = re.search(r'\(([\d,]+) tracked matches\)', chunk)
+            p = re.search(r'<abbr title="([\d.]+)%\. Share of teams', chunk)
+            out[s.group(1)] = {"wr": float(w.group(1)), "pr": float(p.group(1)) if p else None,
+                               "t": tier if tier in "SABCDF" else None, "n": int(n.group(1).replace(",", "")) if n else 0}
+    return out
+
+
+def fetch_stats(keymap, cache):
+    """{"5v5": {英雄id: {...}}, "6v6": {...}}；某个模式取不到就不放"""
+    out = {}
+    for mode, path in (("5v5", "tier-list"), ("6v6", "tier-list/6v6")):
+        try:
+            name = os.path.join(cache, path.replace("/", "-") + ".html") if cache else None
+            if name and os.path.exists(name) and time.time() - os.path.getmtime(name) < 12 * 3600:
+                with open(name, encoding="utf-8") as f:
+                    html = f.read()
+            else:
+                html = get(f"{CW}/stats/overwatch/{path}")
+                if name:
+                    os.makedirs(cache, exist_ok=True)
+                    with open(name, "w", encoding="utf-8") as f:
+                        f.write(html)
+                time.sleep(1.5)
+            rows = {keymap[norm(h)]: v for h, v in parse_tier_page(html).items() if norm(h) in keymap}
+        except Exception as e:
+            print(f"  {mode} 梯队榜获取失败：{e}")
+            continue
+        if len(rows) >= len(keymap) * 0.8:
+            out[mode] = rows
+            print(f"  {mode}：{len(rows)} 名英雄")
+        else:
+            print(f"  {mode} 只解析到 {len(rows)} 名英雄，可能网站改版了")
+    return out
 
 
 # ---------- 协同（两个英雄在同一队时的搭配加成） ----------
@@ -480,6 +569,8 @@ def main():
     ap.add_argument("--no-info", action="store_true", help="不更新英雄技能 / 补丁改动（沿用旧数据）")
     ap.add_argument("--no-maps", action="store_true", help="不更新地图胜率（沿用旧数据）")
     ap.add_argument("--no-synergy", action="store_true", help="不更新搭档协同（沿用旧数据）")
+    ap.add_argument("--no-6v6", action="store_true", help="不更新 6v6 克制表（沿用旧数据）")
+    ap.add_argument("--no-stats", action="store_true", help="不更新英雄胜率 / 出场率 / 梯队（沿用旧数据）")
     args = ap.parse_args()
     try:
         with open(os.path.join(HERE, "data.json"), encoding="utf-8") as f:
@@ -502,40 +593,37 @@ def main():
     if newbies:
         print("注意：这些英雄还没有国服译名，暂用台服名：", ", ".join(newbies))
 
-    print("获取克制统计…")
+    ids = [h["id"] for h in heroes]
+    same_roster = bool(old.get("heroes")) and [h["id"] for h in old["heroes"]] == ids
+    print("获取克制统计（5v5）…")
     sitemap = get(f"{CW}/sitemap.xml")
     slugs = sorted(set(re.findall(r"stats/overwatch/counters/([a-z0-9-]+)<", sitemap)) - {"6v6", "stadium"})
-    M = {h["id"]: {} for h in heroes}
-    for i, slug in enumerate(slugs):
-        html, fresh = fetch_page(slug, args.cache)
-        tgt = keymap.get(norm(slug))
-        if not tgt:
-            print("  跳过未知英雄", slug)
-            continue
-        for x, v in parse_counter_page(html).items():
-            a = keymap.get(norm(x))
-            if a:
-                M[a][tgt] = v
-                M[tgt][a] = -v
-        print(f"  [{i + 1}/{len(slugs)}] {slug}")
-        if fresh:
-            time.sleep(1.5)
-
-    estimated = []
-    for a, row in MANUAL.items():
-        for b, v in row.items():
-            if a in M and b in M and b not in M[a]:
-                M[a][b] = float(v)
-                M[b][a] = -float(v)
-                if a not in estimated:
-                    estimated.append(a)
+    M = fetch_counters(slugs, keymap, ids, args.cache)
+    estimated = apply_manual(M)
     nodata = [h["id"] for h in heroes if not M[h["id"]]]
     if len(nodata) > len(heroes) * 0.2:
         # 大概率是网站改版导致解析失败，不要用残缺数据覆盖旧数据
         print(f"错误：{len(nodata)}/{len(heroes)} 个英雄没有克制数据，放弃写入")
         return 1
 
-    ids = [h["id"] for h in heroes]
+    # 6v6 单独一份克制表（两个坦克，克制关系和 5v5 不完全一样）；取不到就沿用旧的，网页再退回 5v5
+    matrix6 = old.get("matrix6") if same_roster else None
+    if not args.no_6v6:
+        print("获取克制统计（6v6）…")
+        slugs6 = sorted(set(re.findall(r"stats/overwatch/counters/6v6/([a-z0-9-]+)<", sitemap)))
+        M6 = fetch_counters(slugs6, keymap, ids, args.cache, kind="counters/6v6") if slugs6 else {h: {} for h in ids}
+        apply_manual(M6)
+        miss6 = [h for h in ids if not M6[h]]
+        if len(miss6) <= len(ids) * 0.2:
+            matrix6 = to_matrix(M6, ids)
+        else:
+            print(f"  6v6：{len(miss6)}/{len(ids)} 个英雄没有数据，" + ("沿用旧数据" if matrix6 else "不生成"))
+
+    stats = old.get("stats") or {}
+    if not args.no_stats:
+        print("获取英雄强度（梯队榜）…")
+        s = fetch_stats(keymap, args.cache)
+        stats = {**stats, **s}
     info, patches, npatch = old.get("info", {}), old.get("patches", {}), 0
     if not args.no_info:
         names = {}
@@ -561,7 +649,7 @@ def main():
             print(f"  {len(maps)} 张地图")
         else:
             print(f"  只取到 {len(m)} 张地图，可能网站改版了，沿用旧数据")
-    synergy = old.get("synergy") if old.get("heroes") and [h["id"] for h in old["heroes"]] == ids else None
+    synergy = old.get("synergy") if same_roster else None
     if not args.no_synergy:
         print("获取搭档协同…")
         try:
@@ -573,13 +661,14 @@ def main():
             synergy = s
         else:
             print("  沿用旧数据" if synergy else "  没有协同数据")
-    matrix = [[(round(M[a][b], 1) if b in M[a] else None) for b in ids] for a in ids]
     data = {
         "version": 1,
         "updated": datetime.date.today().isoformat(),
-        "source": "Counterwatch 5v5 对局统计 + OverFast API 英雄名单",
+        "source": "Counterwatch 对局统计 + OverFast API 英雄名单",
         "heroes": heroes,
-        "matrix": matrix,
+        "matrix": to_matrix(M, ids),
+        "matrix6": matrix6,
+        "stats": stats,
         "estimated": estimated,
         "nodata": nodata,
         "info": info,
