@@ -17,6 +17,19 @@ DEAD = "_dead"      # pseudo-hero: dead portraits (skull or respawn countdown); 
 DEAD_MARGIN = 0.06  # slot is dead when its best _dead score beats the best real hero by this much
 DEAD_CAP = 40
 UNKNOWN = "_unknown"  # pseudo-hero: the "?" silhouette of an enemy not seen yet; labelled by hand, matched like any hero
+UNKNOWN_MIN = 0.85   # ...but only when it is this close: a real hero that merely looks a bit like it must still be asked
+UNKNOWN_CAP = 30
+
+
+def hue_variants(thumb, steps=6):
+    """The "?" silhouette is tinted with the team colour, and team colours are configurable (red, yellow,
+    teal, blue, purple, green...): rotate the hue so a few labelled ones cover every colour."""
+    hsv = np.asarray(thumb.convert("HSV")).copy()
+    out = []
+    for k in range(1, steps):
+        v = hsv.copy(); v[..., 0] = (v[..., 0].astype(int) + 256 * k // steps) % 256
+        out.append(Image.fromarray(v, "HSV").convert("RGB"))
+    return out
 c = (FS - 1) / 2
 yy, xx = np.mgrid[0:FS, 0:FS]
 R = np.hypot(xx - c, yy - c)
@@ -53,9 +66,7 @@ def crop(im, b, dx=0, dy=0):
 
 
 # frames whose board layout the slot finder mis-crops (checked by eye on the contact sheet): (video id, t) -> teams to skip
-SKIP = {("A6CQhxxthC4", 466): ("ally", "enemy"),
-        ("BDrQy851HiE", 2810): ("enemy",), ("BDrQy851HiE", 1326): ("enemy",),
-        ("hBIMhHVWRgA", 741): ("ally", "enemy")}  # overlay (ad/banner) breaks the strip
+SKIP = {}  # all 83 frames line up since the stats-panel row finder (2026-12-14)
 
 
 def vid(src):
@@ -80,6 +91,8 @@ def load():
                 continue
             for i, b in enumerate(S[team]):
                 lab = l[team][i]
+                if lab.get("covered"):  # portrait hidden by a webcam / overlay: neither a template nor a test case
+                    continue
                 step = max(1, round((b[2] - b[0]) * 0.05))
                 shifts = {(ox, oy): crop(im, b, ox * step, oy * step) for oy in range(-3, 4) for ox in range(-3, 4)}
                 th = shifts[(0, 0)]
@@ -109,6 +122,15 @@ def build(pool, cap=12):
         while len(keep) > (DEAD_CAP if h == DEAD else cap):  # drop the one most similar to another kept template
             F = np.stack([k["feat"] for k in keep]); S = F @ F.T; np.fill_diagonal(S, -1)
             keep.pop(int(S.max(axis=1).argmax()))
+        if h == UNKNOWN:  # recoloured copies for team colours we have no "?" sample of
+            for k in list(keep):
+                for t in hue_variants(k["thumb"]):
+                    f = feature(t)
+                    if all(float(f @ x["feat"]) <= 0.97 for x in keep):
+                        keep.append(dict(k, thumb=t, feat=f))
+            while len(keep) > UNKNOWN_CAP:
+                F = np.stack([k["feat"] for k in keep]); S = F @ F.T; np.fill_diagonal(S, -1)
+                keep.pop(int(S.max(axis=1).argmax()))
         out += [dict(k, hero=h) for k in keep]
     return out
 
@@ -136,11 +158,14 @@ def match(q, T, topk=TOPK):
     for t, v in zip(T, sc):
         best[t["hero"]] = max(best.get(t["hero"], -9), float(v))
     d = best.pop(DEAD, -9)
+    u = best.pop(UNKNOWN, -9)
     if not best:
         return None, -1, False
     h, v = max(best.items(), key=lambda kv: kv[1])
     if d > v + DEAD_MARGIN:
         return None, v, True
+    if u > v and u >= UNKNOWN_MIN:
+        return UNKNOWN, u, False
     return h, v, False
 
 

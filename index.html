@@ -312,6 +312,7 @@ details.hc-sec>summary{cursor:pointer;font:italic 800 15px var(--fh);color:var(-
         <button id="btnExport">导出模板</button>
         <button id="btnImport">导入模板</button>
         <button id="btnWipe">清空模板</button>
+        <button id="btnWipeOld" hidden>只清旧版模板</button>
         <input type="file" id="importInput" accept="application/json,.json" hidden>
       </div>
     </div>
@@ -362,7 +363,7 @@ const store = {
   del(k){ try{ localStorage.removeItem(k); }catch{} },
 };
 let toastTimer;
-function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),2600); }
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove("show"), Math.max(2600, msg.length*110)); }
 function esc(s){ return String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 
 /* ---------- 配置 ---------- */
@@ -663,11 +664,15 @@ const TH_HI = 0.88, TH_LO = 0.72; // 置信度阈值
    模板包里 hero 为 _dead 的模板是各种阵亡头像：它比最像的真英雄还高出 DEAD_MARGIN，就判为阵亡 */
 const DEAD = '_dead', DEAD_MARGIN = 0.06;
 /* 还没露面的敌人在记分板上是一个带“?”的人形剪影。模板包里 hero 为 _unknown 的模板专收这种头像：
-   它比最像的真英雄还像，就留空、标“未知”，也不会被学成模板（不然“?”会被记成某个英雄） */
-const UNKNOWN = '_unknown';
+   它比最像的真英雄还像、而且本身相似度够高（UNKNOWN_MIN，和 tools/train.py 一致），就留空、标“未知”，
+   也不会被学成模板（不然“?”会被记成某个英雄） */
+const UNKNOWN = '_unknown', UNKNOWN_MIN = 0.85;
 const isPseudo = h => h === DEAD || h === UNKNOWN;
 let src = null;                 // 当前截图 canvas
-let templates = [];             // 用户自己学的模板 {hero, url, feat}，存在浏览器本地
+let templates = [];             // 用户自己学的模板 {hero, url, feat, v}，存在浏览器本地
+/* 学模板时头像框怎么定位的版本。没有 v 的是旧版网页（手动框位置 / 早期自动定位）学的，
+   框可能偏一点：不自动删，只在设置里提示、让用户自己决定要不要清掉 */
+const LOC_VER = 2;
 let builtin = [];               // 网站内置模板 {hero, feat}（tpl/atlas.webp），每次从网站读，不占本地存储
 let builtinState = 'idle';      // idle / loading / ready / failed
 let builtinReady = null;        // 加载中的 Promise
@@ -719,10 +724,12 @@ function boxesFor(team, rects, n, W, Hh){
   return out;
 }
 /* 自动找头像（和 tools/slots.py 同一套算法，改动要两边一起改）：
-   记分板每一行最左边有一条很鲜艳的职业色条（我方蓝/绿、敌方红/黄…）。先找到这条色条，
-   按上下两大块（我方在上、敌方在下）各均分成 n 行；再按色条本身的颜色找出它的右边缘，
-   头像就紧贴在右边缘之后、边长约等于行高。
-   每张截图都重新找，不受截图裁剪、分辨率、记分板位置变化的影响。找不到时返回 null */
+   1) 记分板每一行最左边有一条很鲜艳的职业色条（我方蓝/绿、敌方红/黄/紫…），先找到这条色条所在的列；
+   2) 上下两队的范围看色条右边那一大片统计栏（击杀、伤害那些数字的底色也是队伍色），它又宽又长，
+      直播摄像头、广告、大骷髅一般只挡住左边一部分；统计栏看不出来时，退回看色条本身；
+   3) 每队 5 人还是 6 人：每行色条正中间有一个白色职业图标，行数猜对时“图标在行中间”最明显；
+   4) 按色条本身的颜色找出它的右边缘，头像就紧贴在右边缘之后、边长约等于行高。
+   每张截图都重新找，不受分辨率、记分板位置和大小、超宽屏的影响。找不到时返回 null */
 function runsOf(on){
   const out = []; let cur = -1;
   for(let i=0;i<=on.length;i++){
@@ -736,6 +743,7 @@ function median(v){
   return s.length % 2 ? s[m] : (s[m-1] + s[m]) / 2;
 }
 const runLen = r => r[1]-r[0];
+const mean = (a, i, j) => { let s = 0; for(let k=i;k<j;k++) s += a[k]; return s/(j-i); };
 /** 色条的纵向分布 → [我方 [y0,y1], 敌方 [y0,y1]]，每块 n 行；不像记分板就返回 null */
 function teamBlocks(prof, H, n){
   const g = Math.trunc(H*0.035), raw = runsOf(prof), merged = [];
@@ -745,7 +753,7 @@ function teamBlocks(prof, H, n){
   }
   const big = merged.filter(r=>runLen(r) > H*0.08).sort((a,b)=>runLen(b)-runLen(a));
   let A, E = big[0];
-  if(E && E[0] > H*0.4 && runLen(E)/n/H > 0.035 && runLen(E)/n/H < 0.075 && (big.length < 2 || runLen(big[1]) < 0.8*runLen(E))){
+  if(E && E[0] > H*0.4 && runLen(E)/n/H > 0.03 && runLen(E)/n/H < 0.12 && (big.length < 2 || runLen(big[1]) < 0.8*runLen(E))){
     // 摄像头 / 弹幕挡住了大半我方色条：从我方第一行露出来的色条顶端开始，取和敌方一样的高度
     const tops = raw.filter(r=>r[0] > H*0.08 && r[0]+runLen(E) <= E[0] && runLen(r) > H*0.012).map(r=>r[0]);
     if(!tops.length) return null;
@@ -756,7 +764,49 @@ function teamBlocks(prof, H, n){
     E = [E[0], E[0]+runLen(A)]; // 两队行高一样；敌方那块可能往下多连了一点
   }
   const rh = runLen(A)/n/H;
-  return rh > 0.035 && rh < 0.075 ? [A, E] : null;
+  return rh > 0.03 && rh < 0.12 ? [A, E] : null;
+}
+/** 统计栏的纵向分布 → [我方, 敌方]：每一横行取饱和度中位数，两队范围内高，表头（浅灰）、VS 间隔、背后的游戏画面低 */
+function panelBlocks(d, W, x0, x1, H){
+  const w = x1-x0, xa = x1 + 3*w, xb = Math.min(W, x1 + 15*w);
+  if(xb - xa < 2*w) return null;
+  const on = [], hist = new Uint32Array(256), cnt = xb-xa;
+  for(let y=0; y<H; y++){
+    hist.fill(0);
+    for(let x=xa, o=(y*W+xa)*4; x<xb; x++, o+=4){ const r=d[o], g=d[o+1], b=d[o+2]; hist[Math.max(r,g,b)-Math.min(r,g,b)]++; }
+    // 中位数（个数为偶数时取中间两个的平均）
+    const lo = (cnt-1) >> 1, hi = cnt >> 1; let acc = 0, a = -1, b = -1;
+    for(let v=0; v<256; v++){ acc += hist[v]; if(a < 0 && acc > lo) a = v; if(acc > hi){ b = v; break; } }
+    on.push((a+b)/2 > 50);
+  }
+  const merged = [];
+  for(const r of runsOf(on)){ // 补上很短的断口（高亮行、大字）；两队之间的 VS 间隔宽得多
+    const last = merged[merged.length-1];
+    if(last && r[0]-last[1] <= H*0.03) last[1] = r[1]; else merged.push([r[0], r[1]]);
+  }
+  const rs = merged.filter(r=>runLen(r) > H*0.08).sort((a,b)=>runLen(b)-runLen(a));
+  if(rs.length < 2) return null;
+  const [A, E] = rs.slice(0,2).sort((a,b)=>a[0]-b[0]);
+  return Math.min(runLen(A), runLen(E)) < 0.93*Math.max(runLen(A), runLen(E)) ? null : [A, E];
+}
+/** 每队 n 行合不合适：行数对时，色条在每行正中是白色职业图标、上下边缘是纯色。取看得清的那一队 */
+function iconScore(white, W, H, edge, A, E, n){
+  let best = -1;
+  for(const [y0, y1] of [A, E]){
+    const h = (y1-y0)/n, xa = Math.max(0, Math.trunc(edge - 0.4*h)), xb = Math.max(1, Math.trunc(edge - 0.05*h));
+    const w = new Float64Array(H);
+    for(let y=0; y<H; y++){ let s = 0; for(let x=xa; x<xb; x++) s += white[y*W+x]; w[y] = s/(xb-xa); }
+    const sc = [];
+    for(let i=0;i<n;i++){
+      const r0 = y0 + i*h, c0 = Math.trunc(r0+0.35*h), c1 = Math.trunc(r0+0.65*h);
+      const e = [[Math.trunc(r0+0.08*h), Math.trunc(r0+0.2*h)], [Math.trunc(r0+0.8*h), Math.trunc(r0+0.92*h)]];
+      let es = 0, en = 0; for(const [p,q] of e) for(let y=p; y<Math.min(q,H); y++){ es += w[y]; en++; }
+      const cn = Math.min(c1,H) - c0;
+      if(cn > 0 && en > 0) sc.push(mean(w, c0, Math.min(c1,H)) - es/en);
+    }
+    if(sc.length) best = Math.max(best, median(sc));
+  }
+  return best;
 }
 /** 色条右边缘 = 头像左边缘。按颜色找：同一队每行的色条都是同一种纯色，而头像左边的火焰光效每行不同
    （没光效的行是暗的）。在跨行颜色最一致的那些列里，取最多列共有的颜色当色条色；
@@ -779,6 +829,7 @@ function stripEdge(d, W, x0, x1, A, E, n){
     const ref = best[close.indexOf(Math.max(...close))];
     for(let i=0;i<n;i++){
       const [ya, yb] = rowY(i), same = [];
+      if(yb <= ya || xb <= xa) continue;
       for(let x=xa; x<xb; x++){
         let m = 0;
         for(let y=ya; y<yb; y++){ const o = (y*W + x)*4; if(Math.max(Math.abs(d[o]-ref[0]), Math.abs(d[o+1]-ref[1]), Math.abs(d[o+2]-ref[2])) < 40) m++; }
@@ -794,18 +845,28 @@ function stripEdge(d, W, x0, x1, A, E, n){
   }
   return edges.length ? Math.trunc(median(edges)) : x1;
 }
-function findSlots(img, n, pad=0.04){
+/** n = 每队人数（5 / 6）；不传就从截图判断，判断不出时用 prefer。
+   “鲜艳”先按严格标准找，队伍色偏暗（紫色、截图偏暗或发灰）时放宽一档再找 */
+function findSlots(img, n, prefer=5, pad=0.04){
   const W = img.width, H = img.height;
   const d = img.getContext('2d', {willReadFrequently:true}).getImageData(0,0,W,H).data;
-  const strong = new Uint8Array(W*H);
+  for(const [sat, bright] of [[90, 120], [60, 85]]){
+    const r = findWith(d, W, H, n, prefer, pad, sat, bright);
+    if(r) return r;
+  }
+  return null;
+}
+function findWith(d, W, H, n, prefer, pad, sat, bright){
+  const strong = new Uint8Array(W*H), white = new Uint8Array(W*H);
   for(let i=0,j=0; j<W*H; i+=4, j++){
     const r=d[i], g=d[i+1], b=d[i+2], mx=Math.max(r,g,b), mn=Math.min(r,g,b);
-    strong[j] = (mx-mn > 90 && mx > 120) ? 1 : 0;
+    strong[j] = (mx-mn > sat && mx > bright) ? 1 : 0;
+    white[j] = (mn > 170 && mx-mn < 70) ? 1 : 0;
   }
   // 每一列有多少鲜艳像素：色条那几列最密
   const col = new Float64Array(W), yl = Math.trunc(H*0.08), yh = Math.trunc(H*0.95);
   for(let y=yl; y<yh; y++){ const o = y*W; for(let x=0; x<W; x++) col[x] += strong[o+x]; }
-  col.fill(0, 0, Math.trunc(W*0.04)); col.fill(0, Math.trunc(W*0.5));
+  col.fill(0, 0, Math.trunc(W*0.01)); col.fill(0, Math.trunc(W*0.5));
   let rs = runsOf(Array.from(col, v=>v > 0.22*H)).filter(r=>r[1]-r[0] >= W*0.004);
   // 头像左边的火焰/光效只有色条一半左右的密度，可能单独成一段或粘在色条左边：跳过 / 剪掉
   let top = 0; for(let x=0;x<W;x++) if(col[x] > top) top = col[x];
@@ -814,29 +875,39 @@ function findSlots(img, n, pad=0.04){
   let [x0, x1] = rs[0];
   const run0 = x0;
   while(col[x0] < 0.6*top) x0++;
-  // 色条那几列里每一行是不是鲜艳色：得到我方、敌方两大块
+  const panel = panelBlocks(d, W, run0, x1, H);
   const profOf = (xa, xb) => Array.from({length:H}, (_,y)=>{ let s = 0; const o = y*W; for(let x=xa; x<xb; x++) s += strong[o+x]; return s/(xb-xa) > 0.5; });
-  let blocks = teamBlocks(profOf(x0, x1), H, n);
-  if(!blocks) return null;
-  let edge = stripEdge(d, W, run0, x1, blocks[0], blocks[1], n);
-  // 第二遍：只用色条自己靠右的那部分重新算纵向分布。第一遍的列里可能混着光效（没光效的行，比如自己那行高亮，就断了）或头像
-  const h = runLen(blocks[0])/n, xa = Math.trunc(edge - 0.3*h), xb = Math.trunc(edge - 0.05*h);
-  if(xa >= run0 && xb > xa){
-    const b2 = teamBlocks(profOf(xa, xb), H, n);
-    if(b2){ blocks = b2; edge = stripEdge(d, W, run0, x1, blocks[0], blocks[1], n); }
+  let best = null;
+  for(const k of (n ? [n] : [5, 6])){
+    let blocks = panel;
+    if(!blocks){
+      // 后备：看色条本身的纵向分布（先用整段鲜艳列，再只用色条自己靠右的部分，避开光效和头像）
+      blocks = teamBlocks(profOf(x0, x1), H, k);
+      if(!blocks) continue;
+      const edge = stripEdge(d, W, run0, x1, blocks[0], blocks[1], k);
+      const h = runLen(blocks[0])/k, xa = Math.trunc(edge - 0.3*h), xb = Math.trunc(edge - 0.05*h);
+      if(xa >= run0 && xb > xa){ const b2 = teamBlocks(profOf(xa, xb), H, k); if(b2) blocks = b2; }
+    }
+    const rh = runLen(blocks[0])/k/H;
+    if(!(rh > 0.03 && rh < 0.12)) continue;
+    const edge = stripEdge(d, W, run0, x1, blocks[0], blocks[1], k);
+    const sc = iconScore(white, W, H, edge, blocks[0], blocks[1], k) + (k === prefer ? 0.15 : 0);
+    if(!best || sc > best.sc) best = {sc, k, blocks, edge};
   }
-  const out = {};
-  for(const [team, [y0, y1]] of [['ally', blocks[0]], ['enemy', blocks[1]]]){
-    const h = (y1-y0)/n, side = h*(1-2*pad), left = edge + h*0.02;
-    out[team] = Array.from({length:n}, (_,i)=>[left, y0+i*h+h*pad, left+side, y0+i*h+h*pad+side].map(Math.round));
+  if(!best) return null;
+  const out = {n: best.k, score: Math.round((best.sc - (best.k === prefer ? 0.15 : 0))*1000)/1000, panel: !!panel, strip: [x0, best.edge]};
+  for(const [team, [y0, y1]] of [['ally', best.blocks[0]], ['enemy', best.blocks[1]]]){
+    const h = (y1-y0)/best.k, side = h*(1-2*pad), left = best.edge + h*0.02;
+    out[team] = Array.from({length:best.k}, (_,i)=>[left, y0+i*h+h*pad, left+side, y0+i*h+h*pad+side].map(Math.round));
   }
   return out;
 }
 let autoLoc = null;   // 当前截图自动找到的头像框（截图像素坐标），没找到为 null
 const useAutoLoc = () => cfg.autoLoc !== false;
-function locate(){
+/** auto=true：每队几个人也从截图判断（新截图时）；否则按当前模式找（用户手动切了模式） */
+function locate(auto){
   autoLoc = null;
-  if(src && useAutoLoc()) try{ autoLoc = findSlots(src, cfg.slots); }catch{}
+  if(src && useAutoLoc()) try{ autoLoc = findSlots(src, auto ? null : cfg.slots, cfg.slots); }catch{}
 }
 const hasBoxes = () => !!(autoLoc || cfg.rects);
 /** 当前截图每个格子的框，缩放到 W×Hh 的画布上：优先用自动找到的，没有就用手动校准的 */
@@ -891,7 +962,7 @@ function matchBox(box){
   let hero='', score=-1;
   best.forEach((v,h)=>{ if(h!==T.dead && h!==T.unknown && v>score){ score=v; hero=T.heroes[h]; } });
   if(T.dead >= 0 && best[T.dead] > score + DEAD_MARGIN) return {thumb, hero:'', score:null, dead:true};
-  if(T.unknown >= 0 && best[T.unknown] > score) return {thumb, hero:'', score:null, dead:false, unknown:true};
+  if(T.unknown >= 0 && best[T.unknown] > score && best[T.unknown] >= UNKNOWN_MIN) return {thumb, hero:'', score:null, dead:false, unknown:true};
   return {thumb, hero, score: hero ? score : null, dead:false};
 }
 function recognizeAll(keepManual){
@@ -915,7 +986,7 @@ function loadImg(url){ return new Promise((res,rej)=>{ const i=new Image(); i.on
 async function loadTemplates(list){
   const out = [];
   for(const t of list){
-    try{ const img = await loadImg(t.url); const c = newCanvas(TS); c.getContext('2d').drawImage(img,0,0,TS,TS); out.push({hero:t.hero, url:t.url, feat:feature(c)}); }catch{}
+    try{ const img = await loadImg(t.url); const c = newCanvas(TS); c.getContext('2d').drawImage(img,0,0,TS,TS); out.push({hero:t.hero, url:t.url, v:t.v, feat:feature(c)}); }catch{}
   }
   return out;
 }
@@ -941,7 +1012,7 @@ function loadBuiltin(){
 }
 function saveTemplates(){
   tplCache = null;
-  const ok = store.set('owpick.templates', templates.map(t=>({hero:t.hero, url:t.url})));
+  const ok = store.set('owpick.templates', templates.map(t=>({hero:t.hero, url:t.url, v:t.v})));
   if(!ok) toast('浏览器存储空间不够，模板没能保存，建议先导出备份');
   updateTplBadge();
 }
@@ -960,7 +1031,7 @@ function learn(hero, thumb){
   if(looksUnknown(feat)) return false; // “?”头像不当成任何英雄来学
   if(useBuiltin() && builtin.some(t=>t.hero===hero && dot(t.feat, feat) > 0.97)) return false; // 内置里已经有
   if(same.length >= 12) templates.splice(templates.indexOf(same[0]), 1);
-  templates.push({hero, url:thumb.toDataURL('image/png'), feat});
+  templates.push({hero, url:thumb.toDataURL('image/png'), feat, v:LOC_VER});
   return true;
 }
 function updateTplBadge(){
@@ -968,7 +1039,10 @@ function updateTplBadge(){
   const own = new Set(templates.map(t=>t.hero).filter(h=>!isPseudo(h))).size;
   const bHeroes = new Set(builtin.map(t=>t.hero).filter(h=>!isPseudo(h))).size;
   $('#tplBadge').textContent = `已认识 ${heroes} 名英雄`;
-  $('#tplStats').textContent = `自己学的 ${templates.length} 个头像模板，覆盖 ${own} 名英雄，只保存在这个浏览器里。`;
+  const old = templates.filter(t=>!t.v).length;
+  $('#tplStats').textContent = `自己学的 ${templates.length} 个头像模板，覆盖 ${own} 名英雄，只保存在这个浏览器里。`
+    + (old ? `其中 ${old} 个是旧版网页学的（当时的头像框位置可能偏一点），识别经常出错时可以只清掉这部分。` : '');
+  $('#btnWipeOld').hidden = !old;
   $('#builtinStats').textContent = {loading:'加载中…', failed:'加载失败（离线或打开的是本地文件），只用自己学的模板。',
     ready:`${builtin.length} 个，覆盖 ${bHeroes} 名英雄，含阵亡头像判断。`, idle:''}[builtinState];
 }
@@ -1182,12 +1256,18 @@ function setSource(img){
   src = newCanvas(img.naturalWidth||img.width, img.naturalHeight||img.height);
   src.getContext('2d').drawImage(img,0,0);
   state.ally.concat(state.enemy).forEach(s=>s.manual=false);
-  locate(); renderPreview();
+  locate(true);
+  let note = '';
+  if(autoLoc && autoLoc.n !== cfg.slots){ // 截图是另一种模式：自动切过去
+    switchSlots(autoLoc.n); note = `（看出是 ${autoLoc.n}v${autoLoc.n}，已自动切换）`;
+    if(cardHero) openCard(cardHero);
+  }
+  renderPreview();
   if(!hasBoxes()){ toast(useAutoLoc() ? '没能自动找到头像，请手动框一次头像位置' : '请先框出头像位置'); openCal(); return; }
-  runRecognize(false);
+  runRecognize(false, note);
 }
 /** 识别要几百毫秒，先让“识别中”显示出来再算 */
-async function runRecognize(keepManual){
+async function runRecognize(keepManual, note=''){
   closePicker();
   toast('识别中…');
   if(useBuiltin()) await loadBuiltin(); // 第一次识别时内置模板可能还没加载完
@@ -1196,7 +1276,7 @@ async function runRecognize(keepManual){
     if(!tplCount()){ toast('还没学过头像：点每个格子选一次英雄，网页会记住'); return; }
     const need = state.ally.concat(state.enemy).filter(needsCheck).length;
     const how = autoLoc ? '' : useAutoLoc() ? '（没自动找到头像，按校准位置识别；不准就点“校准头像位置”）' : '（按校准位置）';
-    toast((need ? `识别完成，有 ${need} 个需要确认（黄色框）` : '识别完成') + how);
+    toast((need ? `识别完成，有 ${need} 个需要确认（黄色框）` : '识别完成') + note + how);
   }, 30);
 }
 document.addEventListener('paste', e=>{
@@ -1312,13 +1392,16 @@ $('#btnLearnAll').onclick = ()=>{
   state.ally.concat(state.enemy).forEach(s=>{ if(s.hero && s.thumb && !s.dead && !s.unknown && learn(s.hero, s.thumb)) n++; });
   saveTemplates(); toast(n ? `新记住 ${n} 个头像` : '没有需要新记的头像');
 };
-/** 切换 5v5 / 6v6：两种模式记分板布局不同，头像位置分开保存 */
+/** 切换 5v5 / 6v6：两种模式记分板布局不同，手动校准的头像位置分开保存 */
+function switchSlots(n){
+  cfg.rectsBy = Object.assign({}, cfg.rectsBy, {[cfg.slots]: cfg.rects});
+  cfg.slots = n; cfg.rects = cfg.rectsBy[n] || null; saveCfg();
+  resizeSlots(n);
+}
 function setMode(n){
   if(n === cfg.slots) return;
   closePicker();
-  cfg.rectsBy = Object.assign({}, cfg.rectsBy, {[cfg.slots]: cfg.rects});
-  cfg.slots = n; cfg.rects = cfg.rectsBy[n] || null; saveCfg();
-  resizeSlots(n); locate(); renderPreview();
+  switchSlots(n); locate(); renderPreview();
   if(src && hasBoxes()) runRecognize(true); else renderAll();
   if(cardHero) openCard(cardHero); // 卡片里的改动按模式区分，跟着刷新
   toast(`已切换到 ${n}v${n}` + (hasBoxes() || useAutoLoc() ? '' : '，粘贴截图后需要先框一次头像位置'));
@@ -1337,7 +1420,7 @@ $('#btnFetchData').onclick = async ()=>{
   if(await loadRemoteData()) renderAll();
 };
 $('#btnExport').onclick = ()=>{
-  const blob = new Blob([JSON.stringify({app:'OWPick', version:1, cfg:{slots:cfg.slots, rects:cfg.rects}, templates:templates.map(t=>({hero:t.hero,url:t.url}))})], {type:'application/json'});
+  const blob = new Blob([JSON.stringify({app:'OWPick', version:1, cfg:{slots:cfg.slots, rects:cfg.rects}, templates:templates.map(t=>({hero:t.hero,url:t.url,v:t.v}))})], {type:'application/json'});
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'owpick-templates.json'; a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href), 1000);
 };
@@ -1367,6 +1450,11 @@ $('#importInput').onchange = async e=>{
     toast(`导入了 ${add.length} 个头像模板`); renderAll();
   }catch{ toast('不是有效的 OWPick 模板文件'); }
 };
+$('#btnWipeOld').onclick = ()=>{
+  const n = templates.filter(t=>!t.v).length;
+  if(!n || !confirm(`确定清掉 ${n} 个旧版网页学的头像模板吗？新学的和内置模板不受影响，清掉后无法恢复（除非你导出过）。`)) return;
+  templates = templates.filter(t=>t.v); saveTemplates(); toast(`已清掉 ${n} 个旧版模板`);
+};
 $('#btnWipe').onclick = ()=>{
   if(!confirm('确定清空所有已学的头像模板吗？清空后无法恢复（除非你导出过）。')) return;
   templates = []; saveTemplates(); toast('已清空自己学的模板（内置模板不受影响）');
@@ -1383,6 +1471,11 @@ $('#btnWipe').onclick = ()=>{
   }
   templates = await loadTemplates(store.get('owpick.templates', []));
   tplCache = null; updateTplBadge();
+  const oldTpl = templates.filter(t=>!t.v).length;
+  if(oldTpl && !cfg.oldTplNoticed){ // 只提醒一次
+    cfg.oldTplNoticed = true; saveCfg();
+    setTimeout(()=>toast(`头像定位改进了：以前学的 ${oldTpl} 个模板位置可能偏一点，识别不准可以在设置里“只清旧版模板”`), 1500);
+  }
   restoreLineup();
   renderAll();
   // 在线数据放到后台，网络慢也不影响先用起来
