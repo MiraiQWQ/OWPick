@@ -218,7 +218,7 @@ details.hc-sec>summary{cursor:pointer;font:italic 800 15px var(--fh);color:var(-
 #btnWatch.on:hover{background:rgba(255,84,104,.8);color:#fff}
 #hcPool{padding:5px 12px;font-size:13px}
 #hcPool.on{color:var(--warn)}
-/* 梯队 / 这局形势 / 换人动态 / 禁用建议 */
+/* 梯队 / 这局形势 / 换人动态 */
 .tag.tier{font:italic 800 11px/1 var(--fh);padding:3px 6px;background:rgba(255,255,255,.1);color:var(--muted)}
 .tag.t-S{background:#ff7043;color:#1a1205} .tag.t-A{background:#ffc23d;color:#1a1205} .tag.t-B{background:rgba(79,209,139,.25);color:var(--good)}
 .tag.t-D,.tag.t-F{background:rgba(255,84,104,.16);color:#ff8090}
@@ -232,9 +232,6 @@ details.hc-sec>summary{cursor:pointer;font:italic 800 15px var(--fh);color:var(-
 .slog .chip{display:inline-block}
 .slot.swapped{border-color:var(--accent);box-shadow:inset 0 3px 0 var(--rc),0 0 12px rgba(249,158,26,.45)}
 .conf.sw{color:var(--accent);font-weight:700}
-.ban{display:grid;grid-template-columns:34px 1fr;gap:4px 12px;padding:8px 6px;border-bottom:1px solid var(--line);align-items:start}
-.ban:last-child{border-bottom:0}
-.ban .rank{font-size:20px}
 ::-webkit-scrollbar{width:8px;height:8px} ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18)} ::-webkit-scrollbar-track{background:transparent}
 </style>
 </head>
@@ -317,15 +314,6 @@ details.hc-sec>summary{cursor:pointer;font:italic 800 15px var(--fh);color:var(-
     <div class="card">
       <h2>逐个应对 <span class="sub" id="ansSub">每个敌人最怕谁</span></h2>
       <div id="ansList"></div>
-    </div>
-    <div class="card">
-      <h2>禁用建议 <span class="sub" id="banSub"></span></h2>
-      <div class="row" style="margin-bottom:6px">
-        <div class="seg" id="banSeg" title="综合 = 出场率 × 平均克制分（Counterwatch 的默认排法）">
-          <button data-sort="combined">综合</button><button data-sort="pick">出场率</button><button data-sort="counter">克制强度</button>
-        </div>
-      </div>
-      <div id="banBody"></div>
     </div>
     <p class="small muted" id="footNote"></p>
   </section>
@@ -460,7 +448,7 @@ function esc(s){ return String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;'
 /* ---------- 配置 ---------- */
 // github.io 在国内比 raw.githubusercontent.com 好连；Pages 上的 data.js 本身也每天随仓库更新
 const DEFAULT_DATA_URL = 'https://miraiqwq.github.io/OWPick/data.json';
-const cfg = Object.assign({slots:5, rects:null, role:'all', dataUrl:DEFAULT_DATA_URL, autoRoster:true, excl:true, fill:true, map:'', mapOn:true, mapAuto:true, pool:[], poolOnly:false, synOn:true, tierOn:true, styleOn:true, banSort:'combined', autoClip:true},store.get('owpick.cfg', {}));
+const cfg = Object.assign({slots:5, rects:null, role:'all', dataUrl:DEFAULT_DATA_URL, autoRoster:true, excl:true, fill:true, map:'', mapOn:true, mapAuto:true, pool:[], poolOnly:false, synOn:true, tierOn:true, styleOn:true, autoClip:true},store.get('owpick.cfg', {}));
 if(/raw\.githubusercontent\.com\/MiraiQWQ\/OWPick\//.test(cfg.dataUrl)) cfg.dataUrl = DEFAULT_DATA_URL; // 旧默认值迁移
 /** 带超时的 fetch，网络差时不会一直卡住 */
 function fetchT(url, opts, ms=5000){
@@ -1540,7 +1528,7 @@ function renderRecs(){
   $('#tierOn').checked = cfg.tierOn; $('#tierOn').parentElement.hidden = !STATS;
   $('#styleOn').checked = cfg.styleOn;
   $('#btnPool').textContent = cfg.pool.length ? `英雄池（${cfg.pool.length}）` : '英雄池';
-  renderMatch(); renderBans();
+  renderMatch();
   renderSwap(ctx);
   const list = $('#recList'), ans = $('#ansList');
   if(!enemies.length){
@@ -1686,35 +1674,6 @@ function renderMatch(){
     <div class="mbar" title="把下面几项加起来估的胜率，限制在 10%~90%"><div class="mbar-a" style="width:${w}%"></div><div class="mbar-e"></div></div>
     <div class="chips" style="margin-top:6px">${r.parts.map(p=>`<span class="chip ${p[1]>=0.3?'good':p[1]<=-0.3?'bad':''}" title="${esc(p[2])}（单位：百分点）">${p[0]} ${fmt(p[1])}</span>`).join('')}</div>`
     + (r.sa && r.se ? styleLine(r.sa, r.se) : '') + swapLogHtml();
-}
-
-/* ---------- 禁用建议：按出场率 × 克你的程度排（排位禁用阶段用，还看不到对面，所以只看我方） ---------- */
-function banScope(){
-  const pool = cfg.pool.filter(id=>H[id]);
-  if(pool.length) return {ids: pool, label: '你的英雄池'};
-  const mine = myHero(); if(mine) return {ids: [mine], label: H[mine].cn};
-  const al = state.ally.map(s=>s.hero).filter(x=>H[x]);
-  return al.length ? {ids: al, label: '我方阵容'} : null;
-}
-function renderBans(){
-  const sc = banScope(), body = $('#banBody');
-  document.querySelectorAll('#banSeg button').forEach(b=>b.classList.toggle('on', b.dataset.sort===cfg.banSort));
-  if(!sc){ $('#banSub').textContent = ''; body.innerHTML = '<p class="muted small">选出你的「英雄池」后，这里会算出最该禁谁：经常有人玩、又克你池子里英雄的排在前面。</p>'; return; }
-  const own = new Set(sc.ids);
-  const rows = HEROES.filter(h=>!own.has(h.id)).map(h=>{
-    const hits = sc.ids.map(p=>[p, M(h.id, p)]).filter(x=>x[1]!=null);
-    if(!hits.length) return null;
-    const threat = avg(hits.map(x=>x[1])), st = heroStat(h.id), pr = st && st.pr!=null ? st.pr : null;
-    return {h, threat, pr, combo: threat * (pr ?? 1), hits: hits.filter(x=>x[1]>=2).sort((a,b)=>b[1]-a[1])};
-  }).filter(r=>r && r.threat > 0);
-  const key = {combined:'combo', pick:'pr', counter:'threat'}[cfg.banSort] || 'combo';
-  rows.sort((a,b)=>(b[key] ?? -1) - (a[key] ?? -1) || b.threat - a.threat);
-  $('#banSub').textContent = `按${sc.label}算` + (is6() ? ' · 6v6' : '');
-  body.innerHTML = rows.slice(0,5).map((r,i)=>`<div class="ban"><div class="rank">${i+1}</div><div>
-      <span class="hname" data-hero="${r.h.id}" title="查看简介">${esc(r.h.cn)}</span> <span class="small muted">${ROLE_CN[r.h.role]}</span>${tierTag(r.h.id)}
-      <span class="small muted" style="margin-left:6px" title="对${esc(sc.label)}里每个英雄的克制分平均">平均克 ${fmt(r.threat)}${r.pr!=null ? ` · 出场率 ${r.pr}%` : ''}</span>
-      ${r.hits.length ? `<div class="chips" style="margin-top:3px"><span class="small muted">克</span>${r.hits.slice(0,5).map(p=>chip(p[0],'bad',p[1])).join('')}</div>` : ''}</div></div>`).join('')
-    || '<p class="muted small">没有明显克你这些英雄的。</p>';
 }
 
 function renderPreview(){
@@ -2102,7 +2061,6 @@ $('#poolOnly').onchange = e=>{
 $('#synOn').onchange = e=>{ cfg.synOn = e.target.checked; saveCfg(); renderRecs(); };
 $('#tierOn').onchange = e=>{ cfg.tierOn = e.target.checked; saveCfg(); renderRecs(); };
 $('#styleOn').onchange = e=>{ cfg.styleOn = e.target.checked; saveCfg(); renderRecs(); };
-document.querySelectorAll('#banSeg button').forEach(b=>b.onclick = ()=>{ cfg.banSort = b.dataset.sort; saveCfg(); renderBans(); });
 $('#btnSettings').onclick = ()=>{ $('#dataUrl').value = cfg.dataUrl; $('#autoRoster').checked = cfg.autoRoster; updateTplBadge(); $('#setModal').classList.add('open'); };
 $('#setClose').onclick = ()=>{
   cfg.dataUrl = $('#dataUrl').value.trim(); cfg.autoRoster = $('#autoRoster').checked; saveCfg();
