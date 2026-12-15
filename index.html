@@ -164,6 +164,7 @@ hr{border:0;border-top:1px solid var(--line);margin:8px 0}
 .hc-tips{margin:0;padding-left:20px} .hc-tips li{margin:3px 0}
 .hc-ab{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:13px}
 .hc-ab b{white-space:nowrap}
+.nw{white-space:nowrap}
 .hc-ab span{color:var(--muted)}
 .perkline{grid-column:2/4;display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:3px;cursor:pointer}
 .perkline .pk b{font-weight:600}
@@ -666,8 +667,11 @@ function openCard(id){
   $('#hcMeta').innerHTML = `${ROLE_CN[h.role]||''}${h.en && h.en!==h.cn ? ' · '+esc(h.en) : ''}`
     + (hp ? ` · <span class="hp"><i>生命 ${hp.health}</i>${hp.armor?`<i class="ar">护甲 ${hp.armor}</i>`:''}${hp.shields?`<i class="sh">护盾 ${hp.shields}</i>`:''}</span>` : '');
   const st = heroStat(id), sty = heroStyle(id);
-  if(st || sty) $('#hcMeta').innerHTML += '<br>' + [st ? `${statMode(id)} 胜率 ${st.wr.toFixed(1)}%${st.pr!=null ? ` · 出场率 ${st.pr}%` : ''}${tierTag(id)}` : '',
-    sty ? `风格：${sty.map((v,i)=>v >= 0.3 ? STYLE_SHORT[i] : '').filter(Boolean).join(' / ')}` : ''].filter(Boolean).join(' · ');
+  // 每段包一层 nowrap，窄的时候整段换行，不会把“风格：推进”拆成两行
+  if(st || sty) $('#hcMeta').innerHTML += '<br>' + [st ? `${statMode(id)} 胜率 ${st.wr.toFixed(1)}%${st.pr==null ? tierTag(id) : ''}` : '',
+    st && st.pr!=null ? `出场率 ${st.pr}%${tierTag(id)}` : '',
+    sty ? `风格：${sty.map((v,i)=>v >= 0.3 ? STYLE_SHORT[i] : '').filter(Boolean).join(' / ')}` : '']
+    .filter(Boolean).map(s=>`<span class="nw">${s}</span>`).join(' · ');
   let html = '';
   if(g){
     html += `<section class="hc-sec"><h3>快速上手</h3>${g.tag?`<div class="hc-tag">${esc(g.tag)}</div>`:''}
