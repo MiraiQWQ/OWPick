@@ -1,9 +1,9 @@
 'use strict';
 /* OWPick 桌面版
-   - 后台开着一个看不见的窗口，里面就是 ../index.html（识别、推荐的代码全部复用网页的）
-   - 游戏里按住 Tab（打开记分板）再按 P：截下鼠标所在的那块屏幕，传给网页识别
-   - 网页识别完把“该选谁”的摘要传回来，画在一个透明、置顶、鼠标点不到的小窗口（叠加层）上
-   - 托盘图标：打开主界面（改正识别结果、管理英雄池）、叠加层位置和显示时长、退出
+   - 主窗口是桌面专用的主界面 desktop/app.html（识别、推荐、记录的代码和网页版共用 ../core/）。关掉窗口只是藏起来，后台照样能截图识别
+   - 游戏里按住 Tab（打开记分板）再按 P（可以在设置里改）：截下鼠标所在的那块屏幕，交给主界面识别
+   - 主界面识别完把“该选谁”的摘要传回来，画在一个透明、置顶、鼠标点不到、录屏截不到的小窗口（悬浮窗）上
+   - 托盘图标：打开主界面、立即截图、再看上次推荐、隐藏悬浮窗、调整悬浮窗位置、退出
    只截屏、自己开窗口显示，不读游戏内存、不改游戏文件。游戏要用“无边框窗口”模式，独占全屏时任何窗口都盖不到游戏上 */
 const { app, BrowserWindow, Tray, Menu, desktopCapturer, screen, ipcMain, protocol, net, nativeImage, shell, globalShortcut } = require('electron');
 const path = require('path');
@@ -12,76 +12,149 @@ const { pathToFileURL } = require('url');
 
 const ROOT = app.isPackaged ? path.join(process.resourcesPath, 'web') : path.join(__dirname, '..');
 const arg = k => (process.argv.find(a=>a.startsWith(`--${k}=`)) || '').slice(k.length + 3);
+const SELFTEST = !!(arg('selftest') || arg('uishots'));
 // 自测时用单独的数据目录，不动你真正的英雄记录和设置
-if(arg('selftest')) app.setPath('userData', path.join(arg('out') || app.getPath('temp'), 'owpick-selftest-data'));
+if(SELFTEST) app.setPath('userData', path.join(arg('out') || app.getPath('temp'), 'owpick-selftest-data'));
 const SCHEME = 'owpick';
-const HOME = `${SCHEME}://app/index.html`;
+const HOME = `${SCHEME}://app/desktop/app.html`;
 
-/* ---------- 设置（存在用户目录里） ---------- */
+/* ---------- 设置（存在用户目录里的 desktop-settings.json） ----------
+   pos      悬浮窗位置：left / right / custom（custom 时按显示器记在 spots 里：{显示器 id: {x, y}}，相对显示器工作区左上角）
+   scale    悬浮窗大小（0.7 ~ 1.6）   opacity 不透明度（0.4 ~ 1）
+   secs     显示多久（秒，0 = 一直显示，到下次截图或按显示 / 隐藏快捷键）
+   detail   brief = 精简（地图、胜率、前 3 推荐、换人提示）；full = 详细（再加理由、重点针对、待确认头像数）
+   hotkey   截图识别快捷键      toggleKey 显示 / 隐藏悬浮窗快捷键（'' = 不用）
+   autoStart 开机自动启动 */
 const SET_FILE = path.join(app.getPath('userData'), 'desktop-settings.json');
-const settings = Object.assign({pos:'left', secs:20, welcomed:false}, readJson(SET_FILE));
+const DEFAULTS = {pos:'left', spots:{}, scale:1, opacity:1, secs:20, detail:'full', hotkey:'Tab+P', toggleKey:'Tab+O', autoStart:false, welcomed:false};
+const settings = Object.assign({}, DEFAULTS, readJson(SET_FILE));
 function readJson(f){ try{ return JSON.parse(fs.readFileSync(f, 'utf8')); }catch{ return {}; } }
 function saveSettings(){ try{ fs.mkdirSync(path.dirname(SET_FILE), {recursive:true}); fs.writeFileSync(SET_FILE, JSON.stringify(settings, null, 1)); }catch{} }
+const HOTKEYS = ['Tab+P', 'Tab+O', 'Tab+I', 'Tab+K', 'Tab+L', 'F7', 'F8', 'F9', 'F10', 'F11'];
+const clamp = (v, a, b, d) => Number.isFinite(+v) ? Math.min(b, Math.max(a, +v)) : d;
 
 /* 只开一个：再双击时把主界面拿出来 */
 if(!app.requestSingleInstanceLock()){ app.quit(); return; }
 app.on('second-instance', ()=>showMain());
 
-/* 网页用自定义协议加载：file:// 下浏览器不让读内置头像模板（tpl/），localStorage 也要一个固定的来源 */
+/* 网页用自定义协议加载：file:// 下浏览器不让读内置头像模板（tpl/），localStorage 也要一个固定的来源（和以前一样是 owpick://app，老数据还在） */
 protocol.registerSchemesAsPrivileged([{scheme:SCHEME, privileges:{standard:true, secure:true, supportFetchAPI:true, corsEnabled:true, stream:true}}]);
 
 let main = null, overlay = null, tray = null, quitting = false;
-let hideTimer = null, overlayDisplay = null, waiting = false, lastSummary = null;
+let hideTimer = null, overlayDisplay = null, waiting = false, lastSummary = null, adjusting = false, lastOverlay = null;
 
 function createMain(){
   main = new BrowserWindow({
-    width:1440, height:900, show:false, title:'OWPick 阵容克制', backgroundColor:'#0f141c', autoHideMenuBar:true,
+    width:1360, height:880, minWidth:960, minHeight:600, show:false, title:'OWPick 阵容克制', backgroundColor:'#081221', autoHideMenuBar:true,
     icon: path.join(__dirname, 'icon.png'),
     webPreferences:{ preload: path.join(__dirname, 'preload.js'), contextIsolation:true, nodeIntegration:false, backgroundThrottling:false },
   });
   main.loadURL(HOME);
-  main.on('close', e=>{ if(!quitting){ e.preventDefault(); main.hide(); } }); // 关窗口只是藏起来，后台照样能 Tab+P
+  main.on('close', e=>{ if(!quitting){ e.preventDefault(); main.hide(); } }); // 关窗口只是藏起来，后台照样能截图识别
   // 页面里的外部链接（补丁说明、数据来源）用系统浏览器打开
   main.webContents.setWindowOpenHandler(({url})=>{ if(/^https?:/.test(url)) shell.openExternal(url); return {action:'deny'}; });
   main.webContents.on('will-navigate', (e, url)=>{ if(!url.startsWith(SCHEME + '://')){ e.preventDefault(); if(/^https?:/.test(url)) shell.openExternal(url); } });
 }
-function showMain(){ if(!main) return; if(main.isMinimized()) main.restore(); main.show(); main.focus(); }
+function showMain(page){
+  if(!main) return;
+  if(main.isMinimized()) main.restore(); main.show(); main.focus();
+  if(page) main.webContents.send('desk:page', page);
+}
 
+/* ---------- 悬浮窗 ---------- */
+const OV_W = 340;
 function createOverlay(){
   overlay = new BrowserWindow({
-    width:340, height:200, show:false, frame:false, transparent:true, resizable:false, movable:false,
+    width:OV_W, height:200, show:false, frame:false, transparent:true, resizable:false, movable:false,
     alwaysOnTop:true, skipTaskbar:true, focusable:false, hasShadow:false, fullscreenable:false,
     webPreferences:{ preload: path.join(__dirname, 'overlay-preload.js'), contextIsolation:true, nodeIntegration:false, backgroundThrottling:false },
   });
   overlay.setAlwaysOnTop(true, 'screen-saver');
   overlay.setIgnoreMouseEvents(true);   // 鼠标直接穿过去点到游戏
-  overlay.setContentProtection(true);   // 截图时不把叠加层自己截进去
+  overlay.setContentProtection(true);   // 截图 / 录屏时不把悬浮窗自己截进去
   overlay.loadFile(path.join(__dirname, 'overlay.html'));
+  overlay.webContents.on('did-finish-load', applyLook);
 }
-/** 叠加层放在截图那块屏幕的左边（或右边）中间偏上：避开左上的队伍信息、右上的击杀信息和下面的血条技能栏 */
+/** 大小 / 透明度立即生效 */
+function applyLook(){
+  if(!overlay) return;
+  overlay.webContents.setZoomFactor(settings.scale);
+  overlay.setOpacity(settings.opacity);
+}
+let lastH = 200;
+const curDisplay = () => overlayDisplay || screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+/** 悬浮窗默认放在截图那块屏幕的左边（或右边）中间偏上：避开左上的队伍信息、右上的击杀信息和下面的血条技能栏。
+   自定义位置按显示器记（换了显示器、分辨率变了也不会跑到屏幕外面） */
 function placeOverlay(h){
-  if(!overlay || !overlayDisplay) return;
-  const wa = overlayDisplay.workArea, w = 340;
-  const x = settings.pos === 'right' ? wa.x + wa.width - w - 16 : wa.x + 16;
-  const y = wa.y + Math.round(wa.height * 0.22);
-  overlay.setBounds({x, y, width:w, height:Math.max(60, Math.min(Math.round(h), wa.height - (y - wa.y) - 40))});
+  if(!overlay) return;
+  if(h) lastH = h;
+  const d = curDisplay(), wa = d.workArea, w = Math.round(OV_W * settings.scale);
+  const hh = Math.max(60, Math.round(lastH * settings.scale));
+  let x, y;
+  const spot = settings.pos === 'custom' && settings.spots[d.id];
+  if(spot){ x = wa.x + spot.x; y = wa.y + spot.y; }
+  else{ x = settings.pos === 'right' ? wa.x + wa.width - w - 16 : wa.x + 16; y = wa.y + Math.round(wa.height * 0.22); }
+  x = Math.min(Math.max(wa.x, x), wa.x + wa.width - w);
+  y = Math.min(Math.max(wa.y, y), wa.y + wa.height - 60);
+  overlay.setBounds({x, y, width:w, height:Math.min(hh, wa.y + wa.height - y)});
+}
+function sendOverlay(data){
+  lastOverlay = data;
+  overlay.webContents.send('overlay:data', Object.assign({pos:settings.pos === 'right' ? 'right' : 'left', detail:settings.detail, hotkey:hotkeyText, toggleKey:toggleText}, data));
 }
 function showOverlay(data){
-  if(!overlay) return;
-  overlay.webContents.send('overlay:data', Object.assign({pos:settings.pos}, data));
+  if(!overlay || adjusting) return;
+  sendOverlay(data);
   if(!overlay.isVisible()) overlay.showInactive(); // 不抢游戏的焦点
   overlay.setAlwaysOnTop(true, 'screen-saver');
   clearTimeout(hideTimer);
   const secs = data.kind === 'result' ? settings.secs : data.kind === 'busy' ? 15 : 5;
   if(secs > 0) hideTimer = setTimeout(hideOverlay, secs * 1000);
 }
-function hideOverlay(){ clearTimeout(hideTimer); waiting = false; if(overlay && overlay.isVisible()) overlay.hide(); }
+function hideOverlay(){ clearTimeout(hideTimer); waiting = false; if(overlay && overlay.isVisible() && !adjusting) overlay.hide(); }
+/** 再看一眼上次的推荐（没有就显示一句提示） */
+function showLast(){
+  overlayDisplay = overlayDisplay || screen.getPrimaryDisplay();
+  if(lastSummary) showOverlay({kind:'result', summary:lastSummary});
+  else showOverlay({kind:'info', text:`还没有推荐：游戏里按住 Tab 再按 ${hotkeyText.replace('Tab+', '')}`});
+}
+/** 显示 / 隐藏快捷键 */
+function toggleOverlay(){ if(adjusting) return; if(overlay.isVisible()) hideOverlay(); else showLast(); }
+/** 调整位置模式：悬浮窗临时可以拖动，拖好点“完成”，位置按显示器记下来 */
+function startAdjust(){
+  if(!overlay || adjusting) return;
+  overlayDisplay = curDisplay();
+  if(!lastSummary) sendOverlay({kind:'info', text:'这里会显示推荐'}); else sendOverlay({kind:'result', summary:lastSummary});
+  adjusting = true; clearTimeout(hideTimer);
+  overlay.webContents.send('overlay:adjust', true);
+  overlay.setIgnoreMouseEvents(false);
+  overlay.setMovable(true); overlay.setFocusable(true);
+  placeOverlay();
+  overlay.show(); overlay.focus();
+  notifyMain();
+}
+function endAdjust(save=true){
+  if(!adjusting) return;
+  if(save){
+    const b = overlay.getBounds(), d = screen.getDisplayMatching(b), wa = d.workArea;
+    settings.pos = 'custom';
+    settings.spots = Object.assign({}, settings.spots, {[d.id]: {x: b.x - wa.x, y: b.y - wa.y}});
+    overlayDisplay = d; saveSettings();
+  }
+  adjusting = false;
+  overlay.webContents.send('overlay:adjust', false);
+  overlay.setMovable(false); overlay.setFocusable(false);
+  overlay.setIgnoreMouseEvents(true);
+  overlay.hide();
+  placeOverlay();
+  notifyMain();
+}
 
 /* ---------- 截图 ---------- */
 let capturing = false, lastFire = 0;
 async function capture(){
   const now = Date.now();
-  if(capturing || now - lastFire < 800) return;
+  if(capturing || adjusting || now - lastFire < 800) return;
   capturing = true; lastFire = now;
   try{
     // 游戏里鼠标锁在游戏画面中间，所以截鼠标所在的那块屏幕
@@ -91,6 +164,7 @@ async function capture(){
     const s = srcs.find(x=>String(x.display_id) === String(d.id)) || srcs[0];
     if(!s || s.thumbnail.isEmpty()) throw new Error('没截到屏幕');
     overlayDisplay = d; waiting = true;
+    placeOverlay();
     showOverlay({kind:'busy', text:'截好了，识别中…'});
     main.webContents.send('owpick:shot', s.thumbnail.toPNG());
   }catch(e){
@@ -99,57 +173,117 @@ async function capture(){
   }finally{ capturing = false; }
 }
 
-/* ---------- 快捷键：按住 Tab 再按 P ----------
-   用 uiohook 只“听”键盘，不拦截：Tab 和 P 照样传给游戏。听不了（极少见）时退回 F8 */
-let hotkeyText = 'Tab+P';
+/* ---------- 快捷键 ----------
+   用 uiohook 只“听”键盘，不拦截：Tab 和 P 照样传给游戏。支持“按住 Tab 再按某个字母”和单独的 F7~F11。
+   听不了（极少见）时退回系统快捷键，这时只能用 F 键：截图 F8、显示 / 隐藏 F9 */
+let hotkeyText = settings.hotkey, toggleText = settings.toggleKey, hookOk = false, hook = null;
+function parseKey(s){
+  const m = /^(Tab\+)?([A-Z]|F\d{1,2})$/.exec(String(s||''));
+  return m ? {tab: !!m[1], key: m[2]} : null;
+}
 function startHotkey(){
   try{
     const { uIOhook, UiohookKey } = require('uiohook-napi');
+    hook = {uIOhook, UiohookKey};
     let tab = false;
     uIOhook.on('keydown', e=>{
-      if(e.keycode === UiohookKey.Tab) tab = true;
-      else if(e.keycode === UiohookKey.P && tab && !e.altKey && !e.ctrlKey) capture();
+      if(e.keycode === UiohookKey.Tab){ tab = true; return; }
+      if(e.altKey || e.ctrlKey || e.metaKey) return;
+      for(const [spec, fn] of [[settings.hotkey, capture], [settings.toggleKey, toggleOverlay]]){
+        const k = parseKey(spec);
+        if(k && e.keycode === UiohookKey[k.key] && (!k.tab || tab)){ fn(); return; }
+      }
     });
     uIOhook.on('keyup', e=>{ if(e.keycode === UiohookKey.Tab) tab = false; });
     uIOhook.start();
-    console.log('hotkey ready: Tab+P');
+    hookOk = true;
+    console.log('hotkey ready:', settings.hotkey, settings.toggleKey);
     app.on('will-quit', ()=>{ try{ uIOhook.stop(); }catch{} });
   }catch(e){
-    console.error('uiohook 启动失败，改用 F8：', e);
-    hotkeyText = 'F8';
-    globalShortcut.register('F8', capture);
+    console.error('uiohook 启动失败，改用系统快捷键：', e);
+    hookOk = false;
   }
+  applyHotkeys();
+}
+/** 快捷键改了：uiohook 每次按键都读 settings，不用重新注册；退回系统快捷键时才需要 */
+function applyHotkeys(){
+  if(hookOk){ hotkeyText = settings.hotkey; toggleText = settings.toggleKey; return; }
+  globalShortcut.unregisterAll();
+  const fkey = (s, d) => /^F\d+$/.test(s) ? s : d;
+  hotkeyText = fkey(settings.hotkey, 'F8');
+  toggleText = settings.toggleKey ? fkey(settings.toggleKey, 'F9') : '';
+  if(toggleText === hotkeyText) toggleText = '';
+  try{ globalShortcut.register(hotkeyText, capture); }catch{}
+  if(toggleText) try{ globalShortcut.register(toggleText, toggleOverlay); }catch{}
 }
 
-/* ---------- 网页传回来的消息 ---------- */
-ipcMain.on('owpick:summary', (_e, s)=>{
+/* ---------- 开机自动启动 ---------- */
+function applyAutoStart(){
+  if(SELFTEST || !app.isPackaged && !process.defaultApp) return;
+  try{
+    // 开发时（npx electron .）要把项目目录也传进去，不然开机启动的是空的 Electron
+    const args = app.isPackaged ? ['--hidden'] : [path.resolve(__dirname), '--hidden'];
+    app.setLoginItemSettings({openAtLogin: !!settings.autoStart, path: process.execPath, args});
+  }catch(e){ console.error('设置开机启动失败', e); }
+}
+
+/* ---------- 主界面传回来的消息 ---------- */
+ipcMain.on('owpick:summary', (_e, msg)=>{
+  const s = msg && msg.summary ? msg.summary : msg, shot = !!(msg && msg.shot);
   lastSummary = s;
-  // 刚截过图在等结果，或者叠加层正开着（主界面里改正了识别结果），就更新叠加层
-  if(waiting || (overlay && overlay.isVisible())){ waiting = false; showOverlay({kind:'result', summary:s}); }
+  if(adjusting){ sendOverlay({kind:'result', summary:s}); return; }
+  // 刚截过图在等结果，或者悬浮窗正开着（主界面里改正了识别结果），就更新悬浮窗
+  if((waiting && shot) || (overlay && overlay.isVisible() && !waiting)){ waiting = false; showOverlay({kind:'result', summary:s}); }
+  tray && trayMenu();
 });
 ipcMain.on('owpick:toast', (_e, msg)=>{ if(overlay && overlay.isVisible()) overlay.webContents.send('overlay:toast', String(msg)); });
-ipcMain.on('owpick:noboard', ()=>{ waiting = false; showOverlay({kind:'error', text:'没找到记分板：按住 Tab 不放，再按 P'}); });
+ipcMain.on('owpick:noboard', ()=>{ waiting = false; showOverlay({kind:'error', text:`没找到记分板：按住 Tab 不放，再按 ${hotkeyText.replace('Tab+', '')}`}); });
 ipcMain.on('overlay:size', (_e, h)=>placeOverlay(h));
+ipcMain.on('overlay:adjustDone', (_e, save)=>endAdjust(save !== false));
+/** 给主界面的设置（加上现在实际生效的快捷键） */
+const publicSettings = () => Object.assign({}, settings, {hotkeyText, toggleText, hookOk, hotkeys: HOTKEYS, adjusting, version: app.getVersion(), packaged: app.isPackaged});
+function notifyMain(){ if(main) main.webContents.send('desk:settings', publicSettings()); }
+ipcMain.handle('desk:getSettings', ()=>publicSettings());
+ipcMain.handle('desk:setSettings', (_e, patch)=>{
+  patch = patch || {};
+  if('pos' in patch && ['left','right','custom'].includes(patch.pos)) settings.pos = patch.pos;
+  if('scale' in patch) settings.scale = clamp(patch.scale, 0.7, 1.6, 1);
+  if('opacity' in patch) settings.opacity = clamp(patch.opacity, 0.4, 1, 1);
+  if('secs' in patch && [0, 10, 20, 40].includes(+patch.secs)) settings.secs = +patch.secs;
+  if('detail' in patch && ['brief','full'].includes(patch.detail)) settings.detail = patch.detail;
+  if('hotkey' in patch && HOTKEYS.includes(patch.hotkey) && patch.hotkey !== settings.toggleKey) settings.hotkey = patch.hotkey;
+  if('toggleKey' in patch && (patch.toggleKey === '' || HOTKEYS.includes(patch.toggleKey)) && patch.toggleKey !== settings.hotkey) settings.toggleKey = patch.toggleKey;
+  if('autoStart' in patch){ settings.autoStart = !!patch.autoStart; applyAutoStart(); }
+  if(patch.resetSpot){ settings.spots = {}; if(settings.pos === 'custom') settings.pos = 'left'; }
+  saveSettings(); applyHotkeys(); applyLook();
+  // 悬浮窗开着就马上按新设置重画（位置、大小、精简 / 详细）
+  if(overlay && overlay.isVisible()){ placeOverlay(); if(lastOverlay) sendOverlay(lastOverlay); }
+  if(tray){ trayMenu(); tray.setToolTip(`OWPick：游戏里按住 Tab 再按 ${hotkeyText.replace('Tab+', '')}`); }
+  notifyMain();
+  return publicSettings();
+});
+ipcMain.on('desk:capture', ()=>capture());
+ipcMain.on('desk:preview', ()=>showLast());
+ipcMain.on('desk:adjust', ()=>startAdjust());
+ipcMain.on('desk:hide', ()=>hideOverlay());
 
 /* ---------- 托盘 ---------- */
 function trayMenu(){
-  const radio = (label, key, val) => ({label, type:'radio', checked: settings[key] === val, click: ()=>{ settings[key] = val; saveSettings(); if(key === 'pos' && overlay.isVisible() && lastSummary) showOverlay({kind:'result', summary:lastSummary}); }});
   tray.setContextMenu(Menu.buildFromTemplate([
-    {label:'打开主界面（改正识别、管理英雄池）', click: showMain},
-    {label:`现在截图识别（游戏里按 ${hotkeyText}）`, click: capture},
-    {label:'再看一眼上次的推荐', enabled: !!lastSummary, click: ()=>{ overlayDisplay = overlayDisplay || screen.getPrimaryDisplay(); showOverlay({kind:'result', summary:lastSummary}); }},
-    {label:'隐藏叠加层', click: hideOverlay},
+    {label:'打开主界面', click: ()=>showMain()},
+    {label:`立即截图识别（游戏里按 ${hotkeyText}）`, click: capture},
+    {label:'再看一眼上次的推荐' + (toggleText ? `（${toggleText}）` : ''), enabled: !!lastSummary, click: showLast},
+    {label:'隐藏悬浮窗', click: hideOverlay},
+    {label:'调整悬浮窗位置…', click: startAdjust},
     {type:'separator'},
-    {label:'叠加层位置', submenu:[radio('屏幕左边', 'pos', 'left'), radio('屏幕右边', 'pos', 'right')]},
-    {label:'显示多久', submenu:[radio('10 秒', 'secs', 10), radio('20 秒', 'secs', 20), radio('40 秒', 'secs', 40), radio('一直显示（到下次截图）', 'secs', 0)]},
-    {type:'separator'},
+    {label:'设置…', click: ()=>showMain('settings')},
     {label:'退出 OWPick', click: ()=>{ quitting = true; app.quit(); }},
   ]));
 }
 function createTray(){
   tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'icon.png')).resize({width:16, height:16}));
-  tray.setToolTip(`OWPick：游戏里按住 Tab 再按 P`);
-  tray.on('click', showMain);
+  tray.setToolTip(`OWPick：游戏里按住 Tab 再按 ${hotkeyText.replace('Tab+', '')}`);
+  tray.on('click', ()=>showMain());
   tray.on('right-click', ()=>{ trayMenu(); tray.popUpContextMenu(); });
   trayMenu();
 }
@@ -158,35 +292,65 @@ app.whenReady().then(()=>{
   // owpick://app/xxx → 项目目录里的文件（只允许读项目目录里面的）
   protocol.handle(SCHEME, req=>{
     let p = decodeURIComponent(new URL(req.url).pathname);
-    if(!p || p === '/') p = '/index.html';
+    if(!p || p === '/') p = '/desktop/app.html';
     const fp = path.normalize(path.join(ROOT, p));
     if(!fp.startsWith(ROOT + path.sep)) return new Response('Forbidden', {status:403});
     return net.fetch(pathToFileURL(fp).toString());
   });
   createMain(); createOverlay(); createTray(); startHotkey();
-  if(arg('selftest')) return;
-  if(!settings.welcomed || process.argv.includes('--show')){ settings.welcomed = true; saveSettings(); main.once('ready-to-show', showMain); }
-  else tray.displayBalloon({iconType:'info', title:'OWPick 在后台运行', content:`游戏里按住 Tab 打开记分板，再按 ${hotkeyText}，推荐会显示在游戏画面${settings.pos === 'right' ? '右' : '左'}边。点托盘图标打开主界面。`});
+  if(settings.autoStart) applyAutoStart();
+  screen.on('display-metrics-changed', ()=>{ if(overlay && overlay.isVisible()) placeOverlay(); });
+  if(SELFTEST) return;
+  if(process.argv.includes('--hidden')) return; // 开机自动启动：安安静静待在托盘里
+  if(!settings.welcomed || process.argv.includes('--show')){ settings.welcomed = true; saveSettings(); main.once('ready-to-show', ()=>showMain()); }
+  else tray.displayBalloon({iconType:'info', title:'OWPick 在后台运行', content:`游戏里按住 Tab 打开记分板，再按 ${hotkeyText.replace('Tab+', '')}，推荐会显示在游戏画面上。点托盘图标打开主界面。`});
 });
 /* ---------- 自测（开发用）----------
    electron . --selftest=截图.png --out=输出目录
-   把一张记分板截图当成 Tab+P 截的图传进去，等识别完把叠加层存成 overlay-result.png；
-   再真的截一次当前屏幕（没有记分板，应该提示“没找到记分板”），存成 overlay-noboard.png，然后退出 */
+     把一张记分板截图当成 Tab+P 截的图传进去，等识别完把悬浮窗存成 overlay-result.png（详细）和 overlay-brief.png（精简）；
+     再真的截一次当前屏幕（没有记分板，应该提示“没找到记分板”），存成 overlay-noboard.png，然后退出
+   electron . --uishots=截图.png --out=输出目录
+     识别一张截图后，把主界面每一页存成 app-<页名>.png，再存一张调整位置模式的悬浮窗 overlay-adjust.png */
+const snapOv = async (out, name) => { const img = await overlay.webContents.capturePage(); fs.writeFileSync(path.join(out, name), img.toPNG()); console.log('SELFTEST saved', path.join(out, name), JSON.stringify(overlay.getBounds())); };
+const waitShot = () => new Promise(res=>{ const f = (_e, m)=>{ if(m && m.shot){ ipcMain.removeListener('owpick:summary', f); res(m.summary); } }; ipcMain.on('owpick:summary', f); });
 if(arg('selftest')){
   const out = arg('out') || app.getPath('temp');
-  const snap = async name => { const img = await overlay.webContents.capturePage(); fs.writeFileSync(path.join(out, name), img.toPNG()); console.log('SELFTEST saved', path.join(out, name), overlay.getBounds()); };
-  app.whenReady().then(()=>main.webContents.once('did-finish-load', ()=>setTimeout(()=>{
+  app.whenReady().then(()=>main.webContents.once('did-finish-load', ()=>setTimeout(async ()=>{
     overlayDisplay = screen.getPrimaryDisplay(); waiting = true;
     showOverlay({kind:'busy', text:'截好了，识别中…'});
     main.webContents.send('owpick:shot', fs.readFileSync(arg('selftest')));
-    ipcMain.once('owpick:summary', (_e, s)=>{
-      console.log('SELFTEST summary', JSON.stringify(s));
-      setTimeout(async ()=>{
-        await snap('overlay-result.png');
-        await capture();
-        setTimeout(async ()=>{ await snap('overlay-noboard.png'); quitting = true; app.quit(); }, 4000);
-      }, 1500);
-    });
+    const s = await waitShot();
+    console.log('SELFTEST summary', JSON.stringify(s));
+    await new Promise(r=>setTimeout(r, 1500));
+    await snapOv(out, 'overlay-result.png');
+    settings.detail = 'brief'; sendOverlay({kind:'result', summary:s});
+    await new Promise(r=>setTimeout(r, 800));
+    await snapOv(out, 'overlay-brief.png');
+    settings.detail = 'full';
+    lastFire = 0; await capture();
+    setTimeout(async ()=>{ await snapOv(out, 'overlay-noboard.png'); quitting = true; app.quit(); }, 4000);
+  }, 3000)));
+}
+if(arg('uishots')){
+  const out = arg('out') || app.getPath('temp');
+  app.whenReady().then(()=>main.webContents.once('did-finish-load', ()=>setTimeout(async ()=>{
+    main.show();
+    overlayDisplay = screen.getPrimaryDisplay();
+    main.webContents.send('owpick:shot', fs.readFileSync(arg('uishots')));
+    await waitShot();
+    await new Promise(r=>setTimeout(r, 2500));
+    for(const page of ['game', 'pool', 'history', 'settings', 'help']){
+      main.webContents.send('desk:page', page);
+      await new Promise(r=>setTimeout(r, 900));
+      const img = await main.webContents.capturePage();
+      fs.writeFileSync(path.join(out, `app-${page}.png`), img.toPNG());
+      console.log('UISHOT saved', page);
+    }
+    startAdjust();
+    await new Promise(r=>setTimeout(r, 1200));
+    await snapOv(out, 'overlay-adjust.png');
+    endAdjust(false);
+    quitting = true; app.quit();
   }, 3000)));
 }
 app.on('before-quit', ()=>{ quitting = true; });

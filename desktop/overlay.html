@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
-<title>OWPick 叠加层</title>
+<title>OWPick 悬浮窗</title>
 <style>
 :root{
   --bg:rgba(13,17,25,.86); --line:rgba(255,255,255,.1); --text:#eef2f7; --muted:#9aa6b8;
@@ -17,6 +17,13 @@ body{font:13px/1.45 "Microsoft YaHei UI","Microsoft YaHei",sans-serif;color:var(
 #box{background:var(--bg);border-left:3px solid var(--accent);border-radius:2px 8px 8px 2px;padding:10px 12px 10px;
   box-shadow:0 6px 24px rgba(0,0,0,.45);transition:opacity .15s}
 body.right #box{border-left:0;border-right:3px solid var(--accent);border-radius:8px 2px 2px 8px}
+/* 调整位置模式：整块都能拖，显示边框和提示 */
+body.adjust #box{outline:2px dashed var(--accent);outline-offset:-2px;-webkit-app-region:drag;cursor:move}
+#adjust{display:none;margin:-2px 0 8px;padding:7px 8px;background:rgba(249,158,26,.2);border-radius:4px;font-size:13px;font-weight:700;color:#ffd28a}
+body.adjust #adjust{display:block}
+#adjust .btns{display:flex;gap:6px;margin-top:6px;-webkit-app-region:no-drag}
+#adjust button{flex:1;font:inherit;font-weight:800;border:0;border-radius:3px;padding:5px 0;cursor:pointer;background:rgba(255,255,255,.14);color:var(--text)}
+#adjust button.ok{background:var(--accent);color:#1a1205}
 .head{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}
 .brand{font:italic 800 14px/1 var(--fh);letter-spacing:.5px}
 .brand b{color:var(--accent)}
@@ -54,23 +61,27 @@ body.right #box{border-left:0;border-right:3px solid var(--accent);border-radius
 </style>
 </head>
 <body>
-<div id="box"><div id="body"></div><div id="toast"></div></div>
+<div id="box">
+  <div id="adjust"><div>拖到想要的位置，点「完成」</div><div class="btns"><button class="ok" id="adjOk" type="button">完成</button><button id="adjNo" type="button">取消</button></div></div>
+  <div id="body"></div><div id="toast"></div>
+</div>
 <script>
 'use strict';
-const ROLE = {tank:'坦克', damage:'输出', support:'支援'};
+/* 悬浮窗只用 textContent 拼 DOM，不拼 HTML（内容来自识别结果） */
 const $ = s => document.querySelector(s);
-/** 小工具：建元素。内容一律用 textContent，不拼 HTML */
 function el(tag, cls, text){ const e = document.createElement(tag); if(cls) e.className = cls; if(text != null) e.textContent = text; return e; }
 const fmt = v => (v >= 0 ? '+' : '') + v.toFixed(1);
+const keyName = k => String(k||'').replace('Tab+', 'Tab 再按 ');
 
 function render(d){
   document.body.classList.toggle('right', d.pos === 'right');
+  const full = d.detail !== 'brief';
   const body = $('#body'); body.textContent = ''; $('#toast').textContent = '';
   const head = el('div', 'head');
   head.append(el('span', 'brand'));
   head.firstChild.append('OW', el('b', null, 'Pick'));
   const s = d.summary;
-  head.append(el('span', 'meta', s ? [s.mode + 'v' + s.mode, s.map].filter(Boolean).join(' · ') : '游戏里按住 Tab 再按 P'));
+  head.append(el('span', 'meta', s ? [s.mode + 'v' + s.mode, s.map].filter(Boolean).join(' · ') : '游戏里按住 ' + keyName(d.hotkey || 'Tab+P')));
   if(s && s.win != null){
     const w = el('span', 'win ' + (s.win >= 56 ? 'pos' : s.win <= 44 ? 'neg' : ''), '我方 ' + s.win + '%');
     w.title = '粗略估计';
@@ -92,9 +103,9 @@ function render(d){
     sw.append(el('div', 'you', '你现在：' + s.me.cn), el('div', 'v', s.swap.text));
     body.append(sw);
   }
-  // 建议选
+  // 建议选（精简只要名字和分数，详细再加理由）
   body.append(el('div', 'sec', '建议选 · ' + s.roleCn + (s.usePool ? ' · 你的英雄池' : '')));
-  s.picks.forEach((p, i)=>{
+  s.picks.slice(0, 3).forEach((p, i)=>{
     const row = el('div', 'pick' + (i === 0 ? ' top' : ''));
     const nm = el('div');
     const dot = el('span', 'dot'); dot.style.background = `var(--${p.role})`;
@@ -103,25 +114,29 @@ function render(d){
     if(p.cur) nm.append(el('span', 'tag cur', '你在用'));
     if(p.pool) nm.append(el('span', 'tag pool', p.games ? '常玩 ' + p.games + ' 局' : '英雄池'));
     row.append(el('span', 'rk', String(i + 1)), nm, el('span', 'sc ' + (p.score >= 0 ? 'pos' : 'neg'), fmt(p.score)));
-    const why = el('div', 'why');
-    if(p.good.length){ why.append('克 '); why.append(el('span', 'g', p.good.join('、'))); }
-    if(p.bad.length){ if(why.childNodes.length) why.append(' · '); why.append('怕 '); why.append(el('span', 'b', p.bad.join('、'))); }
-    if(p.map){ if(why.childNodes.length) why.append(' · '); why.append('本图 ' + fmt(p.map) + '%'); }
-    if(!why.childNodes.length) why.append('没有明显的克制关系');
-    row.append(why);
+    if(full){
+      const why = el('div', 'why');
+      if(p.good.length){ why.append('克 '); why.append(el('span', 'g', p.good.join('、'))); }
+      if(p.bad.length){ if(why.childNodes.length) why.append(' · '); why.append('怕 '); why.append(el('span', 'b', p.bad.join('、'))); }
+      if(p.map){ if(why.childNodes.length) why.append(' · '); why.append('本图 ' + fmt(p.map) + '%'); }
+      if(!why.childNodes.length) why.append('没有明显的克制关系');
+      row.append(why);
+    }
     body.append(row);
   });
   if(!s.picks.length) body.append(el('div', 'msg', '这个位置没有可推荐的英雄'));
-  // 重点针对
-  if(s.focus){
-    const f = el('div', 'focus');
-    f.append('重点针对 ', el('b', null, s.focus.cn));
-    if(s.focus.hits.length) f.append('（克 ' + s.focus.hits.join('、') + '）');
-    body.append(f);
+  if(full){
+    // 重点针对
+    if(s.focus){
+      const f = el('div', 'focus');
+      f.append('重点针对 ', el('b', null, s.focus.cn));
+      if(s.focus.hits.length) f.append('（克 ' + s.focus.hits.join('、') + '）');
+      body.append(f);
+    }
+    if(s.check) body.append(el('div', 'foot warn', `有 ${s.check} 个头像没认准，点托盘图标打开主界面改正`));
+    else if(!s.me) body.append(el('div', 'foot', '没认出你是哪一行：在主界面点「我」标一下'));
+    else if(s.famN < 5) body.append(el('div', 'foot', `已记下 ${s.famN} 局你用的英雄，满 5 局开始自动攒英雄池`));
   }
-  if(s.check) body.append(el('div', 'foot warn', `有 ${s.check} 个头像没认准，点托盘图标打开主界面改正`));
-  else if(!s.me) body.append(el('div', 'foot', '没认出你是哪一行：在主界面点「我」标一下'));
-  else if(s.famN < 5) body.append(el('div', 'foot', `已记下 ${s.famN} 局你用的英雄，满 5 局开始自动攒英雄池`));
   done();
 }
 function done(){ requestAnimationFrame(()=>ov.size($('#box').getBoundingClientRect().height)); }
@@ -129,6 +144,13 @@ ov.onData(render);
 ov.onToast(m=>{
   // 只显示和识别结果有关的提示（换人、认出地图、需要确认），其余的不打扰
   if(/换人|新的一局|认出地图|需要确认|没找到|切换/.test(m)){ $('#toast').textContent = m; done(); }
+});
+ov.onAdjust(on=>{ document.body.classList.toggle('adjust', !!on); done(); });
+$('#adjOk').addEventListener('click', ()=>ov.adjustDone(true));
+$('#adjNo').addEventListener('click', ()=>ov.adjustDone(false));
+document.addEventListener('keydown', e=>{
+  if(!document.body.classList.contains('adjust')) return;
+  if(e.key === 'Enter') ov.adjustDone(true); else if(e.key === 'Escape') ov.adjustDone(false);
 });
 </script>
 </body>

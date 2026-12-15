@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>OWPick 阵容克制</title>
+<link rel="stylesheet" href="../ui/theme.css">
+<style>
+/* ---------- 桌面版主界面布局：左边导航 + 右边内容 ---------- */
+html,body{height:100%}
+body{display:flex;overflow:hidden}
+nav{flex:none;width:200px;display:flex;flex-direction:column;gap:4px;padding:16px 12px;background:linear-gradient(180deg,rgba(6,14,28,.96),rgba(16,32,56,.9));border-right:2px solid var(--accent)}
+nav h1{font:italic 800 30px/1 var(--fh);margin:4px 8px 4px;letter-spacing:1px;text-shadow:0 2px 0 rgba(0,0,0,.4)}
+nav h1 span{color:var(--accent)}
+nav .ver{margin:0 8px 14px;font-size:11px;color:var(--muted)}
+nav button{display:flex;align-items:center;gap:10px;text-align:left;width:100%;padding:10px 16px;font-size:15px;background:transparent;clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%)}
+nav button .ic{width:18px;text-align:center;font-style:normal;opacity:.8}
+nav button.on{background:var(--accent);color:#1a1205;font-weight:800}
+nav button .cnt{margin-left:auto;font:italic 700 12px var(--fh);opacity:.75}
+nav .grow{flex:1}
+nav .keyhint{margin:0 6px;padding:10px;font-size:12px;color:var(--muted);background:rgba(0,0,0,.25);border-left:3px solid var(--accent)}
+nav .keyhint b{color:var(--text)}
+nav .status{margin:8px 6px 0;font-size:11px;color:var(--muted);line-height:1.5}
+main{flex:1;min-width:0;overflow:auto;padding:20px 22px}
+.page{display:none;max-width:1500px;margin:0 auto}
+.page.on{display:block}
+.phead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 16px}
+.phead h2{font:italic 800 26px/1 var(--fh);margin:0;letter-spacing:.5px}
+.phead .sub{color:var(--muted);font-size:13px}
+/* 本局 */
+.shotrow{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px}
+#shotCard .shot{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}
+#thumb{display:block;max-width:100%;width:420px;cursor:zoom-in;box-shadow:0 0 0 1px var(--line);background:#000}
+#thumb.big{position:fixed;inset:20px;width:auto;max-width:calc(100vw - 40px);max-height:calc(100vh - 40px);margin:auto;z-index:30;cursor:zoom-out;box-shadow:0 0 0 9999px rgba(2,6,14,.8)}
+#shotInfo{flex:1;min-width:200px;display:flex;flex-direction:column;gap:8px}
+#shotInfo .when{font:italic 800 18px var(--fh)}
+.empty{padding:26px 10px;text-align:center;color:var(--muted)}
+.empty .big{font:italic 800 22px var(--fh);color:var(--text);margin-bottom:6px}
+.empty kbd{font-size:15px;padding:3px 10px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:18px;align-items:start}
+.rectools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+details.prefs{margin:0 0 10px;border:1px solid var(--line);background:rgba(0,0,0,.18)}
+details.prefs>summary{cursor:pointer;padding:7px 12px;font:italic 700 14px var(--fh);list-style:none;display:flex;align-items:center;gap:8px}
+details.prefs>summary::-webkit-details-marker{display:none}
+details.prefs>summary::before{content:"▸";color:var(--accent);transition:transform .15s}
+details.prefs[open]>summary::before{transform:rotate(90deg)}
+details.prefs>summary .small{font:400 12px system-ui,"Microsoft YaHei",sans-serif}
+.prefgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:4px 14px;padding:4px 12px 12px}
+label.pref{display:flex;gap:8px;align-items:flex-start;padding:5px 0;cursor:pointer}
+label.pref input{margin-top:4px;flex:none}
+label.pref b{display:block;font-weight:600}
+label.pref .small{display:block;line-height:1.4}
+#recCard{border-top-width:3px}
+#mapHint{margin:-2px 0 8px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin:-6px 0 18px}
+.tools button{font-size:13px;padding:6px 14px}
+/* 英雄池 / 对局记录 */
+#poolGrid .pgrid{grid-template-columns:repeat(auto-fill,minmax(118px,1fr))}
+#poolGrid .pgrid button{padding:7px 10px;font-size:14px}
+table.games{width:100%;border-collapse:collapse}
+table.games th,table.games td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+table.games th{font:italic 700 13px var(--fh);color:var(--muted);letter-spacing:.3px}
+table.games tr:hover td{background:rgba(255,255,255,.03)}
+table.games .chip{display:inline-block;margin:1px 2px}
+table.games button{font-size:12px;padding:4px 12px}
+/* 设置 */
+.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:0 18px;align-items:start}
+.set{display:grid;grid-template-columns:150px 1fr;gap:6px 14px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.set:last-child{border-bottom:0}
+.set>.lbl{font-weight:700}
+.set>.lbl small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+.set .ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.set .ctl button{font-size:13px;padding:6px 14px}
+.set input[type=range]{width:180px}
+.set .val{font:italic 700 13px var(--fh);min-width:44px}
+.set input[type=url]{flex:1;min-width:200px}
+.note{font-size:12px;color:var(--muted)}
+.note.warn{color:var(--warn)}
+/* 帮助 */
+.help ol,.help ul{margin:6px 0;padding-left:22px}
+.help li{margin:6px 0}
+.help p{margin:6px 0}
+@media (max-width:1150px){ .cols,.shotrow{grid-template-columns:1fr} }
+</style>
+</head>
+<body>
+<nav>
+  <h1>OW<span>Pick</span></h1>
+  <div class="ver" id="ver">桌面版</div>
+  <button data-page="game" class="on"><i class="ic">◆</i>本局</button>
+  <button data-page="pool"><i class="ic">★</i>英雄池<span class="cnt" id="navPool"></span></button>
+  <button data-page="history"><i class="ic">≡</i>对局记录<span class="cnt" id="navHist"></span></button>
+  <button data-page="settings"><i class="ic">⚙</i>设置</button>
+  <button data-page="help"><i class="ic">?</i>帮助</button>
+  <span class="grow"></span>
+  <div class="keyhint">游戏里按住 <b>Tab</b> 再按 <b id="navKey">P</b>：截图识别，推荐显示在游戏画面上。<span id="navToggle"></span></div>
+  <div class="status"><span id="dataBadge">数据加载中…</span><br><span id="tplBadge"></span></div>
+</nav>
+
+<main>
+  <!-- 本局 -->
+  <section class="page on" id="page-game">
+    <div class="shotrow">
+      <section class="card" id="shotCard">
+        <h2>最近一次截图 <span class="sub" id="shotSub"></span></h2>
+        <div class="empty" id="shotEmpty">
+          <div class="big">还没有截图</div>
+          游戏里按住 <kbd>Tab</kbd> 打开记分板，再按 <kbd id="emptyKey">P</kbd>，这里和游戏画面上就会显示推荐。<br>
+          <span class="small">游戏要用「无边框窗口」模式，独占全屏时悬浮窗盖不到游戏上。</span>
+          <div class="row" style="justify-content:center;margin-top:12px"><button id="btnCapture">现在截一张（截鼠标所在的屏幕）</button></div>
+        </div>
+        <div class="shot" id="shotBox" hidden>
+          <canvas id="thumb" title="点击放大 / 缩小"></canvas>
+          <div id="shotInfo">
+            <div class="when" id="shotWhen"></div>
+            <div class="small muted" id="shotNote"></div>
+            <div class="row"><button id="btnMap" title="地图认错或没认出来时手动选">地图：未选</button></div>
+            <div class="row"><button id="btnPreview" title="把这次的推荐再显示到悬浮窗上">在悬浮窗上再看一眼</button></div>
+          </div>
+        </div>
+      </section>
+      <section class="card" id="matchCard">
+        <h2>这局形势 <span class="sub" id="matchSub"></span></h2>
+        <div id="matchBody"><p class="muted small">认出双方英雄后，这里会粗略估一下胜率。</p></div>
+      </section>
+    </div>
+    <div class="cols">
+      <div>
+        <section class="card team-enemy">
+          <h2>敌方阵容 <span class="sub" id="enemyNeed"></span></h2>
+          <div class="slots" id="enemySlots"></div>
+        </section>
+        <section class="card team-ally">
+          <h2>我方阵容 <span class="sub" id="allyNeed"></span></h2>
+          <div class="slots" id="allySlots"></div>
+        </section>
+        <div class="tools">
+          <div class="seg" id="modeSeg" title="一般会从截图自动判断"><button data-n="5">5v5</button><button data-n="6">6v6</button></div>
+          <button id="btnRerun">重新识别</button>
+          <button id="btnSwap" title="识别时我方和敌方弄反了，就点这个">交换我方 / 敌方</button>
+          <button id="btnClear" class="danger">清空阵容</button>
+        </div>
+        <section class="card" id="ansCard">
+          <h2>逐个应对 <span class="sub" id="ansSub">每个敌人最怕谁</span></h2>
+          <div id="ansList"></div>
+        </section>
+      </div>
+      <div>
+        <section class="card" id="recCard">
+          <h2>推荐英雄 <span class="sub" id="recSub"></span></h2>
+          <div class="rectools">
+            <div class="seg" id="roleSeg">
+              <button data-role="all">全部</button><button data-role="tank">坦克</button><button data-role="damage">输出</button><button data-role="support">支援</button>
+            </div>
+          </div>
+          <details class="prefs" id="prefs">
+            <summary>推荐偏好 <span class="small muted" id="prefsSum"></span></summary>
+            <div class="prefgrid" id="prefGrid"></div>
+          </details>
+          <div class="small muted" id="mapHint"></div>
+          <div id="recList"></div>
+        </section>
+        <section class="card" id="swapCard" hidden>
+          <h2>换人建议 <span class="sub" id="swapSub"></span></h2>
+          <div id="swapBody"></div>
+        </section>
+      </div>
+    </div>
+    <p class="small muted" id="footNote"></p>
+  </section>
+
+  <!-- 英雄池 -->
+  <section class="page" id="page-pool">
+    <div class="phead"><h2>英雄池</h2><span class="sub" id="poolCount"></span></div>
+    <section class="card">
+      <p class="small muted" style="margin-top:0">每次截图认出「我」那一行，就记下你用的英雄：一个英雄<b>至少 3 局</b>里用过一阵子，就自动进英雄池（标「自动」），常玩的推荐时加分。也可以手动点：点一下加入，再点一下移出；自动进来的点一下就「排除」，以后不再自动加入。</p>
+      <div class="small muted" id="histStat" style="margin-bottom:10px;line-height:1.6"></div>
+      <div class="row" style="margin-bottom:12px">
+        <label class="small"><input type="checkbox" data-pref="poolOnly"> 推荐只看我的英雄池</label>
+        <label class="small"><input type="checkbox" data-pref="famOn"> 按熟练度加分</label>
+        <span class="spacer"></span>
+        <button id="poolClear">清空手动选择</button>
+        <button id="histClear" class="danger">清空全部对局记录</button>
+      </div>
+      <div id="poolGrid"></div>
+    </section>
+  </section>
+
+  <!-- 对局记录 -->
+  <section class="page" id="page-history">
+    <div class="phead"><h2>对局记录</h2><span class="sub" id="histSub"></span></div>
+    <section class="card">
+      <p class="small muted" style="margin-top:0">同一局的截图算在一起（对面一下换了很多人、隔了 20 分钟以上、换了 5v5 / 6v6、点了「清空阵容」，就算新的一局）。份额按截图之间的时间分：开局随便选、很快换掉的英雄只算一点点。删掉某一局，英雄池和熟练度跟着重新算。</p>
+      <div id="gameTable"></div>
+    </section>
+  </section>
+
+  <!-- 设置 -->
+  <section class="page" id="page-settings">
+    <div class="phead"><h2>设置</h2><span class="sub">改了马上生效</span></div>
+    <div class="sgrid">
+      <section class="card">
+        <h2>快捷键</h2>
+        <div class="set"><div class="lbl">截图识别<small>打开记分板时按</small></div><div class="ctl"><select id="setHotkey"></select></div></div>
+        <div class="set"><div class="lbl">显示 / 隐藏悬浮窗<small>再看一眼上次的推荐</small></div><div class="ctl"><select id="setToggle"></select></div></div>
+        <p class="note" id="hookNote">「Tab+字母」= 按住 Tab 不放再按这个字母。程序只「听」按键，不拦截，游戏照样收到。</p>
+      </section>
+      <section class="card">
+        <h2>悬浮窗</h2>
+        <div class="set"><div class="lbl">位置</div><div class="ctl">
+          <div class="seg" id="setPos"><button data-v="left">屏幕左边</button><button data-v="right">屏幕右边</button><button data-v="custom">自定义</button></div>
+          <button id="btnAdjust" title="悬浮窗临时变成可以拖动，拖好点完成">拖动调整位置…</button></div></div>
+        <div class="set"><div class="lbl">大小</div><div class="ctl"><input type="range" id="setScale" min="70" max="160" step="5"><span class="val" id="valScale"></span></div></div>
+        <div class="set"><div class="lbl">不透明度</div><div class="ctl"><input type="range" id="setOpacity" min="40" max="100" step="5"><span class="val" id="valOpacity"></span></div></div>
+        <div class="set"><div class="lbl">显示多久</div><div class="ctl"><div class="seg" id="setSecs"><button data-v="10">10 秒</button><button data-v="20">20 秒</button><button data-v="40">40 秒</button><button data-v="0">一直显示</button></div></div></div>
+        <div class="set"><div class="lbl">显示内容<small>精简：地图、胜率、前 3 推荐、换人提示</small></div><div class="ctl"><div class="seg" id="setDetail"><button data-v="brief">精简</button><button data-v="full">详细</button></div></div></div>
+        <div class="set"><div class="lbl"></div><div class="ctl"><button id="btnPreview2">预览悬浮窗</button><button id="btnHideOv">隐藏悬浮窗</button><button id="btnResetSpot" hidden>忘掉自定义位置</button></div></div>
+        <p class="note">「一直显示」时，悬浮窗一直留在屏幕上，每次截图自动刷新；按「显示 / 隐藏」快捷键收起来。悬浮窗鼠标点不到、不抢游戏焦点，录屏和截图里也看不到它。</p>
+      </section>
+      <section class="card">
+        <h2>识别</h2>
+        <div class="set"><div class="lbl">截图认地图<small>读截图右上角的地图名</small></div><div class="ctl"><label><input type="checkbox" data-pref="mapAuto"> 自动认地图</label></div></div>
+        <div class="set"><div class="lbl">内置头像模板</div><div class="ctl"><label><input type="checkbox" id="builtinOn"> 使用</label><span class="note" id="builtinStats"></span></div></div>
+        <div class="set"><div class="lbl">自己学的模板<small>改正格子时记住的头像</small></div><div class="ctl">
+          <span class="note" id="tplStats" style="flex-basis:100%"></span>
+          <button id="btnExport">导出</button><button id="btnImport">导入</button><button id="btnWipe" class="danger">清空</button><button id="btnWipeOld" hidden>只清旧版模板</button>
+          <input type="file" id="importInput" accept="application/json,.json" hidden></div></div>
+      </section>
+      <section class="card">
+        <h2>启动与数据</h2>
+        <div class="set"><div class="lbl">开机自动启动<small>开机后在托盘里待命</small></div><div class="ctl"><label><input type="checkbox" id="setAutoStart"> 开机自动启动</label></div></div>
+        <div class="set"><div class="lbl">克制数据</div><div class="ctl"><span class="note" id="dataInfo" style="flex-basis:100%"></span><input type="url" id="dataUrl" placeholder="https://…/data.json"><button id="btnFetchData">立即更新</button><span class="note" id="dataStatus"></span></div></div>
+        <div class="set"><div class="lbl">新英雄名单</div><div class="ctl"><label><input type="checkbox" id="autoRoster"> 联网检查新英雄（OverFast API）</label></div></div>
+      </section>
+    </div>
+  </section>
+
+  <!-- 帮助 -->
+  <section class="page help" id="page-help">
+    <div class="phead"><h2>帮助</h2></div>
+    <div class="sgrid">
+      <section class="card">
+        <h2>怎么用</h2>
+        <ol>
+          <li>游戏设置 → 视频 → 显示模式选<b>「无边框窗口」</b>。独占「全屏」时，任何窗口都盖不到游戏上，悬浮窗就看不见。</li>
+          <li>进对局后，按住 <kbd>Tab</kbd> 打开记分板，不松手再按 <kbd class="keyP">P</kbd>。</li>
+          <li>一两秒后游戏画面<span id="helpSide">左边</span>出现悬浮窗：该选谁、要不要换、重点针对谁、这局胜率粗估。</li>
+          <li>悬浮窗说有头像没认准，或者想看完整理由：点托盘图标打开主界面「本局」页，点格子改正。改正过的头像会记住，下次就认得了。</li>
+          <li>关掉主界面只是藏到托盘，后台照样能截图识别。右键托盘图标可以退出。</li>
+        </ol>
+        <p class="note">没找到记分板时悬浮窗会提示「没找到记分板」：要在记分板打开的时候按，Tab 不要松开。</p>
+      </section>
+      <section class="card">
+        <h2>隐私和安全</h2>
+        <ul>
+          <li>只在你按快捷键时截一次屏幕，<b>不读游戏内存、不改游戏文件、不注入游戏</b>。</li>
+          <li>快捷键只「听」按键，不拦截：Tab 和 P 照样传给游戏。</li>
+          <li>截图只在这台电脑上识别，不上传。联网只用来更新克制数据、检查新英雄名单、第一次认地图时下载文字识别组件。</li>
+          <li>对局记录、英雄池、学到的头像都存在这台电脑上。</li>
+        </ul>
+      </section>
+      <section class="card">
+        <h2>推荐是怎么算的</h2>
+        <p>推荐分 = 对每个敌人的克制分之和（对面坦克的权重更高）+ 本图胜率 + 和队友的搭配 + 版本强度 + 阵容风格 + 你的熟练度。每一项都可以在「本局 → 推荐偏好」里关掉。</p>
+        <p class="note" id="helpFoot"></p>
+      </section>
+    </div>
+  </section>
+</main>
+
+<script src="../data.js"></script>
+<script src="../guides.js"></script>
+<script src="../perks.js"></script>
+<script src="../comps.js"></script>
+<script src="../core/util.js"></script>
+<script src="../core/data.js"></script>
+<script src="../core/vision.js"></script>
+<script src="../core/mapocr.js"></script>
+<script src="../core/history.js"></script>
+<script src="../core/recommend.js"></script>
+<script src="../core/session.js"></script>
+<script src="../ui/render.js"></script>
+<script src="../ui/picker.js"></script>
+<script src="../ui/herocard.js"></script>
+<script>
+'use strict';
+/* 桌面版主界面。截图只来自 Tab+P（main.js 截好传进来），识别、推荐、记录都在 ../core/ 里，和网页版共用 */
+const $ = s => document.querySelector(s);
+const {cfg, saveCfg, esc} = OW.util;
+const D = OW.data, H = D.H, V = OW.vision, Ss = OW.session, Hs = OW.history, R = OW.recommend, ui = OW.ui;
+const desk = window.owDesk || null;   // 直接用浏览器打开这个页面（调试）时没有
+const toast = (msg, more) => { const t = ui.toast(msg, more); if(desk) desk.toast(t); };
+ui.card.keepOpen = '#heroCard, .ow-pop, nav, #btnMap';
+ui.slotButton = (team, i) => document.querySelectorAll('#'+team+'Slots .pick')[i];
+let deskSet = {hotkeyText:'Tab+P', toggleText:'Tab+O', pos:'left', scale:1, opacity:1, secs:20, detail:'full', autoStart:false, hotkeys:[]};
+let shotTime = 0;
+
+/* ---------- 页面切换 ---------- */
+let page = 'game';
+function showPage(p){
+  if(!$('#page-' + p)) return;
+  page = p;
+  document.querySelectorAll('nav button[data-page]').forEach(b=>b.classList.toggle('on', b.dataset.page === p));
+  document.querySelectorAll('.page').forEach(s=>s.classList.toggle('on', s.id === 'page-' + p));
+  ui.card.close(); ui.picker.close(); ui.mapPicker.close();
+  renderPage();
+  $('main').scrollTop = 0;
+}
+document.querySelectorAll('nav button[data-page]').forEach(b=>b.onclick = ()=>showPage(b.dataset.page));
+function renderPage(){
+  if(page === 'game') renderGame();
+  else if(page === 'pool') renderPool();
+  else if(page === 'history') renderHistory();
+  else if(page === 'settings') renderSettings();
+  else if(page === 'help') renderHelp();
+  renderNav();
+}
+function renderNav(){
+  const np = Hs.poolIds().length, ng = Hs.famStats().n;
+  $('#navPool').textContent = np || ''; $('#navHist').textContent = ng || '';
+  const k = deskSet.hotkeyText || 'Tab+P', tab = k.startsWith('Tab+'), key = tab ? k.slice(4) : k;
+  $('#emptyKey').textContent = key;
+  document.querySelectorAll('.keyP').forEach(e=>e.textContent = key);
+  $('.keyhint').innerHTML = (tab ? `游戏里按住 <b>Tab</b> 再按 <b>${esc(key)}</b>` : `游戏里打开记分板，按 <b>${esc(key)}</b>`)
+    + '：截图识别，推荐显示在游戏画面上。' + (deskSet.toggleText ? `<br>按 <b>${esc(deskSet.toggleText)}</b> 显示 / 隐藏悬浮窗。` : '');
+}
+
+/* ---------- 本局 ---------- */
+function renderShot(){
+  const has = !!Ss.src;
+  $('#shotEmpty').hidden = has; $('#shotBox').hidden = !has;
+  if(!has){ $('#shotSub').textContent = ''; return; }
+  ui.drawShot($('#thumb'), 1000);
+  $('#shotWhen').textContent = shotTime ? new Date(shotTime).toLocaleTimeString('zh-CN', {hour:'2-digit', minute:'2-digit', second:'2-digit'}) + ' 截的图' : '当前截图';
+  $('#shotSub').textContent = `${cfg.slots}v${cfg.slots}` + (Ss.autoLoc ? ' · 已自动找到头像' : '');
+}
+function renderMapBar(){
+  const m = D.curMap();
+  $('#btnMap').textContent = '地图：' + (m ? m.cn : '未选');
+  $('#mapHint').innerHTML = D.mapHint();
+}
+function renderPrefs(){
+  $('#prefGrid').innerHTML = ui.prefsHtml();
+  $('#prefsSum').textContent = ui.prefsSummary();
+  document.querySelectorAll('input[data-pref]').forEach(i=>{ if(!i.closest('#prefGrid')) i.checked = !!cfg[i.dataset.pref]; });
+}
+function renderTeams(){
+  for(const team of ['enemy','ally']){
+    const r = ui.renderTeam($('#'+team+'Slots'), team, {word:'程序'});
+    const sub = $('#'+team+'Need'); sub.textContent = r.text; sub.classList.toggle('warn', r.warn);
+  }
+  document.querySelectorAll('#modeSeg button').forEach(b=>b.classList.toggle('on', +b.dataset.n===cfg.slots));
+}
+function renderRecs(){
+  const res = R.recList();
+  document.querySelectorAll('#roleSeg button').forEach(b=>b.classList.toggle('on', b.dataset.role===cfg.role));
+  const mv = ui.matchView();
+  $('#matchSub').textContent = mv.sub;
+  $('#matchBody').innerHTML = mv.show ? mv.html : '<p class="muted small">认出双方英雄后，这里会粗略估一下胜率。</p>';
+  const sp = R.swapPlan(res.ctx);
+  $('#swapCard').hidden = !sp;
+  if(sp){ $('#swapSub').textContent = sp.sub; $('#swapBody').innerHTML = ui.swapHtml(sp); }
+  if(!res.enemies.length){
+    $('#recList').innerHTML = `<p class="muted">游戏里按 ${esc(deskSet.hotkeyText)} 截图，或者在左边手动选出敌方英雄。</p>`;
+    $('#ansList').innerHTML = '<p class="muted small">认出敌方英雄后，这里列出每个敌人最怕谁。</p>'; $('#recSub').textContent = ''; $('#ansSub').textContent = '每个敌人最怕谁';
+  }else{
+    $('#recSub').textContent = R.recSubText(res);
+    $('#recList').innerHTML = ui.recRowsHtml(res, 8);
+    const t = R.threats(res.enemies, res.cands);
+    $('#ansSub').textContent = ui.threatsSub(t);
+    $('#ansList').innerHTML = ui.threatsHtml(t);
+  }
+  ui.card.refreshPerks();
+}
+function renderGame(){
+  renderShot(); renderTeams(); renderMapBar(); renderPrefs(); renderRecs();
+  $('#footNote').textContent = D.footText();
+}
+/** 推荐摘要 → 悬浮窗（主进程决定要不要显示：刚截图在等结果，或者悬浮窗正开着） */
+function push(shot=false){
+  if(!desk) return;
+  try{ desk.summary(R.deskSummary(3), shot); }catch(e){ console.error(e); }
+}
+
+/* ---------- 英雄池 ---------- */
+function renderPool(){
+  $('#poolGrid').innerHTML = ui.poolGridHtml();
+  $('#poolCount').textContent = ui.poolCountText();
+  $('#histStat').innerHTML = ui.histStatHtml('程序');
+  renderPrefs();
+}
+$('#poolGrid').addEventListener('click', e=>{ const b = e.target.closest('button[data-pool]'); if(b) Hs.togglePool(b.dataset.pool); });
+$('#poolClear').onclick = ()=>{
+  if(!(cfg.pool.length || cfg.poolNo.length)) return toast('没有手动加入或排除的英雄');
+  if(confirm('确定清掉手动加入和排除的英雄吗？对局记录不受影响。')) Hs.clearManual();
+};
+$('#histClear').onclick = ()=>{
+  const n = Hs.famStats().n; if(!n) return toast('还没有对局记录');
+  if(confirm(`确定删掉全部 ${n} 局对局记录吗？删掉后无法恢复，自动进英雄池的英雄也会跟着没了。`)) Hs.clearHist();
+};
+
+/* ---------- 对局记录 ---------- */
+function renderHistory(){
+  const list = Hs.gameList(), maps = Object.fromEntries(D.mapList().map(m=>[m.id, m.cn]));
+  $('#histSub').textContent = list.length ? `共 ${list.length} 局（最多保留 ${Hs.HIST_MAX} 局）` : '';
+  if(!list.length){ $('#gameTable').innerHTML = `<p class="muted">还没有记录：游戏里按 ${esc(deskSet.hotkeyText)} 截图，认出「我」那一行（或者在本局页手动标「我」）后就会开始记。</p>`; return; }
+  const day = t => new Date(t).toLocaleDateString('zh-CN', {month:'numeric', day:'numeric', weekday:'short'});
+  const hm = t => new Date(t).toLocaleTimeString('zh-CN', {hour:'2-digit', minute:'2-digit'});
+  $('#gameTable').innerHTML = '<table class="games"><thead><tr><th>时间</th><th>模式</th><th>地图</th><th>你用的英雄（份额）</th><th>截图</th><th></th></tr></thead><tbody>'
+    + list.map(g=>`<tr><td><b>${esc(day(g.start))}</b> <span class="muted">${esc(hm(g.start))}${g.end - g.start > 60e3 ? ' – ' + esc(hm(g.end)) : ''}</span></td>
+      <td>${g.n}v${g.n}</td><td>${g.map && maps[g.map] ? esc(maps[g.map]) : '<span class="muted">—</span>'}</td>
+      <td>${g.shares.map(([h, v])=>(H[h] ? ui.chip(h, v >= Hs.SHARE_MIN ? 'good' : '') : esc(h)) + `<span class="small muted"> ${Math.round(v*100)}%</span>`).join(' ')}</td>
+      <td class="muted">${g.shots} 张</td><td><button class="danger" data-del="${g.i}">删除</button></td></tr>`).join('')
+    + '</tbody></table>';
+}
+$('#gameTable').addEventListener('click', e=>{
+  const b = e.target.closest('button[data-del]'); if(!b) return;
+  if(confirm('删掉这一局的记录吗？删掉后无法恢复。')){ Hs.deleteGame(+b.dataset.del); toast('已删掉这一局'); }
+});
+
+/* ---------- 设置 ---------- */
+const keyLabel = k => !k ? '不用' : k.startsWith('Tab+') ? `按住 Tab 再按 ${k.slice(4)}` : k;
+function renderSettings(){
+  const s = deskSet, keys = s.hotkeys && s.hotkeys.length ? s.hotkeys : ['Tab+P'];
+  $('#setHotkey').innerHTML = keys.filter(k=>k !== s.toggleKey).map(k=>`<option value="${k}"${k===s.hotkey?' selected':''}>${esc(keyLabel(k))}</option>`).join('');
+  $('#setToggle').innerHTML = ['', ...keys].filter(k=>k !== s.hotkey).map(k=>`<option value="${k}"${k===s.toggleKey?' selected':''}>${esc(keyLabel(k))}</option>`).join('');
+  $('#hookNote').className = 'note' + (s.hookOk === false ? ' warn' : '');
+  $('#hookNote').textContent = s.hookOk === false
+    ? `这台电脑上没法“听”Tab 组合键，现在用的是 ${s.hotkeyText}${s.toggleText ? ' / ' + s.toggleText : ''}（只能用 F 键）。`
+    : '「按住 Tab 再按」= Tab 不松手再按这个键。程序只「听」按键，不拦截，游戏照样收到。';
+  document.querySelectorAll('#setPos button').forEach(b=>b.classList.toggle('on', b.dataset.v === s.pos));
+  $('#btnResetSpot').hidden = !(s.spots && Object.keys(s.spots).length);
+  $('#setScale').value = Math.round(s.scale*100); $('#valScale').textContent = Math.round(s.scale*100) + '%';
+  $('#setOpacity').value = Math.round(s.opacity*100); $('#valOpacity').textContent = Math.round(s.opacity*100) + '%';
+  document.querySelectorAll('#setSecs button').forEach(b=>b.classList.toggle('on', +b.dataset.v === s.secs));
+  document.querySelectorAll('#setDetail button').forEach(b=>b.classList.toggle('on', b.dataset.v === s.detail));
+  $('#setAutoStart').checked = !!s.autoStart;
+  $('#builtinOn').checked = V.useBuiltin();
+  $('#dataUrl').value = cfg.dataUrl; $('#autoRoster').checked = cfg.autoRoster;
+  $('#dataInfo').textContent = D.badgeText();
+  $('#dataStatus').textContent = D.status;
+  updateTplBadge(); renderPrefs();
+  if(!desk) $('#hookNote').textContent = '（在浏览器里打开的，桌面版设置不可用）';
+}
+async function setDesk(patch){
+  if(!desk) return;
+  deskSet = await desk.setSettings(patch);
+  renderSettings(); renderNav();
+}
+$('#setHotkey').onchange = e=>setDesk({hotkey:e.target.value});
+$('#setToggle').onchange = e=>setDesk({toggleKey:e.target.value});
+document.querySelectorAll('#setPos button').forEach(b=>b.onclick = ()=>{
+  if(b.dataset.v === 'custom' && !(deskSet.spots && Object.keys(deskSet.spots).length)){ desk && desk.adjust(); return; }
+  setDesk({pos:b.dataset.v});
+});
+$('#btnAdjust').onclick = ()=>{ if(desk){ desk.adjust(); toast('把悬浮窗拖到想要的位置，点悬浮窗上的「完成」'); } };
+$('#btnResetSpot').onclick = ()=>setDesk({resetSpot:true});
+$('#setScale').oninput = e=>{ $('#valScale').textContent = e.target.value + '%'; };
+$('#setScale').onchange = e=>setDesk({scale:e.target.value/100});
+$('#setOpacity').oninput = e=>{ $('#valOpacity').textContent = e.target.value + '%'; };
+$('#setOpacity').onchange = e=>setDesk({opacity:e.target.value/100});
+document.querySelectorAll('#setSecs button').forEach(b=>b.onclick = ()=>setDesk({secs:+b.dataset.v}));
+document.querySelectorAll('#setDetail button').forEach(b=>b.onclick = ()=>setDesk({detail:b.dataset.v}));
+$('#setAutoStart').onchange = e=>setDesk({autoStart:e.target.checked});
+$('#btnPreview2').onclick = $('#btnPreview').onclick = ()=>{ push(); desk && desk.preview(); };
+$('#btnHideOv').onclick = ()=>desk && desk.hideOverlay();
+$('#builtinOn').onchange = async e=>{ await V.setBuiltin(e.target.checked); renderPage(); };
+$('#dataUrl').onchange = e=>{ cfg.dataUrl = e.target.value.trim(); saveCfg(); };
+$('#autoRoster').onchange = e=>{ cfg.autoRoster = e.target.checked; saveCfg(); };
+$('#btnFetchData').onclick = async ()=>{
+  cfg.dataUrl = $('#dataUrl').value.trim(); saveCfg();
+  if(!cfg.dataUrl){ $('#dataStatus').textContent = '先填地址'; return; }
+  $('#dataStatus').textContent = '获取中…';
+  await D.loadRemoteData();
+};
+$('#btnExport').onclick = ()=>{
+  const blob = new Blob([V.exportJson()], {type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'owpick-templates.json'; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 1000);
+};
+$('#btnImport').onclick = ()=>$('#importInput').click();
+$('#importInput').onchange = async e=>{
+  const f = e.target.files[0]; e.target.value = ''; if(!f) return;
+  try{ const n = await V.importData(JSON.parse(await f.text())); toast(`导入了 ${n} 个头像模板`); renderPage(); }
+  catch{ toast('不是有效的 OWPick 模板文件'); }
+};
+$('#btnWipeOld').onclick = ()=>{
+  const n = V.tplStats().old;
+  if(n && confirm(`确定清掉 ${n} 个旧版学的头像模板吗？新学的和内置模板不受影响，清掉后无法恢复（除非你导出过）。`)){ V.wipeOld(); toast(`已清掉 ${n} 个旧版模板`); }
+};
+$('#btnWipe').onclick = ()=>{
+  if(confirm('确定清空所有自己学的头像模板吗？清空后无法恢复（除非你导出过）。')){ V.wipeAll(); toast('已清空自己学的模板（内置模板不受影响）'); }
+};
+function updateTplBadge(){
+  const s = V.tplStats();
+  $('#tplBadge').textContent = `已认识 ${s.heroes} 名英雄`;
+  $('#tplStats').textContent = `${s.own} 个，覆盖 ${s.ownHeroes} 名英雄。` + (s.old ? `其中 ${s.old} 个是旧版学的，识别经常出错时可以只清掉这部分。` : '');
+  $('#btnWipeOld').hidden = !s.old;
+  $('#builtinStats').textContent = V.builtinText();
+}
+
+/* ---------- 帮助 ---------- */
+function renderHelp(){
+  $('#helpSide').textContent = deskSet.pos === 'right' ? '右边' : deskSet.pos === 'custom' ? '你拖好的位置' : '左边';
+  $('#helpFoot').textContent = D.footText();
+}
+
+/* ---------- 本局页的按钮 ---------- */
+document.querySelectorAll('#roleSeg button').forEach(b=>b.onclick=()=>{ cfg.role=b.dataset.role; saveCfg(); renderRecs(); push(); });
+$('#btnMap').onclick = e=>ui.mapPicker.toggle(e.currentTarget);
+ui.bindPrefs(document.body);
+$('#thumb').addEventListener('click', e=>e.currentTarget.classList.toggle('big'));
+$('#btnCapture').onclick = ()=>{ if(desk){ desk.capture(); toast('截好后会自动识别'); } };
+$('#btnRerun').onclick = ()=>{ if(!Ss.src) return toast('还没有截图'); Ss.rerun(); };
+$('#btnSwap').onclick = ()=>{ ui.picker.close(); Ss.swapTeams(); toast('已交换我方和敌方'); };
+$('#btnClear').onclick = ()=>Ss.clearLineup();
+document.querySelectorAll('#modeSeg button').forEach(b=>b.onclick=()=>{ const n = +b.dataset.n; if(n === cfg.slots) return; ui.picker.close(); Ss.setMode(n); toast(`已切换到 ${n}v${n}`); });
+document.addEventListener('keydown', e=>{
+  if(e.key !== 'Escape') return;
+  if($('#thumb').classList.contains('big')) $('#thumb').classList.remove('big');
+  else if(ui.picker.isOpen) ui.picker.close();
+  else if(ui.mapPicker.isOpen) ui.mapPicker.close();
+  else if(ui.card.hero) ui.card.close();
+});
+
+/* ---------- 核心发来的事件 ---------- */
+let shotPending = false;   // 正在识别 Tab+P 截的图：识别完把结果标成 shot 推给悬浮窗
+OW.on('toast', t=>toast(t.msg, t.more));
+OW.on('data', d=>{ $('#dataBadge').textContent = d.text; renderPage(); push(); });
+OW.on('dataStatus', t=>{ $('#dataStatus').textContent = t; });
+OW.on('tpl', updateTplBadge);
+OW.on('map', ()=>{ renderMapBar(); renderRecs(); if(page === 'history') renderHistory(); push(); });
+OW.on('pool', ()=>{ renderPage(); push(); });
+OW.on('prefs', ()=>{ renderPrefs(); renderRecs(); if(page === 'pool') renderPool(); push(); });
+OW.on('openPool', ()=>showPage('pool'));
+OW.on('lineup', ()=>{ if(page === 'game') renderGame(); else renderPage(); if(!shotPending) push(); });
+OW.on('shot', ()=>{ if(page === 'game') renderShot(); });
+OW.on('recognized', info=>{ toast(info.text.replace('网页会记住', '程序会记住')); if(shotPending){ shotPending = false; push(true); } });
+
+/* ---------- Tab+P 截的图 ---------- */
+if(desk){
+  desk.onShot(async bytes=>{
+    shotPending = true;
+    const ok = await Ss.takeImage(new Blob([bytes], {type:'image/png'}), '这张截图', true);
+    if(!ok){ shotPending = false; desk.noBoard(); return; }
+    shotTime = Date.now();
+    if(page === 'game') renderShot();
+  });
+  desk.onPage(p=>showPage(p));
+  desk.onSettings(s=>{ deskSet = s; if(page === 'settings') renderSettings(); renderNav(); });
+}
+
+/* ---------- 启动 ---------- */
+(async function init(){
+  if(desk){ try{ deskSet = await desk.getSettings(); }catch{} $('#ver').textContent = '桌面版 ' + (deskSet.version || ''); }
+  // 桌面版没有“手动框头像”，也没有这个开关：旧版主界面里关掉过的话，这里重新打开，免得一直用旧的手动框
+  if(cfg.autoLoc === false){ cfg.autoLoc = true; saveCfg(); }
+  const r = await Ss.init({builtinIdle:false});
+  if(r.oldTpl) setTimeout(()=>toast(`头像定位改进了：以前学的 ${r.oldTpl} 个模板位置可能偏一点，识别不准可以在设置里“只清旧版模板”`), 1500);
+  renderPage();
+})();
+
+/* 测试用（成员名和网页版一样） */
+window.OWPick = {hist:Hs.hist, famStats:Hs.famStats, gameShares:Hs.gameShares, histNewShot:Hs.histNewShot, noteMe:Hs.noteMe, deskSummary:R.deskSummary,
+  poolIds:Hs.poolIds, famBonus:Hs.famBonus, state:Ss.state, cfg, get templates(){ return V.templates; }, setSource:Ss.setSource, recognizeAll:Ss.recognizeAll,
+  renderAll:()=>{ Ss.commit(); renderPage(); }, learn:V.learn, saveTemplates:V.saveTemplates, M:D.M, S:D.S, detectMe:boxes=>V.detectMe(boxes), evalHero:R.evalHero, recCtx:R.recCtx,
+  matchup:R.matchup, detectSwaps:Ss.detectSwaps, heroStat:D.heroStat, teamStyle:D.teamStyle, swapLog:Ss.swapLog, showPage};
+</script>
+</body>
+</html>

@@ -6,240 +6,111 @@
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#081221">
 <title>OWPick 阵容克制</title>
+<link rel="stylesheet" href="ui/theme.css">
 <style>
-:root{
-  --bg:#081221; --bg2:#10223b; --panel:rgba(18,34,58,.82); --panel-solid:#132540; --panel2:rgba(255,255,255,.06);
-  --line:rgba(130,180,240,.18); --text:#eef3fa; --muted:#8fa3bf;
-  --accent:#f99e1a; --accent2:#ffb648; --good:#4fd18b; --bad:#ff5468; --warn:#ffc23d;
-  --tank:#59a8ff; --damage:#ff5468; --support:#4fd18b;
-  --ally:#38b6ff; --enemy:#ff4d5e;
-  --fh:Bahnschrift,"DIN Alternate","Arial Narrow","Microsoft YaHei",sans-serif;
-  --cut:14px;
-}
-*{box-sizing:border-box}
-html{background:var(--bg)}
-body{margin:0;min-height:100vh;color:var(--text);font:14px/1.5 system-ui,"Microsoft YaHei",sans-serif;
-  background:
-    repeating-linear-gradient(135deg,rgba(255,255,255,.018) 0 2px,transparent 2px 14px),
-    radial-gradient(1200px 600px at 85% -10%,rgba(249,158,26,.14),transparent 60%),
-    radial-gradient(900px 600px at -10% 110%,rgba(56,182,255,.12),transparent 60%),
-    linear-gradient(170deg,var(--bg2),var(--bg) 70%);
-  background-attachment:fixed}
-button,select,input{font:inherit;color:inherit}
-/* 斜切按钮 */
-button{background:var(--panel2);border:0;border-radius:0;padding:7px 18px;cursor:pointer;font-weight:600;font-style:italic;letter-spacing:.3px;
-  clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%);transition:background .12s,color .12s}
-button:hover{background:rgba(249,158,26,.85);color:#1a1205}
-button.primary{background:var(--accent);color:#1a1205;font-weight:800}
-button.primary:hover{background:var(--accent2)}
-button:disabled{opacity:.4;cursor:not-allowed}
-button:disabled:hover{background:var(--accent);color:#1a1205}
-select,input[type=text],input[type=url]{background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:2px;padding:5px 8px;outline:none}
-select:focus,input[type=text]:focus,input[type=url]:focus{border-color:var(--accent)}
-select option,select optgroup{background:var(--panel-solid)}
-input[type=checkbox]{accent-color:var(--accent)}
-/* 顶栏 */
+/* ---------- 网页版自己的布局 ---------- */
 header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 20px;
   background:linear-gradient(90deg,rgba(6,14,28,.96),rgba(16,32,56,.94));border-bottom:2px solid var(--accent);box-shadow:0 4px 20px rgba(0,0,0,.35);backdrop-filter:blur(6px)}
-header h1{font:italic 800 28px/1 var(--fh);margin:0 10px 0 0;letter-spacing:1px;text-shadow:0 2px 0 rgba(0,0,0,.4)}
+header h1{font:italic 800 28px/1 var(--fh);margin:0 6px 0 0;letter-spacing:1px;text-shadow:0 2px 0 rgba(0,0,0,.4)}
 header h1 span{color:var(--accent)}
-header button{background:rgba(255,255,255,.1)}
-.badge{font:italic 600 12px var(--fh);color:var(--muted);background:rgba(255,255,255,.06);padding:3px 14px;letter-spacing:.3px;
-  clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%)}
-.spacer{flex:1}
-main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px;padding:18px;max-width:1500px;margin:0 auto}
-@media (max-width:900px){main{grid-template-columns:1fr}}
-@media (max-width:600px){header{position:static;padding:10px 12px;gap:6px} header h1{font-size:24px} header button{padding:6px 12px;font-size:13px} main{padding:12px 10px} .slots{grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px} .slot .thumb{width:48px;height:48px}}
-/* 切角面板 */
-.card{--team:var(--accent);position:relative;background:var(--panel);border:1px solid var(--line);border-top:2px solid var(--team);padding:14px 16px;margin-bottom:18px;
-  clip-path:polygon(0 0,calc(100% - var(--cut)) 0,100% var(--cut),100% 100%,var(--cut) 100%,0 calc(100% - var(--cut)));backdrop-filter:blur(4px)}
-.card.team-ally{--team:var(--ally)} .card.team-enemy{--team:var(--enemy)}
-.card h2{font:italic 800 19px/1.2 var(--fh);letter-spacing:.5px;margin:0 0 12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.card h2::before{content:"";width:6px;height:20px;background:var(--team);transform:skewX(-18deg)}
-.card h2 .sub{font:400 12px system-ui,"Microsoft YaHei",sans-serif;color:var(--muted);letter-spacing:0}
-.drop{border:2px dashed rgba(249,158,26,.35);padding:18px;text-align:center;color:var(--muted);background:rgba(0,0,0,.15)}
-.drop.over{border-color:var(--accent);color:var(--text);background:rgba(249,158,26,.08)}
-.drop kbd{display:inline-block;font:italic 700 12px var(--fh);background:rgba(255,255,255,.1);border-bottom:2px solid rgba(255,255,255,.25);padding:1px 7px;color:var(--text)}
-#preview{display:block;max-width:100%;max-height:240px;margin:12px auto 0;cursor:zoom-in;box-shadow:0 0 0 1px var(--line)}
-#preview.big{max-height:none;cursor:zoom-out}
-#preview[hidden]{display:none}
-.tips{margin-top:8px;font-size:12px;color:var(--muted)}
-.tips b{color:var(--accent);font-weight:700}
-/* 阵容格子 */
-.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:10px}
-.slot{--rc:transparent;position:relative;background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(0,0,0,.2));border:1px solid var(--line);box-shadow:inset 0 3px 0 var(--rc);
-  padding:10px 8px 8px;display:flex;flex-direction:column;align-items:center;gap:6px;clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,0 100%)}
-.slot.tank{--rc:var(--tank)} .slot.damage{--rc:var(--damage)} .slot.support{--rc:var(--support)}
-.slot.need{border-color:var(--warn);background:linear-gradient(180deg,rgba(255,194,61,.16),rgba(0,0,0,.2))}
-.slot .thumb{width:60px;height:60px;background:rgba(0,0,0,.4);object-fit:cover;display:flex;align-items:center;justify-content:center;color:var(--muted);font:italic 800 20px var(--fh);
-  clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px))}
-.pick{width:100%;padding:5px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;font-weight:700;background:rgba(255,255,255,.1)}
-.pick.empty{color:var(--muted);font-weight:500}
-.conf{font-size:11px;color:var(--muted);min-height:16px}
-.conf.hi{color:var(--good)} .conf.lo{color:var(--warn)} .conf.man{color:var(--accent)}
-.sub.warn{color:var(--warn)!important}
-/* 选英雄弹层 */
-#picker,#mapPicker{position:fixed;z-index:15;display:none;flex-direction:column;gap:8px;width:min(440px,calc(100vw - 16px));max-height:min(480px,calc(100vh - 16px));
-  background:var(--panel-solid);border-top:2px solid var(--accent);box-shadow:0 14px 40px rgba(0,0,0,.55);padding:12px;
-  clip-path:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,12px 100%,0 calc(100% - 12px))}
-#picker.open,#mapPicker.open{display:flex}
-#pickQ,#mapQ{flex:1;min-width:0}
-#pickList,#mapList{overflow:auto;min-height:0;padding-right:2px}
-#mapList .pgrid{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}
-.chip.map{background:rgba(249,158,26,.16)}
-.chip.map.neg{background:rgba(255,84,104,.12)}
-.pgroup{font:italic 700 13px var(--fh);color:var(--muted);margin:8px 0 4px;letter-spacing:.5px}
-.pgroup:first-child{margin-top:0}
-.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:4px}
-.pgrid button{--rc:var(--line);clip-path:none;padding:5px 8px;font-size:13px;font-style:normal;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-  background:rgba(255,255,255,.06);box-shadow:inset 3px 0 0 var(--rc)}
-.pgrid button.tank{--rc:var(--tank)} .pgrid button.damage{--rc:var(--damage)} .pgrid button.support{--rc:var(--support)}
-.pgrid button:hover{background:rgba(249,158,26,.85);color:#1a1205}
-.pgrid button.used{opacity:.4}
-.pgrid button.cur{background:rgba(249,158,26,.25)}
-.pgrid button.first{outline:2px solid var(--accent);outline-offset:-2px}
-/* 通用 */
-.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.seg{display:inline-flex;gap:2px}
-.seg button{background:rgba(255,255,255,.08);padding:6px 16px}
-.seg button.on{background:var(--accent);color:#1a1205;font-weight:800}
-/* 推荐 */
-.rec{display:grid;grid-template-columns:34px 1fr auto;gap:4px 12px;padding:10px 6px;border-bottom:1px solid var(--line);align-items:center}
-.rec:last-child{border-bottom:0}
-.rec:first-child{background:linear-gradient(90deg,rgba(249,158,26,.16),transparent 70%)}
-.rank{font:italic 800 24px/1 var(--fh);color:var(--muted);text-align:right}
-.rec:first-child .rank{color:var(--accent)}
-.hname{font-weight:800;font-size:16px}
-.tag{display:inline-block;font-size:12px;line-height:1;padding:3px 6px;border-radius:4px;margin-left:6px;vertical-align:1px}
-.tag.need{background:rgba(70,200,120,.18);color:#5fd38d}
-.tag.full{background:rgba(255,255,255,.07);color:var(--muted)}
-.score{font:italic 800 22px/1 var(--fh);font-variant-numeric:tabular-nums}
-.pos{color:var(--good)} .neg{color:var(--bad)}
-.chips{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:2px;grid-column:2/4}
-.chip{font-size:12px;padding:1px 10px;background:rgba(255,255,255,.07);clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%)}
-.chip.good{background:rgba(79,209,139,.16)}
-.chip.bad{background:rgba(255,84,104,.16)}
-.dot{display:inline-block;width:7px;height:7px;transform:rotate(45deg);margin-right:5px;vertical-align:1px}
-.muted{color:var(--muted)}
-.small{font-size:12px}
-.ans{padding:7px 0;border-bottom:1px solid var(--line)}
-.ans:last-child{border-bottom:0}
-/* 弹窗 */
-.modal{position:fixed;inset:0;background:rgba(2,6,14,.72);backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;z-index:10;padding:16px}
-.modal.open{display:flex}
-.modal .box{background:var(--panel-solid);border-top:2px solid var(--accent);width:min(1400px,100%);max-height:100%;display:flex;flex-direction:column;padding:16px;gap:10px;
-  clip-path:polygon(0 0,calc(100% - var(--cut)) 0,100% var(--cut),100% 100%,var(--cut) 100%,0 calc(100% - var(--cut)))}
-.modal .box h2{font:italic 800 22px var(--fh)}
-.modal .box.narrow{width:min(560px,100%);overflow:auto}
+header button,header .btn{background:rgba(255,255,255,.1)}
+header .primary{background:var(--accent)}
+a.btn{display:inline-block;text-decoration:none;color:inherit;padding:7px 18px;font-weight:600;font-style:italic;background:var(--panel2);
+  clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%)}
+a.btn:hover{background:rgba(249,158,26,.85);color:#1a1205}
+a.btn.desk{color:var(--accent2)}
+a.btn.desk:hover{color:#1a1205}
+.wrap{max-width:1500px;margin:0 auto;padding:18px}
+/* 三步引导 / 截图来源 */
+#guide{--team:var(--accent)}
+#guide.over{outline:2px dashed var(--accent);outline-offset:-6px;background:rgba(249,158,26,.08)}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:12px}
+.stepc{position:relative;padding:12px 14px 12px 58px;background:rgba(0,0,0,.2);border:1px solid var(--line);min-height:96px;
+  clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,0 100%)}
+.stepc .n{position:absolute;left:12px;top:10px;font:italic 800 34px/1 var(--fh);color:var(--accent)}
+.stepc b{display:block;font:italic 800 16px var(--fh);letter-spacing:.3px;margin-bottom:3px}
+.stepc p{margin:0;color:var(--muted);font-size:13px}
+.srcrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.srcrow .hint{font-size:12px;color:var(--muted)}
+#btnWatch.on,#btnClip.on{background:rgba(79,209,139,.25);color:var(--good)}
+#btnWatch.on:hover{background:rgba(255,84,104,.8);color:#fff}
+/* 有截图以后：引导收起成一行 */
+#shotBar{display:none;align-items:center;gap:14px;flex-wrap:wrap}
+#guide.has .steps,#guide.has .ghead{display:none}
+#guide.has #shotBar{display:flex}
+#guide.has.expand .steps,#guide.has.expand .ghead{display:grid}
+#guide.has.expand .ghead{display:flex}
+#guide.has:not(.expand) #srcHint{display:none}
+#preview{display:block;max-height:86px;max-width:min(260px,100%);cursor:zoom-in;box-shadow:0 0 0 1px var(--line)}
+#preview.big{max-height:none;max-width:100%;cursor:zoom-out}
+.shotinfo{flex:1;min-width:200px}
+.shotinfo b{font:italic 800 16px var(--fh)}
+/* 主体两栏：左边推荐 + 逐个应对，右边形势 / 换人 / 双方阵容。手机上变成一列，按 order 排 */
+.cols{display:flex;gap:18px;align-items:flex-start}
+.col{display:flex;flex-direction:column;min-width:0}
+.col.left{flex:1.15}
+.col.right{flex:1}
+#recCard{--team:var(--accent);border-top-width:3px}
+#recCard h2{font-size:22px}
+.rectools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+details.prefs{margin:0 0 10px;border:1px solid var(--line);background:rgba(0,0,0,.18)}
+details.prefs>summary{cursor:pointer;padding:7px 12px;font:italic 700 14px var(--fh);letter-spacing:.3px;list-style:none;display:flex;align-items:center;gap:8px}
+details.prefs>summary::-webkit-details-marker{display:none}
+details.prefs>summary::before{content:"▸";color:var(--accent);transition:transform .15s}
+details.prefs[open]>summary::before{transform:rotate(90deg)}
+details.prefs>summary .small{font:400 12px system-ui,"Microsoft YaHei",sans-serif}
+.prefgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:4px 14px;padding:4px 12px 12px}
+label.pref{display:flex;gap:8px;align-items:flex-start;padding:5px 0;cursor:pointer}
+label.pref input{margin-top:4px;flex:none}
+label.pref b{display:block;font-weight:600}
+label.pref .small{display:block;line-height:1.4}
+#mapHint{margin:-2px 0 8px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin:-6px 0 18px}
+.tools button{font-size:13px;padding:6px 14px}
+#footNote{margin:0 0 18px}
+/* 设置抽屉（右侧） */
+#setDrawer{position:fixed;top:0;right:0;bottom:0;z-index:13;width:min(480px,100vw);background:var(--panel-solid);border-left:2px solid var(--accent);box-shadow:-12px 0 40px rgba(0,0,0,.5);
+  transform:translateX(105%);transition:transform .18s ease-out;display:flex;flex-direction:column}
+#setDrawer.open{transform:none}
+#setDrawer .dhead{display:flex;align-items:center;gap:10px;padding:14px 16px 12px;border-bottom:1px solid var(--line)}
+#setDrawer .dhead h2{font:italic 800 24px/1 var(--fh);margin:0}
+#setDrawer .dbody{overflow:auto;padding:4px 16px 24px;flex:1}
+.sgroup{margin-top:16px;padding-top:4px}
+.sgroup>h3{font:italic 800 15px var(--fh);letter-spacing:.5px;color:var(--accent);margin:0 0 10px;display:flex;align-items:center;gap:8px}
+.sgroup>h3::before{content:"";width:5px;height:16px;background:var(--accent);transform:skewX(-18deg)}
+.sgroup .row button{font-size:13px;padding:6px 14px}
+#scrim{position:fixed;inset:0;z-index:11;background:rgba(2,6,14,.5);display:none}
+#scrim.open{display:block}
+/* 英雄池弹窗 / 校准 */
+#poolList{overflow:auto;min-height:0}
+#histStat{line-height:1.6}
 #calModal .box{height:100%}
 #calWrap{overflow:auto;flex:1;min-height:0;border:1px solid var(--line);background:#000}
 #calCanvas{display:block;cursor:crosshair;touch-action:none}
-.step{font:italic 800 16px var(--fh);color:var(--accent);letter-spacing:.3px}
-#toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) skewX(-8deg);background:var(--panel-solid);border-left:4px solid var(--accent);box-shadow:0 8px 24px rgba(0,0,0,.5);
-  padding:9px 20px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20}
-#toast.show{opacity:1}
-.field{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
-.field>label{font-weight:700}
-.field input{width:100%}
-.field input[type=checkbox]{width:auto;margin:0 6px 0 0;vertical-align:-2px}
-hr{border:0;border-top:1px solid var(--line);margin:8px 0}
-/* 英雄卡片（右侧抽屉） */
-[data-hero]{cursor:pointer}
-.hname[data-hero]:hover,.chip[data-hero]:hover{text-decoration:underline;text-underline-offset:3px}
-.slot .info{position:absolute;top:4px;left:4px;width:22px;height:22px;padding:0;clip-path:none;border-radius:50%;font:italic 800 13px/22px var(--fh);background:rgba(255,255,255,.12)}
-.tag.patch{background:rgba(255,255,255,.08);color:var(--text)}
-.tag.patch.up{background:rgba(79,209,139,.18);color:var(--good)} .tag.patch.down{background:rgba(255,84,104,.18);color:var(--bad)}
-#heroCard{position:fixed;top:0;right:0;bottom:0;z-index:12;width:min(440px,100vw);background:var(--panel-solid);border-left:2px solid var(--accent);box-shadow:-12px 0 40px rgba(0,0,0,.5);
-  transform:translateX(105%);transition:transform .18s ease-out;display:flex;flex-direction:column}
-#heroCard.open{transform:none}
-#hcHead{--rc:var(--accent);display:flex;align-items:center;gap:10px;padding:14px 16px 12px;border-bottom:1px solid var(--line);box-shadow:inset 0 3px 0 var(--rc)}
-#hcHead.tank{--rc:var(--tank)} #hcHead.damage{--rc:var(--damage)} #hcHead.support{--rc:var(--support)}
-#hcHead h2{font:italic 800 24px/1.1 var(--fh);margin:0}
-#hcHead .meta{font-size:12px;color:var(--muted)}
-#hcBody{overflow:auto;padding:4px 16px 20px;flex:1}
-.hc-sec{margin-top:14px}
-.hc-sec>h3{font:italic 800 15px var(--fh);letter-spacing:.5px;margin:0 0 6px;color:var(--accent);display:flex;align-items:center;gap:8px}
-.hc-sec>h3 .sub{font:400 12px system-ui,"Microsoft YaHei",sans-serif;color:var(--muted)}
-.hc-tag{font-weight:700;margin:2px 0 6px}
-.hc-tips{margin:0;padding-left:20px} .hc-tips li{margin:3px 0}
-.hc-ab{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:13px}
-.hc-ab b{white-space:nowrap}
-.nw{white-space:nowrap}
-.hc-ab span{color:var(--muted)}
-.perkline{grid-column:2/4;display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:3px;cursor:pointer}
-.perkline .pk b{font-weight:600}
-.perkline:hover .pk b{text-decoration:underline;text-underline-offset:3px}
-.pk-tier{margin:4px 0 10px}
-.pk-tl{font-size:12px;color:var(--muted);margin-bottom:4px;display:flex;gap:8px;align-items:baseline}
-.perk{display:grid;grid-template-columns:32px 1fr;gap:8px;padding:6px 8px;border-left:3px solid transparent;background:rgba(255,255,255,.04);margin-bottom:4px}
-.pk-tier.has .perk:not(.on){opacity:.6}
-.perk.on{border-left-color:var(--accent);background:rgba(249,158,26,.12)}
-.perk .pi{width:32px;height:32px}
-.perk .pi img{width:32px;height:32px;display:block}
-.perk .pn{display:flex;flex-wrap:wrap;align-items:center;row-gap:2px}
-.perk .pn b{margin-right:2px}
-.perk .pd{font-size:13px;color:var(--muted)}
-.perk .pw{font-size:12px;margin-top:3px}
-.tag.pick{background:var(--accent);color:#1a1205;font-weight:700}
-details.hc-sec>summary{cursor:pointer;font:italic 800 15px var(--fh);color:var(--accent);letter-spacing:.5px;list-style-position:inside}
-.hp{display:inline-flex;gap:6px;font-size:12px}
-.hp i{font-style:normal;padding:1px 7px;background:rgba(255,255,255,.08)}
-.hp i.ar{color:var(--warn)} .hp i.sh{color:var(--ally)}
-.patch{border-left:3px solid var(--line);padding:4px 0 4px 10px;margin:8px 0}
-.patch .ph{font-size:12px;color:var(--muted);display:flex;gap:8px;align-items:center}
-.patch .dev{font-size:12px;color:var(--muted);margin:4px 0;font-style:italic}
-.patch .gt{font-weight:700;font-size:13px;margin-top:4px}
-.patch ul{margin:2px 0;padding-left:18px;font-size:13px}
-.patch li.up{color:var(--good)} .patch li.down{color:var(--bad)}
-.patch li.up::marker{content:"▲ "} .patch li.down::marker{content:"▼ "}
-/* 自己那格 / 换人建议 / 英雄池 / 威胁 / 截图文件夹 */
-.slot .me{position:absolute;top:4px;right:12px;width:24px;height:22px;padding:0;clip-path:none;border-radius:3px;font:italic 800 12px/22px var(--fh);background:rgba(255,255,255,.08);color:var(--muted);opacity:.55}
-.slot .me:hover{opacity:1}
-.slot .me.on{background:var(--accent);color:#1a1205;opacity:1}
-.slot.self{border-color:var(--accent);box-shadow:inset 0 3px 0 var(--rc),0 0 0 1px var(--accent)}
-.verdict{padding:8px 10px;margin-bottom:6px;border-left:4px solid var(--muted);background:rgba(255,255,255,.05)}
-.verdict.go{border-left-color:var(--accent);background:rgba(249,158,26,.12)}
-.verdict.stay{border-left-color:var(--good);background:rgba(79,209,139,.1)}
-.swap{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:7px 6px;border-bottom:1px solid var(--line);align-items:center}
-.swap:last-child{border-bottom:0}
-.swap .chips{grid-column:1/3}
-.swap.cur{background:rgba(255,255,255,.04)}
-.diff{font-size:12px;margin-left:6px}
-.tag.cur{background:rgba(249,158,26,.2);color:var(--accent)}
-.tag.pool{background:rgba(255,255,255,.08);color:var(--warn)}
-.tag.focus{background:rgba(255,84,104,.22);color:#ff8090;font-weight:700}
-.threat{font:italic 700 13px var(--fh);margin-left:6px}
-.ans .line2{margin-top:3px}
-.ans .chip{display:inline-block;margin:1px 0}
-.pgrid button.on{background:rgba(249,158,26,.3);color:var(--text);font-weight:700}
-.pgrid button.on::after{content:" ✓";color:var(--accent)}
-#poolList{overflow:auto;min-height:0}
-.pgrid button .gn{float:right;margin-left:4px;font-size:11px;color:var(--muted);font-weight:400}
-.pgrid button.auto::after{content:" 自动";color:var(--good);font-size:11px;font-weight:400}
-.pgrid button.no{opacity:.45;text-decoration:line-through}
-.pgrid button.no::after{content:" 排除";color:var(--bad);font-size:11px;text-decoration:none}
-#histStat{line-height:1.6}
-#deskTip{display:none;font-size:12px;color:var(--accent);margin-left:8px}
-.desk #deskTip{display:inline}
-#btnWatch.on,#btnClip.on{background:rgba(79,209,139,.25);color:var(--good)}
-#btnWatch.on:hover{background:rgba(255,84,104,.8);color:#fff}
-#hcPool{padding:5px 12px;font-size:13px}
-#hcPool.on{color:var(--warn)}
-/* 梯队 / 这局形势 / 换人动态 */
-.tag.tier{font:italic 800 11px/1 var(--fh);padding:3px 6px;background:rgba(255,255,255,.1);color:var(--muted)}
-.tag.t-S{background:#ff7043;color:#1a1205} .tag.t-A{background:#ffc23d;color:#1a1205} .tag.t-B{background:rgba(79,209,139,.25);color:var(--good)}
-.tag.t-D,.tag.t-F{background:rgba(255,84,104,.16);color:#ff8090}
-.ally{color:var(--ally)}
-.mhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font:italic 800 16px var(--fh);margin-bottom:4px}
-.mhead span{font:700 13px system-ui,"Microsoft YaHei",sans-serif}
-.mbar{display:flex;height:12px;background:rgba(255,77,94,.75);clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%)}
-.mbar-a{background:linear-gradient(90deg,rgba(56,182,255,.55),var(--ally));box-shadow:2px 0 0 #fff;transition:width .3s}
-.mstyle{margin-top:8px}
-.slog{margin-top:10px;border-top:1px solid var(--line);padding-top:6px}
-.slog .chip{display:inline-block}
-.slot.swapped{border-color:var(--accent);box-shadow:inset 0 3px 0 var(--rc),0 0 12px rgba(249,158,26,.45)}
-.conf.sw{color:var(--accent);font-weight:700}
-::-webkit-scrollbar{width:8px;height:8px} ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18)} ::-webkit-scrollbar-track{background:transparent}
+@media (max-width:1000px){
+  .cols{flex-direction:column;align-items:stretch}
+  .col{display:contents}
+  #recCard{order:1} #matchCard{order:2} #swapCard{order:3} #enemyCard{order:4} #allyCard{order:5} .tools{order:6} #ansCard{order:7} #footNote{order:8}
+  .steps{grid-template-columns:1fr;gap:8px}
+  .stepc{min-height:0;padding:9px 12px 9px 46px}
+  .stepc .n{font-size:26px;left:12px;top:9px}
+}
+@media (max-width:600px){
+  header{position:static;padding:10px 12px;gap:6px}
+  header h1{font-size:24px}
+  header button,header .btn{padding:6px 12px;font-size:13px}
+  header .badge{display:none}
+  .wrap{padding:12px 10px}
+  .card{padding:12px 12px}
+  #recCard h2{font-size:19px}
+  .rectools .seg button{padding:8px 12px}
+  .rectools>button{padding:8px 14px}
+  .srcrow button{padding:9px 16px}
+  .prefgrid{grid-template-columns:1fr}
+  label.pref{padding:7px 0}
+  .tools button{padding:9px 14px}
+  #preview{max-width:100%}
+}
 </style>
 </head>
 <body>
@@ -247,88 +118,169 @@ details.hc-sec>summary{cursor:pointer;font:italic 800 15px var(--fh);color:var(-
   <h1>OW<span>Pick</span></h1>
   <span class="badge" id="dataBadge">数据加载中…</span>
   <span class="badge" id="tplBadge"></span>
-  <span id="deskTip" title="桌面版在后台运行：游戏里按住 Tab 打开记分板，再按 P，就会截图识别，推荐显示在游戏画面左边">桌面版 · 游戏里按住 Tab 再按 P</span>
   <span class="spacer"></span>
   <div class="seg" id="modeSeg" title="切换 5v5 / 6v6，两种模式的头像位置分别记忆"><button data-n="5">5v5</button><button data-n="6">6v6</button></div>
-  <button id="btnFile">选择图片</button>
-  <button id="btnClip" hidden>● 自动读剪贴板</button>
-  <button id="btnWatch" hidden>自动读截图文件夹</button>
-  <button id="btnCal">校准头像位置</button>
+  <button class="primary" id="btnFile">选择图片</button>
   <button id="btnSettings">设置</button>
+  <a class="btn desk" id="lnkDesk" href="https://github.com/MiraiQWQ/OWPick#桌面版" target="_blank" rel="noopener" title="Windows 桌面版：游戏里按住 Tab 再按 P，推荐直接显示在游戏画面上">下载桌面版</a>
   <input type="file" id="fileInput" accept="image/*" hidden>
 </header>
 
-<main>
-  <section>
-    <div class="card">
-      <div class="drop" id="drop">
-        在游戏里按 <kbd>Tab</kbd> 打开记分板并截图（<kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> 或 <kbd>PrintScreen</kbd>），切回这个网页就会自动读剪贴板里的截图；也可以按 <kbd>Ctrl</kbd>+<kbd>V</kbd> 粘贴，或把图片拖进来。<br>
-        <span class="small">没有截图也可以直接点下面的格子手动选英雄（可以输入中文或英文名搜索）。</span>
-        <div class="tips" id="firstTip" hidden>第一次使用：<b>①</b> 截图后切回网页（第一次浏览器问能不能看剪贴板，点允许） → <b>②</b> 自动找头像并识别（找不到时手动框一次） → <b>③</b> 认不出的格子选一次英雄，网页会记住</div>
-        <canvas id="preview" hidden title="点击放大 / 缩小"></canvas>
-      </div>
+<div class="wrap">
+  <!-- 三步引导：有截图后收起成一行 -->
+  <section class="card" id="guide">
+    <h2 class="ghead">三步看推荐 <span class="sub">截图 → 自动识别 → 看推荐</span></h2>
+    <div class="steps">
+      <div class="stepc"><span class="n">1</span><b>截图</b><p>游戏里按住 <kbd>Tab</kbd> 打开记分板，按 <kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> 或 <kbd>PrintScreen</kbd> 截图。</p></div>
+      <div class="stepc"><span class="n">2</span><b>自动识别</b><p>切回这个网页会自动读剪贴板；也可以按 <kbd>Ctrl</kbd>+<kbd>V</kbd> 粘贴、把图片拖进来，或点「选择图片」。</p></div>
+      <div class="stepc"><span class="n">3</span><b>看推荐</b><p>下面直接给出该选谁、为什么。认不准的格子（黄色框）点一下改正，网页会记住这个头像。</p></div>
     </div>
-    <div class="card team-enemy">
-      <h2>敌方阵容 <span class="sub" id="enemyNeed"></span></h2>
-      <div class="slots" id="enemySlots"></div>
+    <div id="shotBar">
+      <canvas id="preview" title="点击放大 / 缩小"></canvas>
+      <div class="shotinfo"><b>已识别最新截图</b><div class="small muted" id="shotNote">再粘贴 / 拖入新截图会自动更新阵容和推荐</div></div>
+      <button id="btnGuide" title="再看一眼三步说明">怎么用</button>
     </div>
-    <div class="card team-ally">
-      <h2>我方阵容 <span class="sub" id="allyNeed"></span></h2>
-      <div class="slots" id="allySlots"></div>
-    </div>
-    <div class="row">
-      <button id="btnRerun">用已学头像重新识别</button>
-      <button id="btnLearnAll" title="把当前每个格子的头像都存为对应英雄的模板">把当前结果全部记为模板</button>
-      <button id="btnSwap" title="识别时我方和敌方弄反了，就点这个">交换我方 / 敌方</button>
-      <button id="btnClear">清空阵容</button>
+    <div class="srcrow" style="margin-top:10px">
+      <button id="btnFile2">选择图片</button>
+      <button id="btnClip" hidden>● 自动读剪贴板</button>
+      <button id="btnWatch" hidden>自动读截图文件夹</button>
+      <span class="hint" id="srcHint">没有截图也可以直接点下面的格子手动选英雄（中文、英文、拼音都能搜）。</span>
     </div>
   </section>
 
-  <section>
-    <div class="card" id="matchCard" hidden>
-      <h2>这局形势 <span class="sub" id="matchSub"></span></h2>
-      <div id="matchBody"></div>
-    </div>
-    <div class="card" id="swapCard" hidden>
-      <h2>换人建议 <span class="sub" id="swapSub"></span></h2>
-      <div id="swapBody"></div>
-    </div>
-    <div class="card">
-      <h2>推荐英雄 <span class="sub" id="recSub"></span></h2>
-      <div class="row" style="margin-bottom:8px">
-        <div class="seg" id="roleSeg">
-          <button data-role="all">全部</button><button data-role="tank">坦克</button><button data-role="damage">输出</button><button data-role="support">支援</button>
+  <div class="cols">
+    <div class="col left">
+      <section class="card" id="recCard">
+        <h2>推荐英雄 <span class="sub" id="recSub"></span></h2>
+        <div class="rectools">
+          <div class="seg" id="roleSeg">
+            <button data-role="all">全部</button><button data-role="tank">坦克</button><button data-role="damage">输出</button><button data-role="support">支援</button>
+          </div>
+          <button id="btnMap" title="选当前地图，推荐会参考英雄在这张图上的胜率">地图：未选</button>
+          <button id="btnPool" title="你会玩的英雄：自动从截图里攒，也可以手动选">英雄池</button>
         </div>
-        <label class="small"><input type="checkbox" id="exclAllies" checked> 排除我方已选英雄</label>
-        <label class="small" title="我方还有空位时，把缺的职业排在前面；已经满员的职业排到后面"><input type="checkbox" id="fillNeed" checked> 优先补齐我方空位</label>
-      </div>
-      <div class="row" style="margin-bottom:8px">
-        <button id="btnMap" title="选当前地图，推荐会参考英雄在这张图上的胜率">地图：未选</button>
-        <label class="small" title="推荐分 = 克制分 + 英雄在本图的胜率差 × 2.5"><input type="checkbox" id="mapOn" checked> 参考地图胜率</label>
-        <label class="small" title="读截图右上角的“模式 | 地图名”，自动选上地图。第一次要下载文字识别组件（几 MB），之后浏览器会缓存"><input type="checkbox" id="mapAuto" checked> 截图认地图</label>
-      </div>
-      <div class="row" style="margin-bottom:8px">
-        <button id="btnPool" title="选出你会玩的英雄">英雄池</button>
-        <label class="small" title="推荐和换人建议只在你的英雄池里挑"><input type="checkbox" id="poolOnly"> 只看我的英雄池</label>
-        <label class="small" title="按截图里记下的你常玩的英雄加分：最常玩的 +4 分，玩得少的按比例少加；手动加入英雄池、还没记录的 +2.4"><input type="checkbox" id="famOn" checked> 参考我的熟练度</label>
-        <label class="small" title="推荐分再加上和队友的搭配加成：两个英雄同队时比各自平时多赢的百分点 × 1.5（Counterwatch 搭档统计）"><input type="checkbox" id="synOn" checked> 参考队友搭配</label>
-      </div>
-      <div class="row" style="margin-bottom:8px">
-        <label class="small" title="推荐分再加上英雄当前版本的强弱：整体胜率比 50% 高 / 低的百分点 × 1（Counterwatch 梯队榜，场次少的已向 50% 收缩）"><input type="checkbox" id="tierOn" checked> 参考版本强度</label>
-        <label class="small" title="对面阵容明显偏远程消耗 / 抱团推进 / 突进时，克它的风格加分、被它克的减分（最多 ±2 分，经验分）"><input type="checkbox" id="styleOn" checked> 参考阵容风格</label>
-      </div>
-      <div class="small muted" id="mapHint" style="margin:-2px 0 8px"></div>
-      <div id="recList"></div>
+        <details class="prefs" id="prefs">
+          <summary>推荐偏好 <span class="small muted" id="prefsSum"></span></summary>
+          <div class="prefgrid" id="prefGrid"></div>
+        </details>
+        <div class="small muted" id="mapHint"></div>
+        <div id="recList"></div>
+      </section>
+      <section class="card" id="ansCard">
+        <h2>逐个应对 <span class="sub" id="ansSub">每个敌人最怕谁</span></h2>
+        <div id="ansList"></div>
+      </section>
     </div>
-    <div class="card">
-      <h2>逐个应对 <span class="sub" id="ansSub">每个敌人最怕谁</span></h2>
-      <div id="ansList"></div>
+    <div class="col right">
+      <section class="card" id="matchCard" hidden>
+        <h2>这局形势 <span class="sub" id="matchSub"></span></h2>
+        <div id="matchBody"></div>
+      </section>
+      <section class="card team-enemy" id="enemyCard">
+        <h2>敌方阵容 <span class="sub" id="enemyNeed"></span></h2>
+        <div class="slots" id="enemySlots"></div>
+      </section>
+      <section class="card team-ally" id="allyCard">
+        <h2>我方阵容 <span class="sub" id="allyNeed"></span></h2>
+        <div class="slots" id="allySlots"></div>
+      </section>
+      <div class="tools">
+        <button id="btnRerun">用已学头像重新识别</button>
+        <button id="btnSwap" title="识别时我方和敌方弄反了，就点这个">交换我方 / 敌方</button>
+        <button id="btnLearnAll" title="把当前每个格子的头像都存为对应英雄的模板">全部记为模板</button>
+        <button id="btnClear" class="danger">清空阵容</button>
+      </div>
+      <section class="card" id="swapCard" hidden>
+        <h2>换人建议 <span class="sub" id="swapSub"></span></h2>
+        <div id="swapBody"></div>
+      </section>
+      <p class="small muted" id="footNote"></p>
     </div>
-    <p class="small muted" id="footNote"></p>
-  </section>
-</main>
+  </div>
+</div>
 
-<!-- 校准 -->
+<!-- 设置抽屉 -->
+<div id="scrim"></div>
+<aside id="setDrawer" role="dialog" aria-label="设置" aria-hidden="true">
+  <div class="dhead"><h2>设置</h2><span class="spacer"></span><button id="setClose">关闭</button></div>
+  <div class="dbody">
+    <section class="sgroup">
+      <h3>截图识别</h3>
+      <div class="field">
+        <label><input type="checkbox" id="autoLocOn" checked> 自动找头像位置</label>
+        <span class="small muted">每张截图都自动找记分板上的头像，不用手动框。找不到时才用手动框的位置。</span>
+        <div class="row"><button id="btnCal" title="自动找不到头像时，手动框一次头像位置">手动框头像位置</button></div>
+      </div>
+      <div class="field">
+        <label><input type="checkbox" id="builtinOn" checked> 使用内置头像模板</label>
+        <span class="small muted">从主播对局截图里整理的头像，打开网页就能直接识别，不用先手动选一遍。<span id="builtinStats"></span></span>
+      </div>
+      <div class="field">
+        <label>自己学的头像模板</label>
+        <span class="small muted" id="tplStats"></span>
+        <div class="row">
+          <button id="btnExport">导出</button>
+          <button id="btnImport">导入</button>
+          <button id="btnWipe" class="danger">清空</button>
+          <button id="btnWipeOld" hidden>只清旧版模板</button>
+          <input type="file" id="importInput" accept="application/json,.json" hidden>
+        </div>
+      </div>
+    </section>
+    <section class="sgroup" id="srcGroup">
+      <h3>截图来源</h3>
+      <div class="field" id="clipField" hidden>
+        <label><input type="checkbox" id="autoClipOn" checked> 自动读剪贴板</label>
+        <span class="small muted">截图后切回网页，会自动识别剪贴板里的新截图（不是记分板的图片会跳过）。第一次浏览器会问能不能看剪贴板，点允许。</span>
+      </div>
+      <div class="field" id="watchField" hidden>
+        <label>截图文件夹</label>
+        <span class="small muted">选好后，存进这个文件夹的新截图会自动识别，不用切回网页按 Ctrl+V。游戏自带截图默认存在 <code>文档\Overwatch\ScreenShots\Overwatch</code>；Win11 截图工具（Win+Shift+S）默认自动存到 <code>图片\屏幕截图</code>。<span id="watchStat"></span></span>
+        <div class="row"><button id="btnWatchPick">选择文件夹</button><button id="btnWatchForget" hidden>忘记这个文件夹</button></div>
+      </div>
+    </section>
+    <section class="sgroup">
+      <h3>英雄池与对局记录</h3>
+      <div class="field">
+        <span class="small muted" id="setPoolStat"></span>
+        <div class="row"><button id="btnPool2">打开英雄池</button></div>
+      </div>
+    </section>
+    <section class="sgroup">
+      <h3>数据</h3>
+      <div class="field">
+        <label for="dataUrl">在线克制数据地址（可选）</label>
+        <input type="url" id="dataUrl" placeholder="https://…/data.json">
+        <span class="small muted">填 update_data.py 生成的 data.json 的公开地址。每次打开网页会自动拉取，取不到就用本地 data.js。</span>
+        <div class="row"><button id="btnFetchData">立即更新</button><span class="small muted" id="dataStatus"></span></div>
+      </div>
+      <div class="field">
+        <label><input type="checkbox" id="autoRoster" checked> 联网检查新英雄名单（OverFast API）</label>
+        <span class="small muted">发现本地数据里没有的新英雄时自动加入英雄列表（暂无克制数据）。</span>
+      </div>
+    </section>
+    <section class="sgroup">
+      <h3>桌面版</h3>
+      <div class="field">
+        <span class="small muted">Windows 桌面版在后台运行：游戏里按住 <kbd>Tab</kbd> 再按 <kbd>P</kbd>，推荐直接显示在游戏画面上，不用切出游戏。只截屏，不读游戏内存。</span>
+        <div class="row"><a class="btn desk" href="https://github.com/MiraiQWQ/OWPick#桌面版" target="_blank" rel="noopener">下载桌面版</a></div>
+      </div>
+    </section>
+  </div>
+</aside>
+
+<!-- 英雄池 -->
+<div class="modal" id="poolModal">
+  <div class="box narrow">
+    <h2>我的英雄池</h2>
+    <span class="small muted">网页会从你的记分板截图里记下自己用的英雄：一个英雄<b>至少 3 局</b>里用过一阵子，就自动进英雄池（标「自动」），常玩的推荐时加分。开局随便选、很快换掉的英雄只算一点点。也可以手动点选：点一下加入，再点一下移出；自动进来的英雄点一下就「排除」，以后不再自动加入。</span>
+    <div class="small muted" id="histStat"></div>
+    <div id="poolList"></div>
+    <div class="row"><span class="small muted" id="poolCount"></span><span class="spacer"></span><button id="histClear" class="danger" title="删掉截图里记下的所有对局">清空游戏记录</button><button id="poolClear" title="清掉手动加入和排除的英雄">清空手动选择</button><button class="primary" id="poolClose">完成</button></div>
+  </div>
+</div>
+
+<!-- 手动框头像位置（自动找不到时的后备） -->
 <div class="modal" id="calModal">
   <div class="box">
     <div class="row">
@@ -351,1587 +303,121 @@ details.hc-sec>summary{cursor:pointer;font:italic 800 15px var(--fh);color:var(-
   </div>
 </div>
 
-<!-- 设置 -->
-<div class="modal" id="setModal">
-  <div class="box narrow">
-    <h2 style="margin:0">设置</h2>
-    <div class="field">
-      <label for="dataUrl">在线克制数据地址（可选）</label>
-      <input type="url" id="dataUrl" placeholder="https://…/data.json">
-      <span class="small muted">填 update_data.py 生成的 data.json 的公开地址（例如 GitHub raw 链接）。每次打开网页会自动拉取，取不到就用本地 data.js。</span>
-      <div class="row"><button id="btnFetchData">立即更新</button><span class="small muted" id="dataStatus"></span></div>
-    </div>
-    <div class="field">
-      <label><input type="checkbox" id="autoRoster" checked> 联网检查新英雄名单（OverFast API）</label>
-      <span class="small muted">发现本地数据里没有的新英雄时自动加入英雄列表（暂无克制数据）。</span>
-    </div>
-    <hr>
-    <div class="field">
-      <label><input type="checkbox" id="autoLocOn" checked> 自动找头像位置</label>
-      <span class="small muted">每张截图都自动找记分板上的头像，不用手动框。找不到时才用“校准头像位置”里框的位置。</span>
-    </div>
-    <div class="field">
-      <label><input type="checkbox" id="builtinOn" checked> 使用内置头像模板</label>
-      <span class="small muted">从主播对局截图里整理的头像，打开网页就能直接识别，不用先手动选一遍。<span id="builtinStats"></span></span>
-    </div>
-    <div class="field">
-      <label>头像模板</label>
-      <span class="small muted" id="tplStats"></span>
-      <div class="row">
-        <button id="btnExport">导出模板</button>
-        <button id="btnImport">导入模板</button>
-        <button id="btnWipe">清空模板</button>
-        <button id="btnWipeOld" hidden>只清旧版模板</button>
-        <input type="file" id="importInput" accept="application/json,.json" hidden>
-      </div>
-    </div>
-    <hr>
-    <div class="field" id="watchField" hidden>
-      <label>截图文件夹</label>
-      <span class="small muted">顶栏点「自动读截图文件夹」后，存进这个文件夹的新截图会自动识别，不用切回网页按 Ctrl+V。游戏自带截图默认存在 <code>文档\Overwatch\ScreenShots\Overwatch</code>；Win11 截图工具（Win+Shift+S）默认自动存到 <code>图片\屏幕截图</code>。<span id="watchStat"></span></span>
-      <div class="row"><button id="btnWatchPick">选择文件夹</button><button id="btnWatchForget" hidden>忘记这个文件夹</button></div>
-    </div>
-    <div class="row"><span class="spacer"></span><button class="primary" id="setClose">关闭</button></div>
-  </div>
-</div>
-
-<!-- 英雄池 -->
-<div class="modal" id="poolModal">
-  <div class="box narrow">
-    <h2 style="margin:0">我的英雄池</h2>
-    <span class="small muted">网页会从你的记分板截图里记下自己用的英雄：一个英雄<b>至少 3 局</b>里用过一阵子，就自动进英雄池（标「自动」），常玩的推荐时加分。开局随便选、很快换掉的英雄只算一点点。也可以手动点选：点一下加入，再点一下移出；自动进来的英雄点一下就「排除」，以后不再自动加入。</span>
-    <div class="small muted" id="histStat"></div>
-    <div id="poolList"></div>
-    <div class="row"><span class="small muted" id="poolCount"></span><span class="spacer"></span><button id="histClear" title="删掉截图里记下的所有对局">清空游戏记录</button><button id="poolClear" title="清掉手动加入和排除的英雄">清空手动选择</button><button class="primary" id="poolClose">完成</button></div>
-  </div>
-</div>
-
-<!-- 选英雄 -->
-<div id="picker" role="dialog" aria-label="选择英雄">
-  <div class="row">
-    <span class="step" id="pickTitle"></span>
-    <input type="text" id="pickQ" placeholder="搜索：中文 / 英文名，回车选第一个" autocomplete="off">
-    <button id="pickClear">清空</button>
-  </div>
-  <div id="pickList"></div>
-</div>
-
-<!-- 英雄卡片 -->
-<aside id="heroCard" role="dialog" aria-label="英雄简介" aria-hidden="true">
-  <div id="hcHead"><div><h2 id="hcName"></h2><div class="meta" id="hcMeta"></div></div><span class="spacer"></span><button id="hcPool" title="加入 / 移出我的英雄池"></button><button id="hcClose" aria-label="关闭">关闭</button></div>
-  <div id="hcBody"></div>
-</aside>
-
-<!-- 选地图 -->
-<div id="mapPicker" class="picker-pop" role="dialog" aria-label="选择地图">
-  <div class="row">
-    <span class="step">选地图</span>
-    <input type="text" id="mapQ" placeholder="搜索：中文 / 英文 / 拼音，回车选第一个" autocomplete="off">
-    <button id="mapClear">不选</button>
-  </div>
-  <div id="mapList"></div>
-</div>
-
-<div id="toast"></div>
-
 <script src="data.js"></script>
 <script src="guides.js"></script>
 <script src="perks.js"></script>
 <script src="comps.js"></script>
+<script src="core/util.js"></script>
+<script src="core/data.js"></script>
+<script src="core/vision.js"></script>
+<script src="core/mapocr.js"></script>
+<script src="core/history.js"></script>
+<script src="core/recommend.js"></script>
+<script src="core/session.js"></script>
+<script src="ui/render.js"></script>
+<script src="ui/picker.js"></script>
+<script src="ui/herocard.js"></script>
 <script>
 'use strict';
-/* ---------- 工具 ---------- */
+/* 网页版界面：只管布局、网页专用的截图输入（粘贴 / 拖入 / 选文件 / 自动读剪贴板 / 监视截图文件夹 / 手动框头像），
+   识别、推荐、记录都在 core/ 里，和桌面版共用 */
 const $ = s => document.querySelector(s);
-const ROLE_CN = {tank:'坦克', damage:'输出', support:'支援'};
-const ROLE_ORDER = ['tank','damage','support'];
-const store = {
-  get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch{ return d; } },
-  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); return true; }catch{ return false; } },
-  del(k){ try{ localStorage.removeItem(k); }catch{} },
-};
-let toastTimer;
-function toast(msg){ if(window.owDesk) window.owDesk.toast(msg); const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove("show"), Math.max(2600, msg.length*110)); }
-/** 提示还在显示就接在后面，不把前一条顶掉 */
-function toastMore(msg){ const t=$('#toast'); toast(t.classList.contains('show') && t.textContent ? t.textContent + '；' + msg : msg); }
-function esc(s){ return String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
-
-/* ---------- 配置 ---------- */
-// github.io 在国内比 raw.githubusercontent.com 好连；Pages 上的 data.js 本身也每天随仓库更新
-const DEFAULT_DATA_URL = 'https://miraiqwq.github.io/OWPick/data.json';
-const cfg = Object.assign({slots:5, rects:null, role:'all', dataUrl:DEFAULT_DATA_URL, autoRoster:true, excl:true, fill:true, map:'', mapOn:true, mapAuto:true, pool:[], poolNo:[], poolOnly:false, famOn:true, synOn:true, tierOn:true, styleOn:true, autoClip:true},store.get('owpick.cfg', {}));
-if(/raw\.githubusercontent\.com\/MiraiQWQ\/OWPick\//.test(cfg.dataUrl)) cfg.dataUrl = DEFAULT_DATA_URL; // 旧默认值迁移
-/** 带超时的 fetch，网络差时不会一直卡住 */
-function fetchT(url, opts, ms=5000){
-  const ac = new AbortController(), t = setTimeout(()=>ac.abort(), ms);
-  return fetch(url, Object.assign({signal:ac.signal}, opts)).finally(()=>clearTimeout(t));
-}
-const saveCfg = () => store.set('owpick.cfg', cfg);
-
-/* ---------- 英雄与克制数据 ---------- */
-let DATA = null, HEROES = [], H = {}, IDX = {};
-function useData(d, label){
-  if(!d || !Array.isArray(d.heroes) || !Array.isArray(d.matrix)) return false;
-  DATA = d; HEROES = d.heroes.slice(); H = {}; IDX = {};
-  d.heroes.forEach((h,i)=>{ IDX[h.id]=i; });
-  HEROES.forEach(h=>{ H[h.id]=h; });
-  SYN = makeTable(d, 'synergy'); MAT6 = makeTable(d, 'matrix6');
-  STATS = d.stats && d.stats['5v5'] ? d.stats : window.OWPICK_DATA?.stats || null;
-  $('#dataBadge').textContent = `克制数据 ${d.updated||'?'} · ${HEROES.length} 名英雄 · ${label}`;
-  return true;
-}
-/* 在线数据是旧版本、没有某一项（搭档 / 6v6 克制表）时，退回本地 data.js 里的（按英雄 id 查，名单顺序不同也没关系） */
-function makeTable(d, key){
-  if(Array.isArray(d[key])) return {m:d[key], idx:IDX};
-  const L = window.OWPICK_DATA;
-  if(L && Array.isArray(L[key])){ const idx = {}; L.heroes.forEach((h,i)=>{ idx[h.id] = i; }); return {m:L[key], idx}; }
-  return null;
-}
-function tget(T, a, b){
-  if(!T || a===b) return null;
-  const i = T.idx[a], j = T.idx[b];
-  if(i===undefined || j===undefined) return null;
-  const v = T.m[i] && T.m[i][j];
-  return v==null ? null : v;
-}
-const is6 = () => cfg.slots >= 6;
-/* 6v6 克制表（两个坦克，和 5v5 不完全一样）；某一对在 6v6 里样本不够时退回 5v5 的分数 */
-let MAT6 = null;
-const has6 = () => !!MAT6;
-/** a 对 b 的克制分数（正 = a 克 b），按当前 5v5 / 6v6 取，没有数据返回 null */
-function M(a, b){
-  if(is6()){ const v = tget(MAT6, a, b); if(v!=null) return v; }
-  const i = IDX[a], j = IDX[b];
-  if(i===undefined || j===undefined) return null;
-  const v = DATA.matrix[i][j];
-  return v==null ? null : v;
-}
-/* 搭档协同：两个英雄在同一队时，比各自平时多赢的百分点（Counterwatch 搭档统计，已扣掉英雄本身强弱；同队不到 200 场的组合没有） */
-let SYN = null;
-const S = (a, b) => tget(SYN, a, b);
-/* 英雄强度：Counterwatch 梯队榜，{wr 胜率（已按场次向 50% 收缩）, pr 出场率 %, t 梯队 S~F, n 场次}；6v6 没有就用 5v5 的 */
-let STATS = null;
-const heroStat = id => (STATS && ((is6() && STATS['6v6'] && STATS['6v6'][id]) || STATS['5v5'][id])) || null;
-const statMode = id => STATS && is6() && STATS['6v6'] && STATS['6v6'][id] ? '6v6' : '5v5';
-
-/* ---------- 阵容风格：远程消耗 / 抱团推进 / 突进（comps.js 里的经验分） ---------- */
-const COMPS = window.OWPICK_COMPS || {};
-const STYLE_CN = ['远程消耗', '抱团推进', '突进'];
-const STYLE_SHORT = ['消耗', '推进', '突进'];
-// comps.js 没写的新英雄，按子职业给个默认值
-const SUB_STYLE = {initiator:[0,1,3], stalwart:[1,3,0], bruiser:[1,3,0], sharpshooter:[3,0,0], flanker:[0,1,3], specialist:[2,2,0],
-  recon:[2,0,2], tactician:[2,1,1], medic:[1,2,1], survivor:[1,2,1]};
-/** 英雄的风格（三项加起来 = 1），不知道返回 null */
-function heroStyle(id){
-  const v = COMPS[id] || SUB_STYLE[H[id]?.sub]; if(!v) return null;
-  const s = v[0]+v[1]+v[2]; return s ? v.map(x=>x/s) : null;
-}
-/** 一队的风格：v = 三项平均，main = 主风格（0/1/2；差不多时为 -1 表示混合） */
-function teamStyle(ids){
-  const vs = ids.map(heroStyle).filter(Boolean); if(!vs.length) return null;
-  const v = [0,1,2].map(i=>vs.reduce((s,x)=>s+x[i], 0)/vs.length);
-  const o = [0,1,2].sort((a,b)=>v[b]-v[a]);
-  return {v, main: v[o[0]] - v[o[1]] >= 0.06 ? o[0] : -1, n: vs.length};
-}
-// 猜拳：消耗(0) 克 推进(1)，推进(1) 克 突进(2)，突进(2) 克 消耗(0)
-const BEATS = [1, 2, 0];
-const beatenBy = i => (i+2)%3;
-/** 风格 a 对风格 b 的优势，-1 ~ 1 */
-function styleEdge(a, b){ let s = 0; for(let i=0;i<3;i++) s += a[i]*(b[BEATS[i]] - b[beatenBy(i)]); return s; }
-function addRosterHero(h){
-  if(H[h.id]) return false;
-  const nh = {id:h.id, en:h.en, cn:h.cn, role:h.role, sub:h.sub, new:true, nodata:true};
-  HEROES.push(nh); H[h.id]=nh; return true;
-}
-async function loadRemoteData(){
-  if(!cfg.dataUrl) return false;
-  try{
-    const r = await fetchT(cfg.dataUrl, {cache:'no-cache'});
-    if(!r.ok) throw new Error('HTTP '+r.status);
-    const d = await r.json();
-    if(!d || !Array.isArray(d.heroes) || !Array.isArray(d.matrix)) throw new Error('格式不对');
-    if(DATA && DATA.heroes.length && (d.updated||'') < (DATA.updated||'')){ $('#dataStatus').textContent = '本地数据更新，未替换'; return false; }
-    useData(d, '在线');
-    store.set('owpick.remoteData', d);
-    $('#dataStatus').textContent = '已更新：'+(d.updated||'');
-    return true;
-  }catch(e){
-    $('#dataStatus').textContent = '在线数据获取失败：'+(e.name==='AbortError'?'连接超时':e.message);
-    const cached = store.get('owpick.remoteData', null);
-    if(cached && (!window.OWPICK_DATA || (cached.updated||'') > (window.OWPICK_DATA.updated||''))) useData(cached, '在线缓存');
-    return false;
-  }
-}
-async function checkRoster(){
-  if(!cfg.autoRoster) return;
-  try{
-    const [en, tw] = await Promise.all(['en-us','zh-tw'].map(l=>fetchT('https://overfast-api.tekrop.fr/heroes?locale='+l, {}, 8000).then(r=>{ if(!r.ok) throw 0; return r.json(); })));
-    const twName = Object.fromEntries(tw.map(h=>[h.key,h.name]));
-    const added = [];
-    en.forEach(h=>{ if(addRosterHero({id:h.key, en:h.name, cn:twName[h.key]||h.name, role:h.role, sub:h.subrole})) added.push(twName[h.key]||h.name); });
-    if(added.length){ toast('发现新英雄：'+added.join('、')+'（暂无克制数据）'); renderAll(); }
-  }catch{ /* 离线就算了 */ }
-}
-
-/* ---------- 地图权重 ---------- */
-const MAP_W = 2.5;   // 地图加成（百分点）× 2.5 = 加进推荐分的分数：大约相当于一组明显的克制关系
-const MODE_CN ={control:'占领', escort:'运载目标', hybrid:'攻击 / 护送', push:'机动推进', flashpoint:'闪点作战', clash:'交锋', 'payload-race':'运载竞速', assault:'攻防作战', stadium:'角斗领域（快速 / 竞技里没有）'};
-const ARCH_CN = ['远程消耗', '推进', '突进'];
-const SUB_CN = {initiator:'先手型', stalwart:'阵地型', bruiser:'重锤型', sharpshooter:'狙击型', flanker:'侧袭型', specialist:'专家型',
-  recon:'侦察型', tactician:'战术型', medic:'医疗型', survivor:'生存型'};
-const mapList = () => (DATA.maps && DATA.maps.length ? DATA.maps : window.OWPICK_DATA?.maps) || [];
-const curMap = () => mapList().find(m=>m.id===cfg.map) || null;
-/** 当前是否启用地图加成（选了图、开关打开、5v5；6v6 没有地图数据） */
-const mapActive = () => !!curMap() && cfg.mapOn && cfg.slots < 6;
-/** 英雄在当前地图的加成（百分点，已按场次打折） */
-const mapBonus = id => { const m = curMap(); return m && m.b[id] || 0; };
-function renderMapBar(){
-  const m = curMap();
-  $('#btnMap').textContent = '地图：' + (m ? m.cn : '未选');
-  $('#mapOn').checked = cfg.mapOn;
-  $('#mapAuto').checked = cfg.mapAuto;
-  let hint = '';
-  if(!mapList().length) hint = '没有地图数据，请重新运行 update_data.py';
-  else if(m && cfg.slots >= 6) hint = '6v6 暂时没有地图数据，地图胜率不参与推荐';
-  else if(m){
-    // 打法倾向：和 50% 差得明显的才提示
-    const tips = (m.arch||[]).map((v,i)=>v==null ? '' : v >= 50.6 ? ARCH_CN[i]+'偏强' : v <= 49.4 ? ARCH_CN[i]+'偏弱' : '').filter(Boolean);
-    hint = `${m.stadium?'角斗领域 · ':''}${MODE_CN[m.mode]||''}${m.cn!==m.en?' · '+esc(m.en):''} · ` + (tips.length ? `这张图${tips.join('、')}（阵容胜率统计）` : '各种阵容在这张图上胜率差不多');
-  }
-  $('#mapHint').innerHTML = hint;
-}
-const mapPicker = {open:false, first:null};
-function openMapPicker(){
-  mapPicker.open = true; $('#mapQ').value = ''; renderMapPicker();
-  const el = $('#mapPicker'); el.style.maxHeight = ''; el.classList.add('open');
-  const r = $('#btnMap').getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
-  const x = Math.max(8, Math.min(r.left, innerWidth - w - 8));
-  // 下面放得下就放下面，否则放上面；都放不下就放空间大的一侧并压缩高度，不挡住按钮
-  const below = innerHeight - r.bottom - 14, above = r.top - 14;
-  const down = below >= h || (above < h && below >= above);
-  const room = down ? below : above;
-  if(room < h) el.style.maxHeight = Math.max(160, room) + 'px';
-  const hh = Math.min(h, Math.max(160, room));
-  el.style.left = x+'px'; el.style.top = (down ? r.bottom + 6 : Math.max(8, r.top - hh - 6))+'px';
-  $('#mapQ').focus({preventScroll:true});
-}
-function closeMapPicker(){ mapPicker.open = false; $('#mapPicker').classList.remove('open'); }
-function renderMapPicker(){
-  const q = norm($('#mapQ').value), groups = {};
-  mapPicker.first = null;
-  for(const m of mapList()){
-    if(q && ![m.cn, m.en, m.id].some(s=>norm(s).includes(q)) && !pyMatch(m.cn, q)) continue;
-    const g = m.stadium ? 'stadium' : m.mode;
-    (groups[g] = groups[g] || []).push(m);
-    if(q && !mapPicker.first) mapPicker.first = m.id;
-  }
-  $('#mapList').innerHTML = Object.entries(groups).map(([mode, ms])=>`<div class="pgroup">${MODE_CN[mode]||mode||'其它'}</div><div class="pgrid">`
-    + ms.map(m=>`<button data-map="${m.id}" class="${[m.id===cfg.map?'cur':'', m.id===mapPicker.first?'first':''].join(' ')}" title="${esc(m.en)}">${esc(m.cn)}</button>`).join('') + '</div>').join('')
-    || '<p class="muted small">没有匹配的地图</p>';
-}
-function pickMap(id){ closeMapPicker(); cfg.map = id; saveCfg(); renderMapBar(); renderRecs(); if(cardHero) openCard(cardHero); }
-$('#btnMap').onclick = ()=>{ if(mapPicker.open) closeMapPicker(); else { closePicker(); openMapPicker(); } };
-$('#mapQ').addEventListener('input', renderMapPicker);
-$('#mapQ').addEventListener('keydown', e=>{ if(e.key==='Enter' && mapPicker.first){ e.preventDefault(); pickMap(mapPicker.first); } });
-$('#mapList').addEventListener('click', e=>{ const b = e.target.closest('button[data-map]'); if(b) pickMap(b.dataset.map); });
-$('#mapClear').onclick = ()=>pickMap('');
-$('#mapOn').onchange = e=>{ cfg.mapOn = e.target.checked; saveCfg(); renderRecs(); };
-$('#mapAuto').onchange = e=>{ cfg.mapAuto = e.target.checked; saveCfg(); if(cfg.mapAuto && src) detectMap(src, true); };
-
-/* ---------- 截图认地图 ----------
-   截图右上角写着“模式 | 地图名  时间：x:xx”（国服：“运载目标 | 皇家赛道”；英文：“PUSH | ESPERANÇA”）。
-   把那一条裁出来、放大、转成白底黑字，交给 Tesseract.js 认字，再和地图名单（中文 + 英文）做模糊匹配。
-   Tesseract.js 第一次用时从 CDN 下载（程序 + 中英文字库，几 MB），浏览器会缓存，之后一两秒就出结果 */
-const OCR_JS = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
-let ocrWorker = null, mapSeq = 0;
-function loadScript(url){ return new Promise((res, rej)=>{ const s = document.createElement('script'); s.src = url; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
-function getOcr(){
-  if(!ocrWorker) ocrWorker = (async()=>{
-    if(!window.Tesseract) await loadScript(OCR_JS);
-    const w = await Tesseract.createWorker(['chi_sim', 'eng'], 1);
-    await w.setParameters({tessedit_pageseg_mode: '7', preserve_interword_spaces: '1'}); // 7 = 整张图当成一行字
-    return w;
-  })().catch(e=>{ ocrWorker = null; throw e; });
-  return ocrWorker;
-}
-/** 裁出右上角那一行字：白 / 浅灰的字变黑，深色背景变白，放大到字高约 40 像素。
-    亮度门槛按这一条自己的明暗定（背景中位数和最亮处之间偏下一点），画面变暗的截图（死亡回放、切屏）也能认。
-    字在哪一行每张截图略有不同（直播画面缩放、超宽屏），所以先在右上角一大块里找字最多的那几行，再只裁这几行：
-    固定裁一条的话，字偏低时下半截被切掉（“KING'S ROW”被认成“KING'S POW”） */
-function mapStrip(img, scale=1800, frac=0.45, findRow=true){
-  const W = img.width, Hh = img.height;
-  if(findRow === 'tight') return mapStripFixed(img, scale, frac, 0.030, 0.057);
-  if(!findRow) return mapStripFixed(img, scale, frac);
-  const x0 = Math.round(W*0.40), x1 = Math.round(W*0.995), y0 = Math.round(Hh*0.005), y1 = Math.round(Hh*0.095);
-  const k = Math.max(1, scale/Hh), w = Math.round((x1-x0)*k), h = Math.round((y1-y0)*k);
-  const big = newCanvas(w, h), bg = big.getContext('2d', {willReadFrequently:true});
-  bg.imageSmoothingQuality = 'high';
-  bg.drawImage(img, x0, y0, x1-x0, y1-y0, 0, 0, w, h);
-  const all = bg.getImageData(0, 0, w, h).data, N = w*h;
-  const v = new Uint8Array(N);
-  for(let i=0;i<N;i++) v[i] = Math.min(all[i*4], all[i*4+1], all[i*4+2]); // 字是白 / 灰的（三个通道都亮）；橙色的时间数字蓝通道暗，会被去掉
-  const thOf = (a, b) => { // 第 a～b 行的亮度门槛
-    const hist = new Uint32Array(256), n = (b-a)*w; for(let i=a*w;i<b*w;i++) hist[v[i]]++;
-    const at = q => { let s = 0; for(let x=0;x<256;x++){ s += hist[x]; if(s >= n*q) return x; } return 255; };
-    const lo = at(0.5), hi = at(0.995); return Math.max(lo + 12, lo + (hi-lo)*frac);
-  };
-  // 每行有多少“字”像素：只数中间偏左那段（模式和地图名在这；最右边是时间、段位图标、直播时钟）
-  const th0 = thOf(0, h), ca = Math.round(w*(0.45-0.40)/0.595), cb = Math.round(w*(0.84-0.40)/0.595), prof = new Float32Array(h);
-  for(let y=0;y<h;y++){ let s = 0; for(let x=ca;x<cb;x++) if(v[y*w+x] > th0) s++; prof[y] = s; }
-  let top = 0, my = 0; for(let y=0;y<h;y++) if(prof[y] > top){ top = prof[y]; my = y; }
-  let a = my, b = my;
-  while(a > 0 && prof[a-1] > top*0.12) a--;
-  while(b < h-1 && prof[b+1] > top*0.12) b++;
-  const band = b - a + 1, pad = Math.round(band*0.35);
-  let ya, yb;
-  if(top < 4 || band < 6*k || band > h*0.6) return mapStripFixed(img, scale, frac); // 找不到像样的一行：退回固定位置
-  ya = Math.max(0, a - pad); yb = Math.min(h, b + 1 + pad);
-  const c = newCanvas(w, yb-ya), g = c.getContext('2d');
-  const d = g.createImageData(w, yb-ya), p = d.data, th = thOf(ya, yb);
-  for(let y=ya, i=0; y<yb; y++) for(let x=0;x<w;x++, i++){ const bl = v[y*w+x] > th ? 0 : 255; p[i*4] = p[i*4+1] = p[i*4+2] = bl; p[i*4+3] = 255; }
-  g.putImageData(d, 0, 0);
-  return c;
-}
-/** 固定位置：宽 40%～99.5%、高 1.8%～6.6% 那一条（大多数截图字就在这）；'tight' 只取 3%～5.7%，躲开上下的直播弹幕 */
-function mapStripFixed(img, scale, frac, ya=0.018, yb=0.066){
-  const W = img.width, Hh = img.height;
-  const x0 = Math.round(W*0.40), x1 = Math.round(W*0.995), y0 = Math.round(Hh*ya), y1 = Math.round(Hh*yb);
-  const k = Math.max(1, scale/Hh), w = Math.round((x1-x0)*k), h = Math.round((y1-y0)*k);
-  const c = newCanvas(w, h), g = c.getContext('2d');
-  g.imageSmoothingQuality = 'high';
-  g.drawImage(img, x0, y0, x1-x0, y1-y0, 0, 0, w, h);
-  const d = g.getImageData(0, 0, w, h), p = d.data, n = w*h;
-  const v = new Uint8Array(n);
-  for(let i=0;i<n;i++) v[i] = Math.min(p[i*4], p[i*4+1], p[i*4+2]);
-  const hist = new Uint32Array(256); for(let i=0;i<n;i++) hist[v[i]]++;
-  const at = q => { let s = 0; for(let x=0;x<256;x++){ s += hist[x]; if(s >= n*q) return x; } return 255; };
-  const lo = at(0.5), hi = at(0.995), th = Math.max(lo + 12, lo + (hi-lo)*frac);
-  for(let i=0;i<n;i++){ const b = v[i] > th ? 0 : 255; p[i*4] = p[i*4+1] = p[i*4+2] = b; p[i*4+3] = 255; }
-  g.putImageData(d, 0, 0);
-  return c;
-}
-/** 右上角的模式名（国服 / 英文），用来在地图名认得不清时缩小范围 */
-const MODE_WORDS = {control:['占领要点','CONTROL'], escort:['运载目标','ESCORT','PAYLOAD'], hybrid:['攻击护送','HYBRID'],
-  push:['机动推进','PUSH'], flashpoint:['闪点作战','FLASHPOINT'], clash:['交锋','CLASH']};
-/** 统一写法：去掉重音（Paraíso → PARAISO）、空格和标点，只留字母、数字、汉字 */
-const mapKey = s => String(s||'').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^0-9A-Z一-鿿]/g, '');
-/** pat 出现在 txt 里最少要改几个字（近似子串匹配，txt 前后多出来的字不算） */
-function fuzzyIn(pat, txt){
-  let prev = new Array(txt.length+1).fill(0);
-  for(let i=1;i<=pat.length;i++){
-    const cur = [i];
-    for(let j=1;j<=txt.length;j++) cur[j] = Math.min(prev[j]+1, cur[j-1]+1, prev[j-1] + (pat[i-1]===txt[j-1] ? 0 : 1));
-    prev = cur;
-  }
-  return Math.min(...prev);
-}
-/** 认出来的字 → 地图（对不上返回 null）。
-    先只看“|”后面的部分（认不出“|”就看整行），避免模式名误配；
-    还对不上，就用认出的模式缩小到这个模式的图，每个名字多容一个错字（比如“釜山”被认成“登山”） */
-function matchMapText(text){
-  const flat = String(text||'').replace(/\s+/g, ' ').replace(/[一-鿿]?止运载目标|护送运载目标|(STOP|ESCORT) THE PAYLOAD/gi, ' '); // 左边的任务提示（阻止 / 护送运载目标，“阻”常被认成“限”），不是模式名
-  const raw = flat.split(/时间|TIME|시간/i)[0]; // 时间数字不参与
-  const bar = raw.search(/[|｜丨\[!]/); // “|”偶尔被认成“!”
-  const whole = mapKey(raw);
-  const mode = Object.keys(MODE_WORDS).find(k=>MODE_WORDS[k].some(w=>fuzzyIn(w, whole) <= (w.length >= 4 ? 1 : 0)));
-  // 得像右上角那一栏才认：认出模式名或“时间 / TIME”才看整行；只有“|”时只看“|”后面；什么都没有就不认。
-  // 复活倒计时、段位范围画面右上角没有地图栏，只有击杀信息里的玩家名，比如“DORODORO”会被近似配成多拉多（DORADO）
-  const anchored = !!mode || raw.length < flat.length;
-  if(!anchored && bar < 0) return null;
-  const parts = (bar >= 0 ? (anchored ? [raw.slice(bar+1), raw] : [raw.slice(bar+1)]) : [raw]).map(mapKey).filter(Boolean);
-  if(!parts.length) return null;
-  const allowOf = key => /[一-鿿]/.test(key) ? (key.length <= 2 ? 0 : key.length <= 5 ? 1 : 2) : Math.floor(key.length/4); // 中文名短，容错更严
-  const pick = (t, maps, extra) => {
-    let best = null, tie = false;
-    for(const m of maps) for(const name of [m.cn, m.en]){
-      const key = mapKey(name); if(!key) continue;
-      const d = fuzzyIn(key, t);
-      if(d > allowOf(key) + extra || d >= key.length) continue;
-      const s = d/key.length - key.length*0.001; // 错得少的优先，一样时长名字优先（新渣客城 胜过 渣客镇 之类）
-      if(!best || s < best.s - 1e-9){ best = {m, s}; tie = false; }
-      else if(Math.abs(s - best.s) < 1e-9 && m !== best.m) tie = true;
-    }
-    return best && !tie ? best.m : null;
-  };
-  for(const t of parts){ const m = pick(t, mapList(), 0); if(m) return m; }
-  if(!mode) return null;
-  const same = mapList().filter(m=>m.mode === mode && !m.stadium);
-  for(const t of parts){ const m = pick(t, same, 1); if(m) return m; }
-  return null;
-}
-/** 认地图依次试这几种裁法，认出来就停（每次约 0.1 秒）：[放大到多高, 亮度门槛, 是否先找字所在的行]。
-   先用固定位置（大多数截图一次就认出）；不行再换放大倍数 / 门槛（个别字在某个大小下容易认错，比如“釜”）；
-   再不行才找字所在的行（字偏低、被切掉一截时管用，但段位范围的大字、直播聊天叠在上面时会找错行，所以放后面） */
-const MAP_TRIES = [[1800, 0.45, false], [1800, 0.45, true], [2400, 0.45, false], [1800, 0.55, false], [1800, 0.55, true], [1800, 0.45, 'tight'], [1800, 0.55, 'tight']];
-/** 识别截图里的地图；认出来且和现在选的不一样就换上。force = 手动打开开关时，认不出也提示一声 */
-async function detectMap(img, force=false){
-  if(!cfg.mapAuto || !mapList().length) return;
-  const seq = ++mapSeq;
-  if(!window.Tesseract && !force) toastMore('第一次认地图要下载文字识别组件，稍等');
-  let m = null;
-  try{
-    const ocr = await getOcr();
-    for(const args of MAP_TRIES){
-      const text = (await ocr.recognize(mapStrip(img, ...args))).data.text;
-      if(seq !== mapSeq) return; // 期间又来了新截图，以新的为准
-      m = matchMapText(text);
-      console.debug('地图识别', JSON.stringify(text), '→', m && m.id);
-      if(m) break;
-    }
-  }catch(e){ console.warn('地图识别失败', e); if(seq === mapSeq) toastMore('文字识别组件没下载下来，地图请手动选'); return; }
-  if(!m){ if(force) toastMore('截图右上角没认出地图，请手动选'); return; }
-  if(m.id === cfg.map) return;
-  cfg.map = m.id; saveCfg(); renderMapBar(); renderRecs(); if(cardHero) openCard(cardHero);
-  toastMore('认出地图：' + m.cn);
-}
-document.addEventListener('pointerdown', e=>{
-  if(mapPicker.open && !e.target.closest('#mapPicker') && !e.target.closest('#btnMap')) closeMapPicker();
-});
-
-/* ---------- 英雄卡片：上手要点 / 克制 / 技能 / 最近改动 ---------- */
-const GUIDES = window.OWPICK_GUIDES || {};
-const RECENT_DAYS = 21;
-// 在线数据可能是旧版本、没有技能和补丁字段，这时退回本地 data.js 里的
-const heroInfo = id => (DATA.info && DATA.info[id]) || window.OWPICK_DATA?.info?.[id] || null;
-const heroPatches = id => (DATA.patches || window.OWPICK_DATA?.patches || {})[id] || [];
-const patchMode = () => cfg.slots >= 6 ? '6v6' : '5v5';
-/** 当前模式（5v5 / 6v6）下的改动，错误修正两种模式都算 */
-const modePatches = id => heroPatches(id).filter(p=>p.m===patchMode() || p.m==='all');
-const daysAgo = d => (Date.now() - new Date(d+'T00:00:00').getTime()) / 864e5;
-/** 改动方向汇总：>0 偏加强，<0 偏削弱 */
-const patchDir = p => p.g.reduce((s,g)=>s + g[1].reduce((t,l)=>t+(l[1]||0), 0), 0);
-function recentTag(id){
-  const ps = modePatches(id).filter(p=>p.k==='balance' && daysAgo(p.d) <= RECENT_DAYS);
-  if(!ps.length) return '';
-  const d = ps.reduce((s,p)=>s+patchDir(p), 0);
-  const [cls, txt] = d>0 ? ['up','近期加强'] : d<0 ? ['down','近期削弱'] : ['','近期调整'];
-  return `<span class="tag patch ${cls}" title="${ps[0].d} 平衡性改动，点名字看详情">${txt}</span>`;
-}
-let cardHero = null;
-function openCard(id){
-  const h = H[id]; if(!h) return;
-  closePicker(); cardHero = id;
-  const info = heroInfo(id), g = GUIDES[id];
-  $('#hcHead').className = h.role;
-  $('#hcName').textContent = h.cn;
-  const hp = info && info.hp;
-  $('#hcMeta').innerHTML = `${ROLE_CN[h.role]||''}${h.en && h.en!==h.cn ? ' · '+esc(h.en) : ''}`
-    + (hp ? ` · <span class="hp"><i>生命 ${hp.health}</i>${hp.armor?`<i class="ar">护甲 ${hp.armor}</i>`:''}${hp.shields?`<i class="sh">护盾 ${hp.shields}</i>`:''}</span>` : '');
-  const st = heroStat(id), sty = heroStyle(id);
-  // 每段包一层 nowrap，窄的时候整段换行，不会把“风格：推进”拆成两行
-  if(st || sty) $('#hcMeta').innerHTML += '<br>' + [st ? `${statMode(id)} 胜率 ${st.wr.toFixed(1)}%${st.pr==null ? tierTag(id) : ''}` : '',
-    st && st.pr!=null ? `出场率 ${st.pr}%${tierTag(id)}` : '',
-    sty ? `风格：${sty.map((v,i)=>v >= 0.3 ? STYLE_SHORT[i] : '').filter(Boolean).join(' / ')}` : '']
-    .filter(Boolean).map(s=>`<span class="nw">${s}</span>`).join(' · ');
-  let html = '';
-  if(g){
-    html += `<section class="hc-sec"><h3>快速上手</h3>${g.tag?`<div class="hc-tag">${esc(g.tag)}</div>`:''}
-      <ul class="hc-tips">${(g.tips||[]).map(t=>`<li>${esc(t)}</li>`).join('')}</ul></section>`;
-  }
-  // 站位要点：通用一句 + 当前地图模式 × 细分定位
-  const pos = (window.OWPICK_POS||{})[id], m = curMap();
-  const modeTip = m && (window.OWPICK_MODE_TIPS||{})[m.mode]?.[h.sub];
-  if(pos || modeTip){
-    html += `<section class="hc-sec"><h3>站位要点 <span class="sub">${m ? `${esc(m.cn)} · ${m.stadium?'角斗领域 ':''}${MODE_CN[m.mode]||''}` : '选了地图后会按地图模式补充建议'}</span></h3>
-      <ul class="hc-tips">${pos?`<li>${esc(pos)}</li>`:''}${modeTip?`<li><b>${esc(MODE_CN[m.mode]||'')}图${SUB_CN[h.sub]?'·'+SUB_CN[h.sub]:''}：</b>${esc(modeTip)}</li>`:''}</ul></section>`;
-  }
-  const pkHtml = perkSection(id);
-  if(pkHtml) html += `<section class="hc-sec" id="hcPerks">${pkHtml}</section>`;
-  // 克制关系：直接用克制矩阵算
-  const others = HEROES.filter(x=>x.id!==id).map(x=>[x.id, M(id, x.id)]).filter(p=>p[1]!=null);
-  if(others.length){
-    const good = others.filter(p=>p[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,4);
-    const bad = others.filter(p=>p[1]<0).sort((a,b)=>a[1]-b[1]).slice(0,4);
-    html += `<section class="hc-sec"><h3>克制关系 <span class="sub">对局统计</span></h3>
-      <div class="chips" style="margin:0 0 4px"><span class="small muted">擅长打</span>${good.map(p=>chip(p[0],'good',p[1])).join('')||'<span class="small muted">无</span>'}</div>
-      <div class="chips" style="margin:0"><span class="small muted">怕</span>${bad.map(p=>chip(p[0],'bad',p[1])).join('')||'<span class="small muted">无</span>'}</div>
-      ${curMap() && cfg.slots < 6 ? `<div class="small" style="margin-top:4px">在${esc(curMap().cn)}的胜率比平时 <b class="${mapBonus(id)>=0?'pos':'neg'}">${mapBonus(id)>=0?'+':''}${mapBonus(id).toFixed(1)}%</b></div>` : ''}</section>`;
-  }
-  // 搭档：同队时比各自平时多赢 / 少赢的百分点
-  const duo = HEROES.filter(x=>x.id!==id).map(x=>[x.id, S(id, x.id)]).filter(p=>p[1]!=null);
-  if(duo.length){
-    const good = duo.filter(p=>p[1]>=0.3).sort((a,b)=>b[1]-a[1]).slice(0,5);
-    const bad = duo.filter(p=>p[1]<=-0.3).sort((a,b)=>a[1]-b[1]).slice(0,3);
-    html += `<section class="hc-sec"><h3>搭档 <span class="sub">同队时比各自平时多赢的百分点</span></h3>
-      <div class="chips" style="margin:0 0 4px"><span class="small muted">最搭</span>${good.map(p=>chip(p[0],'good',p[1],'%')).join('')||'<span class="small muted">没有明显的</span>'}</div>
-      <div class="chips" style="margin:0"><span class="small muted">不太搭</span>${bad.map(p=>chip(p[0],'bad',p[1],'%')).join('')||'<span class="small muted">没有明显的</span>'}</div></section>`;
-  }
-  // 最近改动
-  const mode = patchMode(), all = heroPatches(id), ps = modePatches(id);
-  html += `<section class="hc-sec"><h3>最近改动 <span class="sub">${mode} · 官方补丁说明</span></h3>`;
-  if(ps.length){
-    html += ps.map(p=>{
-      const dir = patchDir(p);
-      const badge = p.k==='fix' ? '<span class="tag patch">错误修正</span>' : dir>0 ? '<span class="tag patch up">偏加强</span>' : dir<0 ? '<span class="tag patch down">偏削弱</span>' : '<span class="tag patch">调整</span>';
-      return `<div class="patch"><div class="ph"><b>${esc(p.d)}</b>${daysAgo(p.d)<=RECENT_DAYS?'<span class="small" style="color:var(--accent)">新</span>':''}${badge}</div>
-        ${p.dev?`<div class="dev">${esc(p.dev)}</div>`:''}
-        ${p.g.map(g=>`${g[0]?`<div class="gt">${esc(g[0])}</div>`:''}<ul>${g[1].map(l=>`<li class="${l[1]>0?'up':l[1]<0?'down':''}">${esc(l[0])}</li>`).join('')}</ul>`).join('')}</div>`;
-    }).join('') + '<p class="small muted">▲▼ 是按数值变化粗略判断的加强 / 削弱，仅供参考。</p>';
-  }else{
-    html += `<p class="small muted">${all.length ? `最近几次补丁里没有 ${mode} 模式下的改动。` : '最近几次补丁里没有这个英雄的改动。'}</p>`;
-  }
-  html += '</section>';
-  if(info && info.ab && info.ab.length){
-    html += `<details class="hc-sec"${g?'':' open'}><summary>技能（${info.ab.length}）</summary>
-      <div class="hc-ab" style="margin-top:6px">${info.ab.map(a=>`<b>${esc(a[0])}</b><span>${esc(a[1])}</span>`).join('')}</div></details>`;
-  }
-  if(!g && !info) html += '<p class="small muted">暂时没有这个英雄的简介。</p>';
-  $('#hcBody').innerHTML = html; $('#hcBody').scrollTop = 0;
-  renderCardPool();
-  const card = $('#heroCard'); card.classList.add('open'); card.setAttribute('aria-hidden', 'false');
-}
-function closeCard(){ cardHero = null; const c = $('#heroCard'); c.classList.remove('open'); c.setAttribute('aria-hidden', 'true'); }
-$('#hcClose').onclick = closeCard;
-function renderCardPool(){
-  const b = $('#hcPool'), on = !!cardHero && inPool(cardHero);
-  b.textContent = on ? '★ 在英雄池' : '☆ 加入英雄池'; b.classList.toggle('on', on);
-}
-$('#hcPool').onclick = ()=>{ if(cardHero) togglePool(cardHero); };
-// 点任何带 data-hero 的英雄名 / 标签都能打开卡片
-document.addEventListener('click', e=>{
-  const t = e.target.closest('[data-hero]');
-  if(t){ e.stopPropagation(); openCard(t.dataset.hero); return; }
-  // 点顶栏（比如切 5v5 / 6v6）不关卡片，方便对照两种模式的改动
-  if(cardHero && !e.target.closest('#heroCard, #picker, #mapPicker, #btnMap, header')) closeCard();
-});
-
-/* ---------- 威能推荐：perks.js 里的经验规则 × 当前敌方阵容 / 我方阵容 / 地图 ---------- */
-const PERK_RULES = window.OWPICK_PERKS || {};
-const PERK_TRAITS = window.OWPICK_PERK_TRAITS || {};
-const ARCH_KEYS = ['map_poke', 'map_brawl', 'map_dive'];
-const PERK_CLOSE = 0.15;   // 同一级两个威能分差小于这个就算「均可」
-// 威能列表 [级别, 英文名, 中文名, 说明, 图标]；在线数据是旧版本时退回本地 data.js
-const heroPerks = id => (DATA.info && DATA.info[id] && DATA.info[id].pk) || window.OWPICK_DATA?.info?.[id]?.pk || null;
-function hasTrait(t, id){
-  const T = PERK_TRAITS[t], h = H[id];
-  return !!(T && h && (T.role ? h.role===T.role : (T.heroes||[]).includes(id)));
-}
-/** 条件 key 在当前局面下的值（敌我按人数，地图按 0 / ±1）和说明 */
-function perkCond(key, ctx){
-  const ally = key.startsWith('ally_'), t = ally ? key.slice(5) : key;
-  if(PERK_TRAITS[t]){
-    const hs = [...new Set(ally ? ctx.allies : ctx.enemies)].filter(id=>hasTrait(t, id));
-    return [hs.length, hs.length ? `${ally?'我方':'对面'}${PERK_TRAITS[t].cn}：${hs.map(id=>H[id].cn).join('、')}` : ''];
-  }
-  const m = ctx.map; if(!m) return [0, ''];
-  const ai = ARCH_KEYS.indexOf(key);
-  if(ai >= 0){
-    const v = (m.arch||[])[ai], d = v==null ? 0 : v >= 50.6 ? 1 : v <= 49.4 ? -1 : 0;
-    return [d, d ? `${m.cn}${ARCH_CN[ai]}${d>0?'偏强':'偏弱'}` : ''];
-  }
-  return key===m.mode ? [1, `${MODE_CN[key]||key}图`] : [0, ''];
-}
-/** 每一级（小 / 大威能）各算一遍：[{tier, ps:[...], best, close}]；没有威能数据返回 null */
-function perkPlan(id){
-  const pk = heroPerks(id); if(!pk || !pk.length) return null;
-  const rules = PERK_RULES[id] || {};
-  const ctx = {
-    enemies: state.enemy.map(s=>s.hero).filter(x=>H[x]),
-    allies: state.ally.map(s=>s.hero).filter(x=>H[x] && x!==id),
-    map: curMap(),
-  };
-  return ['minor', 'major'].map(tier=>{
-    const ps = pk.filter(p=>p[0]===tier).map(p=>{
-      const r = rules[p[1]], why = [];
-      let score = r ? r[0] : null;
-      if(r) for(const [k, w] of Object.entries(r[1]||{})){
-        const [v, txt] = perkCond(k, ctx);
-        if(v){ score += v*w; if(v*w > 0) why.push([v*w, txt]); }
-      }
-      return {en:p[1], cn:p[2], desc:p[3], icon:p[4], note:r ? r[2] : '', score, why:why.sort((a,b)=>b[0]-a[0]).map(x=>x[1])};
-    });
-    const sc = ps.filter(p=>p.score!=null);
-    if(sc.length < 2) return {tier, ps, best:null, close:true};
-    const best = sc.reduce((a,b)=>b.score > a.score ? b : a);
-    const close = sc.every(p=>p===best || best.score - p.score < PERK_CLOSE);
-    return {tier, ps, best, close};
-  });
-}
-const TIER_CN = {minor:'2 级 · 小威能', major:'3 级 · 大威能'};
-function perkSection(id){
-  const plan = perkPlan(id); if(!plan) return '';
-  const hasEnemy = state.enemy.some(s=>H[s.hero]);
-  const sub = (hasEnemy ? '按当前敌方阵容' + (curMap() ? '和地图' : '') : '还没选敌方英雄，先按通用情况') + ' · 经验规则';
-  return `<h3>威能推荐 <span class="sub">${sub}</span></h3>` + plan.map(t=>{
-    const pick = t.best && !t.close ? t.best : null;
-    return `<div class="pk-tier${pick?' has':''}"><div class="pk-tl">${TIER_CN[t.tier]}${t.best && t.close ? '<span>两个都行，看习惯</span>' : ''}</div>`
-      + t.ps.map(p=>{
-        const on = p===pick;
-        const why = on && p.why.length ? '（' + p.why.slice(0,2).join('；') + '）' : '';
-        return `<div class="perk${on?' on':''}"><span class="pi">${p.icon?`<img src="${esc(p.icon)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}</span>
-          <div><div class="pn"><b>${esc(p.cn)}</b>${on?'<span class="tag pick">推荐</span>':''}</div><div class="pd">${esc(p.desc)}</div>${p.note?`<div class="pw">${esc(p.note)}${esc(why)}</div>`:''}</div></div>`;
-      }).join('') + '</div>';
-  }).join('');
-}
-/** 推荐列表里的一行简要：小 / 大威能各选哪个 */
-function perkLine(id){
-  const plan = perkPlan(id); if(!plan || !plan.some(t=>t.best)) return '';
-  return `<div class="perkline small" data-hero="${id}" title="点开看威能说明和理由"><span class="muted">威能</span>`
-    + plan.map(t=>`<span class="pk">${t.tier==='minor'?'小':'大'}：${!t.best ? '—' : t.close ? '<span class="muted">均可</span>' : `<b>${esc(t.best.cn)}</b>`}</span>`).join('') + '</div>';
-}
-
-/* ---------- 截图与识别 ---------- */
-const TS = 48, FS = 24;         // 缩略图尺寸 / 特征尺寸
-const TH_HI = 0.88, TH_LO = 0.72; // 置信度阈值：≥ TH_HI 直接算有把握，< TH_LO 不填
-/* 有把握的第二种情况：相似度 ≥ TH_MID，而且比第二像的英雄高出 LEAD 以上（tools/train.py 同一规则）。
-   对抗测试：把正确英雄的模板全部拿掉、逼它认错，1358 次里错的那个最高 0.826（一张很像弗蕾娅的探奇者），其余都不到 0.81，所以 TH_MID 取 0.83 */
-const TH_MID = 0.83, LEAD = 0.10;
-/* 阵亡头像（白色骷髅或复活倒计时圈）：中间被挡住，只用圆圈外面的四个角（灰度）猜是谁。
-   测试 50 个阵亡头像猜对 46 个，但四个角区分度不够、不能算有把握：
-   上一张截图这一格是同一个英雄才算有把握，否则填上猜的、请用户确认。
-   模板包里 hero 为 _dead 的模板是各种阵亡头像：它比最像的真英雄还高出 DEAD_MARGIN，就判为阵亡 */
-const DEAD = '_dead', DEAD_MARGIN = 0.06, DEAD_GUESS_MIN = 0.6;
-/* 还没露面的敌人在记分板上是一个带“?”的人形剪影。模板包里 hero 为 _unknown 的模板专收这种头像：
-   它比最像的真英雄还像、而且本身相似度够高（UNKNOWN_MIN，和 tools/train.py 一致），就留空、标“未知”，
-   也不会被学成模板（不然“?”会被记成某个英雄） */
-const UNKNOWN = '_unknown', UNKNOWN_MIN = 0.85;
-const isPseudo = h => h === DEAD || h === UNKNOWN;
-let src = null;                 // 当前截图 canvas
-let templates = [];             // 用户自己学的模板 {hero, url, feat, v}，存在浏览器本地
-/* 学模板时头像框怎么定位的版本。没有 v 的是旧版网页（手动框位置 / 早期自动定位）学的，
-   框可能偏一点：不自动删，只在设置里提示、让用户自己决定要不要清掉 */
-const LOC_VER = 2;
-let builtin = [];               // 网站内置模板 {hero, feat}（tpl/atlas.webp），每次从网站读，不占本地存储
-let builtinState = 'idle';      // idle / loading / ready / failed
-let builtinReady = null;        // 加载中的 Promise
-let tplCache = null;            // 识别用的扁平特征矩阵，模板变了就清空
-const fcv = document.createElement('canvas'); fcv.width = fcv.height = FS;
-const fctx = fcv.getContext('2d', {willReadFrequently:true});
-const tmp = document.createElement('canvas'); tmp.width = tmp.height = TS;
-
-function newCanvas(w, h){ const c=document.createElement('canvas'); c.width=w; c.height=h||w; return c; }
-function feature(canvas){
-  fctx.imageSmoothingQuality = 'high';
-  fctx.clearRect(0,0,FS,FS); fctx.drawImage(canvas, 0,0,canvas.width,canvas.height, 0,0,FS,FS);
-  const d = fctx.getImageData(0,0,FS,FS).data, v = new Float32Array(FS*FS*3);
-  let m = 0;
-  for(let i=0,j=0;i<d.length;i+=4){ v[j++]=d[i]; v[j++]=d[i+1]; v[j++]=d[i+2]; }
-  for(let i=0;i<v.length;i++) m+=v[i]; m/=v.length;
-  let n = 0; for(let i=0;i<v.length;i++){ v[i]-=m; n+=v[i]*v[i]; }
-  n = Math.sqrt(n)||1; for(let i=0;i<v.length;i++) v[i]/=n;
-  return v;
-}
-/** 头像四个角（圆圈外面）的灰度特征，用来猜阵亡头像是谁。直接从 feature() 的结果算：
-   灰度是 RGB 的线性组合，再去均值、归一化，和从原图算一样 */
-const CORNER = (()=>{ const c = (FS-1)/2, a = []; for(let y=0;y<FS;y++) for(let x=0;x<FS;x++) if(Math.hypot(x-c, y-c) > FS*0.42) a.push(y*FS+x); return Int32Array.from(a); })();
-function cornerFeat(f){
-  const n = CORNER.length, g = new Float32Array(n);
-  let m = 0;
-  for(let i=0;i<n;i++){ const p = CORNER[i]*3; g[i] = 0.299*f[p] + 0.587*f[p+1] + 0.114*f[p+2]; m += g[i]; }
-  m /= n; let s = 0;
-  for(let i=0;i<n;i++){ g[i] -= m; s += g[i]*g[i]; }
-  s = Math.sqrt(s) || 1; for(let i=0;i<n;i++) g[i] /= s;
-  return g;
-}
-/** 没有阵亡模板时的后备判断：中间大片白（骷髅）+ 外圈很暗。认不出倒计时圈，偶尔把死神当成阵亡 */
-function isSkull(canvas){
-  fctx.clearRect(0,0,FS,FS); fctx.drawImage(canvas, 0,0,canvas.width,canvas.height, 0,0,FS,FS);
-  const d = fctx.getImageData(0,0,FS,FS).data, c = (FS-1)/2;
-  let white=0, nc=0, bright=0, no=0;
-  for(let y=0;y<FS;y++) for(let x=0;x<FS;x++){
-    const k=(y*FS+x)*4, r=Math.hypot(x-c,y-c), mx=Math.max(d[k],d[k+1],d[k+2]), mn=Math.min(d[k],d[k+1],d[k+2]);
-    if(r < FS*0.22){ nc++; if(mn>150 && mx-mn<60) white++; }
-    else if(r > FS*0.35){ no++; bright += (d[k]+d[k+1]+d[k+2])/3; }
-  }
-  return white/nc >= 0.25 && bright/no < 80; // 中间大片白（骷髅）+ 外圈很暗
-}
-function dot(a, b){ let s=0; for(let i=0;i<a.length;i++) s+=a[i]*b[i]; return s; }
-function cropThumb(box, dx=0, dy=0, target){
-  const c = target || newCanvas(TS), ctx = c.getContext('2d', {willReadFrequently:true});
-  ctx.imageSmoothingQuality = 'high';
-  ctx.clearRect(0,0,TS,TS);
-  ctx.drawImage(src, box[0]+dx, box[1]+dy, box[2]-box[0], box[3]-box[1], 0,0,TS,TS);
-  return c;
-}
-/** 按校准结果算出每个格子的像素框 */
-function boxesFor(team, rects, n, W, Hh){
-  const a = rects[team+'First'], b = rects[team+'Last'], out = [];
-  for(let i=0;i<n;i++){
-    const t = n>1 ? i/(n-1) : 0;
-    const f = a.map((v,k)=>v+(b[k]-v)*t);
-    out.push([Math.round(f[0]*W), Math.round(f[1]*Hh), Math.round(f[2]*W), Math.round(f[3]*Hh)]);
-  }
-  return out;
-}
-/* 自动找头像（和 tools/slots.py 同一套算法，改动要两边一起改）：
-   1) 记分板每一行最左边有一条很鲜艳的职业色条（我方蓝/绿、敌方红/黄/紫…），先找到这条色条所在的列；
-   2) 上下两队的范围看色条右边那一大片统计栏（击杀、伤害那些数字的底色也是队伍色），它又宽又长，
-      直播摄像头、广告、大骷髅一般只挡住左边一部分；统计栏看不出来时，退回看色条本身；
-   3) 每队 5 人还是 6 人：每行色条正中间有一个白色职业图标，行数猜对时“图标在行中间”最明显；
-   4) 按色条本身的颜色找出它的右边缘，头像就紧贴在右边缘之后、边长约等于行高。
-   每张截图都重新找，不受分辨率、记分板位置和大小、超宽屏的影响。找不到时返回 null */
-function runsOf(on){
-  const out = []; let cur = -1;
-  for(let i=0;i<=on.length;i++){
-    const v = i < on.length && on[i];
-    if(v && cur < 0) cur = i; else if(!v && cur >= 0){ out.push([cur, i]); cur = -1; }
-  }
-  return out;
-}
-function median(v){
-  const s = Float64Array.from(v).sort(), m = s.length >> 1;
-  return s.length % 2 ? s[m] : (s[m-1] + s[m]) / 2;
-}
-const runLen = r => r[1]-r[0];
-const mean = (a, i, j) => { let s = 0; for(let k=i;k<j;k++) s += a[k]; return s/(j-i); };
-/** 色条的纵向分布 → [我方 [y0,y1], 敌方 [y0,y1]]，每块 n 行；不像记分板就返回 null */
-function teamBlocks(prof, H, n){
-  const g = Math.trunc(H*0.035), raw = runsOf(prof), merged = [];
-  for(const r of raw){
-    const last = merged[merged.length-1];
-    if(last && r[0]-last[1] <= g) last[1] = r[1]; else merged.push([r[0], r[1]]); // 色条中间的白色职业图标会断开，补上
-  }
-  const big = merged.filter(r=>runLen(r) > H*0.08).sort((a,b)=>runLen(b)-runLen(a));
-  let A, E = big[0];
-  if(E && E[0] > H*0.4 && runLen(E)/n/H > 0.03 && runLen(E)/n/H < 0.12 && (big.length < 2 || runLen(big[1]) < 0.8*runLen(E))){
-    // 摄像头 / 弹幕挡住了大半我方色条：从我方第一行露出来的色条顶端开始，取和敌方一样的高度
-    const tops = raw.filter(r=>r[0] > H*0.08 && r[0]+runLen(E) <= E[0] && runLen(r) > H*0.012).map(r=>r[0]);
-    if(!tops.length) return null;
-    A = [tops[0], tops[0]+runLen(E)];
-  }else{
-    if(big.length < 2) return null;
-    [A, E] = big.slice(0,2).sort((a,b)=>a[0]-b[0]);
-    E = [E[0], E[0]+runLen(A)]; // 两队行高一样；敌方那块可能往下多连了一点
-  }
-  const rh = runLen(A)/n/H;
-  return rh > 0.03 && rh < 0.12 ? [A, E] : null;
-}
-/** 统计栏的纵向分布 → [我方, 敌方]：每一横行取饱和度中位数，两队范围内高，表头（浅灰）、VS 间隔、背后的游戏画面低 */
-function panelBlocks(d, W, x0, x1, H){
-  const w = x1-x0, xa = x1 + 3*w, xb = Math.min(W, x1 + 15*w);
-  if(xb - xa < 2*w) return null;
-  const on = [], hist = new Uint32Array(256), cnt = xb-xa;
-  for(let y=0; y<H; y++){
-    hist.fill(0);
-    for(let x=xa, o=(y*W+xa)*4; x<xb; x++, o+=4){ const r=d[o], g=d[o+1], b=d[o+2]; hist[Math.max(r,g,b)-Math.min(r,g,b)]++; }
-    // 中位数（个数为偶数时取中间两个的平均）
-    const lo = (cnt-1) >> 1, hi = cnt >> 1; let acc = 0, a = -1, b = -1;
-    for(let v=0; v<256; v++){ acc += hist[v]; if(a < 0 && acc > lo) a = v; if(acc > hi){ b = v; break; } }
-    on.push((a+b)/2 > 50);
-  }
-  const merged = [];
-  for(const r of runsOf(on)){ // 补上很短的断口（高亮行、大字）；两队之间的 VS 间隔宽得多
-    const last = merged[merged.length-1];
-    if(last && r[0]-last[1] <= H*0.03) last[1] = r[1]; else merged.push([r[0], r[1]]);
-  }
-  const rs = merged.filter(r=>runLen(r) > H*0.08).sort((a,b)=>runLen(b)-runLen(a));
-  if(rs.length < 2) return null;
-  const [A, E] = rs.slice(0,2).sort((a,b)=>a[0]-b[0]);
-  return Math.min(runLen(A), runLen(E)) < 0.93*Math.max(runLen(A), runLen(E)) ? null : [A, E];
-}
-/** 每队 n 行合不合适：行数对时，色条在每行正中是白色职业图标、上下边缘是纯色。取看得清的那一队 */
-function iconScore(white, W, H, edge, A, E, n){
-  let best = -1;
-  for(const [y0, y1] of [A, E]){
-    const h = (y1-y0)/n, xa = Math.max(0, Math.trunc(edge - 0.4*h)), xb = Math.max(1, Math.trunc(edge - 0.05*h));
-    const w = new Float64Array(H);
-    for(let y=0; y<H; y++){ let s = 0; for(let x=xa; x<xb; x++) s += white[y*W+x]; w[y] = s/(xb-xa); }
-    const sc = [];
-    for(let i=0;i<n;i++){
-      const r0 = y0 + i*h, c0 = Math.trunc(r0+0.35*h), c1 = Math.trunc(r0+0.65*h);
-      const e = [[Math.trunc(r0+0.08*h), Math.trunc(r0+0.2*h)], [Math.trunc(r0+0.8*h), Math.trunc(r0+0.92*h)]];
-      let es = 0, en = 0; for(const [p,q] of e) for(let y=p; y<Math.min(q,H); y++){ es += w[y]; en++; }
-      const cn = Math.min(c1,H) - c0;
-      if(cn > 0 && en > 0) sc.push(mean(w, c0, Math.min(c1,H)) - es/en);
-    }
-    if(sc.length) best = Math.max(best, median(sc));
-  }
-  return best;
-}
-/** 色条右边缘 = 头像左边缘。按颜色找：同一队每行的色条都是同一种纯色，而头像左边的火焰光效每行不同
-   （没光效的行是暗的）。在跨行颜色最一致的那些列里，取最多列共有的颜色当色条色；
-   再在每一行找这种颜色连成的最长一段（跨过中间的白色职业图标），它的右端就是边缘，所有行取中位数 */
-function stripEdge(d, W, x0, x1, A, E, n){
-  const px = (x, y, k) => d[(y*W + x)*4 + k], edges = [];
-  for(const [y0, y1] of [A, E]){
-    const h = (y1-y0)/n, xa = Math.max(0, Math.floor(x0 - 0.5*h)), xb = Math.min(W, Math.floor(x1 + 0.5*h));
-    const rowY = i => [Math.floor(y0 + i*h + h*0.1), Math.floor(y0 + (i+1)*h - h*0.1)];
-    // rm[i][c] = 第 i 行、第 c 列的中位颜色
-    const rm = Array.from({length:n}, (_,i)=>{
-      const [ya, yb] = rowY(i);
-      return Array.from({length:x1-x0}, (_,c)=>[0,1,2].map(k=>{ const v = []; for(let y=ya;y<yb;y++) v.push(px(x0+c, y, k)); return median(v); }));
-    });
-    const cm = Array.from({length:x1-x0}, (_,c)=>[0,1,2].map(k=>median(rm.map(r=>r[c][k]))));
-    const dist = (p, q) => Math.max(Math.abs(p[0]-q[0]), Math.abs(p[1]-q[1]), Math.abs(p[2]-q[2]));
-    const cons = cm.map((m,c)=>rm.filter(r=>dist(r[c], m) < 30).length), top = Math.max(...cons);
-    const best = cm.filter((_,c)=>cons[c] === top);
-    const close = best.map(p=>best.filter(q=>dist(p, q) < 30).length);
-    const ref = best[close.indexOf(Math.max(...close))];
-    for(let i=0;i<n;i++){
-      const [ya, yb] = rowY(i), same = [];
-      if(yb <= ya || xb <= xa) continue;
-      for(let x=xa; x<xb; x++){
-        let m = 0;
-        for(let y=ya; y<yb; y++){ const o = (y*W + x)*4; if(Math.max(Math.abs(d[o]-ref[0]), Math.abs(d[o+1]-ref[1]), Math.abs(d[o+2]-ref[2])) < 40) m++; }
-        same.push(m/(yb-ya) > 0.4);
-      }
-      const rs = [];
-      for(const r of runsOf(same)){
-        const last = rs[rs.length-1];
-        if(last && r[0]-last[1] <= 0.2*h) last[1] = r[1]; else rs.push([r[0], r[1]]);
-      }
-      if(rs.length){ let b = rs[0]; for(const r of rs) if(runLen(r) > runLen(b)) b = r; edges.push(xa + b[1]); }
-    }
-  }
-  return edges.length ? Math.trunc(median(edges)) : x1;
-}
-/** n = 每队人数（5 / 6）；不传就从截图判断，判断不出时用 prefer。
-   “鲜艳”先按严格标准找，队伍色偏暗（紫色、截图偏暗或发灰）时放宽一档再找 */
-function findSlots(img, n, prefer=5, pad=0.04){
-  const W = img.width, H = img.height;
-  const d = img.getContext('2d', {willReadFrequently:true}).getImageData(0,0,W,H).data;
-  for(const [sat, bright] of [[90, 120], [60, 85]]){
-    const r = findWith(d, W, H, n, prefer, pad, sat, bright);
-    if(r) return r;
-  }
-  return null;
-}
-function findWith(d, W, H, n, prefer, pad, sat, bright){
-  const strong = new Uint8Array(W*H), white = new Uint8Array(W*H);
-  for(let i=0,j=0; j<W*H; i+=4, j++){
-    const r=d[i], g=d[i+1], b=d[i+2], mx=Math.max(r,g,b), mn=Math.min(r,g,b);
-    strong[j] = (mx-mn > sat && mx > bright) ? 1 : 0;
-    white[j] = (mn > 170 && mx-mn < 70) ? 1 : 0;
-  }
-  // 每一列有多少鲜艳像素：色条那几列最密
-  const col = new Float64Array(W), yl = Math.trunc(H*0.08), yh = Math.trunc(H*0.95);
-  for(let y=yl; y<yh; y++){ const o = y*W; for(let x=0; x<W; x++) col[x] += strong[o+x]; }
-  col.fill(0, 0, Math.trunc(W*0.01)); col.fill(0, Math.trunc(W*0.5));
-  let rs = runsOf(Array.from(col, v=>v > 0.22*H)).filter(r=>r[1]-r[0] >= W*0.004);
-  // 头像左边的火焰/光效只有色条一半左右的密度，可能单独成一段或粘在色条左边：跳过 / 剪掉
-  let top = 0; for(let x=0;x<W;x++) if(col[x] > top) top = col[x];
-  rs = rs.filter(r=>{ for(let x=r[0]; x<r[1]; x++) if(col[x] > 0.6*top) return true; return false; });
-  if(!rs.length) return null;
-  let [x0, x1] = rs[0];
-  const run0 = x0;
-  while(col[x0] < 0.6*top) x0++;
-  const panel = panelBlocks(d, W, run0, x1, H);
-  const profOf = (xa, xb) => Array.from({length:H}, (_,y)=>{ let s = 0; const o = y*W; for(let x=xa; x<xb; x++) s += strong[o+x]; return s/(xb-xa) > 0.5; });
-  let best = null;
-  for(const k of (n ? [n] : [5, 6])){
-    let blocks = panel;
-    if(!blocks){
-      // 后备：看色条本身的纵向分布（先用整段鲜艳列，再只用色条自己靠右的部分，避开光效和头像）
-      blocks = teamBlocks(profOf(x0, x1), H, k);
-      if(!blocks) continue;
-      const edge = stripEdge(d, W, run0, x1, blocks[0], blocks[1], k);
-      const h = runLen(blocks[0])/k, xa = Math.trunc(edge - 0.3*h), xb = Math.trunc(edge - 0.05*h);
-      if(xa >= run0 && xb > xa){ const b2 = teamBlocks(profOf(xa, xb), H, k); if(b2) blocks = b2; }
-    }
-    const rh = runLen(blocks[0])/k/H;
-    if(!(rh > 0.03 && rh < 0.12)) continue;
-    const edge = stripEdge(d, W, run0, x1, blocks[0], blocks[1], k);
-    const sc = iconScore(white, W, H, edge, blocks[0], blocks[1], k) + (k === prefer ? 0.15 : 0);
-    if(!best || sc > best.sc) best = {sc, k, blocks, edge};
-  }
-  if(!best) return null;
-  const out = {n: best.k, score: Math.round((best.sc - (best.k === prefer ? 0.15 : 0))*1000)/1000, panel: !!panel, strip: [x0, best.edge]};
-  for(const [team, [y0, y1]] of [['ally', best.blocks[0]], ['enemy', best.blocks[1]]]){
-    const h = (y1-y0)/best.k, side = h*(1-2*pad), left = best.edge + h*0.02;
-    out[team] = Array.from({length:best.k}, (_,i)=>[left, y0+i*h+h*pad, left+side, y0+i*h+h*pad+side].map(Math.round));
-  }
-  return out;
-}
-/** 记分板上自己那一行：头像右边的统计栏是更亮的队伍色（112 张测试截图里，这一行都比第二亮的行亮 25% 以上）。
-   每行取统计栏底色亮度（RGB 最大值的中位数，白色数字占比小、不影响），最亮的一行明显比第二亮的亮就是自己；看不出来返回 -1 */
-const ME_RATIO = 1.15;
-function detectMe(boxes){
-  if(!src || !boxes || boxes.length < 2) return -1;
-  const ctx = src.getContext('2d', {willReadFrequently:true}), W = src.width;
-  const v = boxes.map(b=>{
-    const h = b[3]-b[1], xa = Math.round(b[2] + 2.5*h), xb = Math.min(W, Math.round(b[2] + 12*h));
-    const ya = Math.round(b[1] + 0.1*h), yb = Math.round(b[3] - 0.1*h);
-    if(xb - xa < 2*h || yb <= ya || xa < 0 || ya < 0) return 0;
-    const d = ctx.getImageData(xa, ya, xb-xa, yb-ya).data, hist = new Uint32Array(256);
-    let n = 0;
-    for(let i=0; i<d.length; i+=8){ hist[Math.max(d[i], d[i+1], d[i+2])]++; n++; } // 隔一个像素取一个，够用了
-    for(let k=0, acc=0; k<256; k++){ acc += hist[k]; if(2*acc >= n) return k; }
-    return 255;
-  });
-  const order = v.map((_,i)=>i).sort((a,b)=>v[b]-v[a]);
-  return v[order[0]] >= 40 && v[order[0]] >= ME_RATIO*v[order[1]] ? order[0] : -1;
-}
-/** 新截图 / 重新框位置后：认出自己那格就用它；认不出时，用户手动标的保留，自动认的清掉 */
-function autoMe(){
-  const k = src && hasBoxes() ? detectMe(slotBoxes('ally', src.width, src.height)) : -1;
-  if(k >= 0){ state.me = k; state.meManual = false; }
-  else if(!state.meManual || state.me >= state.ally.length) state.me = -1;
-  return k;
-}
-let autoLoc = null;   // 当前截图自动找到的头像框（截图像素坐标），没找到为 null
-const useAutoLoc = () => cfg.autoLoc !== false;
-/** auto=true：每队几个人也从截图判断（新截图时）；否则按当前模式找（用户手动切了模式） */
-function locate(auto){
-  autoLoc = null;
-  if(src && useAutoLoc()) try{ autoLoc = findSlots(src, auto ? null : cfg.slots, cfg.slots); }catch{}
-}
-const hasBoxes = () => !!(autoLoc || cfg.rects);
-/** 当前截图每个格子的框，缩放到 W×Hh 的画布上：优先用自动找到的，没有就用手动校准的 */
-function slotBoxes(team, W, Hh){
-  if(autoLoc){
-    const sx = W/src.width, sy = Hh/src.height;
-    return autoLoc[team].map(b=>[b[0]*sx, b[1]*sy, b[2]*sx, b[3]*sy].map(Math.round));
-  }
-  return boxesFor(team, cfg.rects, cfg.slots, W, Hh);
-}
-/** 识别时用的全部模板：自己学的 + 内置的（设置里可以关掉内置） */
-const useBuiltin = () => cfg.builtin !== false;
-const allTemplates = () => useBuiltin() ? templates.concat(builtin) : templates;
-const tplCount = () => templates.length + (useBuiltin() ? builtin.length : 0);
-/** 把所有模板特征排成一整块 Float32Array，逐个比对时内存连续，比逐个对象算快很多 */
-function tplMatrix(){
-  if(tplCache) return tplCache;
-  const list = allTemplates(), L = FS*FS*3, heroes = [], idx = {};
-  const m = new Float32Array(list.length*L), hi = new Int32Array(list.length);
-  const CL = CORNER.length, real = list.filter(t=>!isPseudo(t.hero)), cm = new Float32Array(real.length*CL), chi = new Int32Array(real.length);
-  list.forEach((t,i)=>{
-    m.set(t.feat, i*L);
-    if(!(t.hero in idx)){ idx[t.hero] = heroes.length; heroes.push(t.hero); }
-    hi[i] = idx[t.hero];
-  });
-  real.forEach((t,i)=>{ cm.set(cornerFeat(t.feat), i*CL); chi[i] = idx[t.hero]; }); // 四个角：猜阵亡头像用
-  return tplCache = {m, hi, heroes, n:list.length, cm, chi, cn:real.length, dead: idx[DEAD] ?? -1, unknown: idx[UNKNOWN] ?? -1};
-}
-const near = document.createElement('canvas');
-function matchBox(box){
-  const thumb = cropThumb(box);
-  const T = tplMatrix();
-  if(T.dead < 0 && isSkull(thumb)) return {thumb, hero:'', score:null, dead:true};
-  if(!T.n) return {thumb, hero:'', score:null, dead:false};
-  // 在 ±15% 范围内平移搜索，容忍校准框画得不够准。
-  // 先把头像周围一小块缩到 2 倍缩略图大小，平移都在这块小图上裁，4K 截图也不用反复缩放整张大图
-  const step = Math.max(1, Math.round((box[2]-box[0])*0.05));
-  const bw = box[2]-box[0], bh = box[3]-box[1], m = 3*step, k = Math.min(1, 2*TS/bw);
-  near.width = Math.round((bw+2*m)*k); near.height = Math.round((bh+2*m)*k);
-  const nctx = near.getContext('2d', {willReadFrequently:true}); nctx.imageSmoothingQuality = 'high';
-  nctx.drawImage(src, box[0]-m, box[1]-m, bw+2*m, bh+2*m, 0,0, near.width, near.height);
-  const tctx = tmp.getContext('2d', {willReadFrequently:true}); tctx.imageSmoothingQuality = 'high';
-  const L = FS*FS*3, M = T.m, best = new Float32Array(T.heroes.length).fill(-9);
-  for(let oy=-3;oy<=3;oy++) for(let ox=-3;ox<=3;ox++){
-    let c = thumb;
-    if(ox||oy){ tctx.clearRect(0,0,TS,TS); tctx.drawImage(near, (m+ox*step)*k, (m+oy*step)*k, bw*k, bh*k, 0,0,TS,TS); c = tmp; }
-    const q = feature(c);
-    for(let i=0, o=0; i<T.n; i++, o+=L){
-      let s = 0;
-      for(let k=0; k<L; k++) s += q[k]*M[o+k];
-      const h = T.hi[i]; if(s > best[h]) best[h] = s;
-    }
-  }
-  let hero='', score=-1, second=-1;
-  best.forEach((v,h)=>{ if(h===T.dead || h===T.unknown) return; if(v>score){ second=score; score=v; hero=T.heroes[h]; } else if(v>second) second=v; });
-  if(T.dead >= 0 && best[T.dead] > score + DEAD_MARGIN) return {thumb, hero:'', score:null, dead:true, guess: deadGuess(thumb, T)};
-  if(T.unknown >= 0 && best[T.unknown] > score && best[T.unknown] >= UNKNOWN_MIN) return {thumb, hero:'', score:null, dead:false, unknown:true};
-  return {thumb, hero, score: hero ? score : null, second, dead:false};
-}
-/** 阵亡头像猜是谁：只比四个角，返回最像的英雄（不够像返回空） */
-function deadGuess(thumb, T){
-  if(!T.cn) return '';
-  const q = cornerFeat(feature(thumb)), CL = CORNER.length, best = new Float32Array(T.heroes.length).fill(-9);
-  for(let i=0, o=0; i<T.cn; i++, o+=CL){
-    let s = 0; for(let k=0;k<CL;k++) s += q[k]*T.cm[o+k];
-    const h = T.chi[i]; if(s > best[h]) best[h] = s;
-  }
-  let h = -1; best.forEach((v,k)=>{ if(h < 0 || v > best[h]) h = k; });
-  return h >= 0 && best[h] >= DEAD_GUESS_MIN ? T.heroes[h] : '';
-}
-/** 有把握：相似度很高，或者够高而且明显比第二像的英雄高 */
-const isSure = r => !r.dead && r.score != null && (r.score >= TH_HI || (r.score >= TH_MID && r.score - r.second >= LEAD));
-function recognizeAll(keepManual){
-  if(!src || !hasBoxes()) return;
-  for(const team of ['ally','enemy']){
-    slotBoxes(team, src.width, src.height).forEach((box,i)=>{
-      const s = state[team][i], r = matchBox(box), prev = s.hero;
-      s.thumb = r.thumb; s.thumbUrl = r.thumb.toDataURL(); s.dead = r.dead; s.unknown = !!r.unknown;
-      if(keepManual && s.manual) return;
-      s.manual = false; s.score = r.score; s.kept = false; s.guessed = false;
-      s.sure = isSure(r);
-      s.hero = (!r.dead && r.hero && r.score >= TH_LO) ? r.hero : '';
-      // 阵亡：沿用这个格子上一张截图的英雄，四个角猜的也是它就算有把握；没有上一张就填猜的，请用户确认
-      if(r.dead && prev){ s.hero = prev; s.kept = true; s.score = null; s.sure = r.guess === prev; }
-      else if(r.dead && r.guess){ s.hero = r.guess; s.guessed = true; s.score = null; }
-    });
-  }
-}
-
-/* ---------- 模板（边用边学） ---------- */
-function loadImg(url){ return new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=rej; i.src=url; }); }
-async function loadTemplates(list){
-  const out = [];
-  for(const t of list){
-    try{ const img = await loadImg(t.url); const c = newCanvas(TS); c.getContext('2d').drawImage(img,0,0,TS,TS); out.push({hero:t.hero, url:t.url, v:t.v, feat:feature(c)}); }catch{}
-  }
-  return out;
-}
-/** 内置模板：一张 24×24 小图拼成的图集 + 英雄索引。页面先显示，空闲时再在后台加载 */
-function loadBuiltin(){
-  if(builtinReady) return builtinReady;
-  builtinState = 'loading'; updateTplBadge();
-  builtinReady = (async ()=>{
-    try{
-      const info = await fetchT('tpl/index.json', {cache:'no-cache'}).then(r=>{ if(!r.ok) throw 0; return r.json(); });
-      const img = await loadImg('tpl/atlas.webp?v=' + info.version);
-      const S = info.size, c = newCanvas(S), ctx = c.getContext('2d', {willReadFrequently:true}), out = [];
-      info.heroes.forEach((hero,i)=>{
-        ctx.clearRect(0,0,S,S);
-        ctx.drawImage(img, (i%info.cols)*S, Math.floor(i/info.cols)*S, S, S, 0,0,S,S);
-        out.push({hero, feat:feature(c)});
-      });
-      builtin = out; builtinState = 'ready'; purgeUnknown();
-    }catch{ builtin = []; builtinState = 'failed'; }
-    tplCache = null; updateTplBadge();
-  })();
-  return builtinReady;
-}
-function saveTemplates(){
-  tplCache = null;
-  const ok = store.set('owpick.templates', templates.map(t=>({hero:t.hero, url:t.url, v:t.v})));
-  if(!ok) toast('浏览器存储空间不够，模板没能保存，建议先导出备份');
-  updateTplBadge();
-}
-/** 和内置的“?”头像很像：这种头像不该存成英雄模板 */
-const looksUnknown = feat => builtin.some(t=>t.hero===UNKNOWN && dot(t.feat, feat) > 0.9);
-/** 以前没有“?”模板时，用户可能把“?”头像记成了某个英雄（比如莫伊拉），内置模板加载后清掉这些 */
-function purgeUnknown(){
-  const keep = templates.filter(t=>isPseudo(t.hero) || !looksUnknown(t.feat));
-  if(keep.length < templates.length){ templates = keep; saveTemplates(); }
-}
-function learn(hero, thumb){
-  if(!hero || !thumb) return false;
-  const feat = feature(thumb);
-  const same = templates.filter(t=>t.hero===hero);
-  if(same.some(t=>dot(t.feat, feat) > 0.97)) return false; // 已经有几乎一样的
-  if(looksUnknown(feat)) return false; // “?”头像不当成任何英雄来学
-  if(useBuiltin() && builtin.some(t=>t.hero===hero && dot(t.feat, feat) > 0.97)) return false; // 内置里已经有
-  if(same.length >= 12) templates.splice(templates.indexOf(same[0]), 1);
-  templates.push({hero, url:thumb.toDataURL('image/png'), feat, v:LOC_VER});
-  return true;
-}
-function updateTplBadge(){
-  const heroes = new Set(allTemplates().map(t=>t.hero).filter(h=>!isPseudo(h))).size;
-  const own = new Set(templates.map(t=>t.hero).filter(h=>!isPseudo(h))).size;
-  const bHeroes = new Set(builtin.map(t=>t.hero).filter(h=>!isPseudo(h))).size;
-  $('#tplBadge').textContent = `已认识 ${heroes} 名英雄`;
-  const old = templates.filter(t=>!t.v).length;
-  $('#tplStats').textContent = `自己学的 ${templates.length} 个头像模板，覆盖 ${own} 名英雄，只保存在这个浏览器里。`
-    + (old ? `其中 ${old} 个是旧版网页学的（当时的头像框位置可能偏一点），识别经常出错时可以只清掉这部分。` : '');
-  $('#btnWipeOld').hidden = !old;
-  $('#builtinStats').textContent = {loading:'加载中…', failed:'加载失败（离线或打开的是本地文件），只用自己学的模板。',
-    ready:`${builtin.length} 个，覆盖 ${bHeroes} 名英雄，含阵亡头像判断。`, idle:''}[builtinState];
-}
-
-/* ---------- 阵容状态 ---------- */
-const makeSlots = n => Array.from({length:n}, ()=>({hero:'', score:null, manual:false, thumb:null, thumbUrl:''}));
-/* me = 我方第几格是自己（-1 = 不知道）；meManual = 是用户手动标的 */
-const state = {ally: makeSlots(cfg.slots), enemy: makeSlots(cfg.slots), me:-1, meManual:false};
-function resizeSlots(n){
-  for(const team of ['ally','enemy']){
-    const old = state[team]; state[team] = makeSlots(n);
-    old.slice(0,n).forEach((s,i)=>state[team][i]=s);
-  }
-  if(state.me >= n) state.me = -1;
-}
-const myHero = () => state.me >= 0 && H[state.ally[state.me]?.hero] ? state.ally[state.me].hero : '';
+const {cfg, saveCfg, esc, ROLE_CN} = OW.util;
+const D = OW.data, H = D.H, V = OW.vision, Ss = OW.session, Hs = OW.history, R = OW.recommend, ui = OW.ui;
+const toast = (msg, more) => ui.toast(msg, more);
+ui.card.keepOpen = '#heroCard, .ow-pop, header, #btnMap';
+ui.slotButton = (team, i) => document.querySelectorAll('#'+team+'Slots .pick')[i];
 
 /* ---------- 渲染 ---------- */
-const TEAM_CN = {ally:'我方', enemy:'敌方'};
-/** 这个格子是否需要用户确认（识别不确定或没认出来） */
-const needsCheck = s => !!s.thumbUrl && !s.manual && !s.unknown && (!s.hero || !s.sure);
-function renderTeam(team){
-  const el = $('#'+team+'Slots'); el.innerHTML = '';
-  state[team].forEach((s,i)=>{
-    const h = H[s.hero];
-    const div = document.createElement('div');
-    const isMe = team==='ally' && state.me===i;
-    div.className = 'slot' + (h ? ' '+h.role : '') + (needsCheck(s) ? ' need' : '') + (isMe ? ' self' : '');
-    const thumb = s.thumbUrl ? `<img class="thumb" src="${s.thumbUrl}" alt="">` : `<div class="thumb">${i+1}</div>`;
-    let conf = '';
-    if(s.manual && s.hero) conf = '<span class="conf man">手动</span>';
-    else if(s.kept && s.hero) conf = s.sure ? '<span class="conf hi" title="上一张截图这一格就是它，阵亡头像四个角看着也像">阵亡 · 沿用上次</span>' : '<span class="conf lo">阵亡 · 沿用上次，请确认</span>';
-    else if(s.guessed && s.hero) conf = '<span class="conf lo" title="阵亡头像中间被挡住，按四个角猜的">阵亡 · 猜的，请确认</span>';
-    else if(s.score!=null && s.hero) conf = `<span class="conf ${s.sure?'hi':'lo'}">相似度 ${Math.round(s.score*100)}%${s.sure?'':' · 请确认'}</span>`;
-    else if(s.unknown && !s.manual) conf = '<span class="conf">未知（还没露面）</span>';
-    else if(s.thumbUrl && !s.manual) conf = `<span class="conf lo">${s.dead?'阵亡 · 请手动选择':tplCount()?'没认出来，请选择':'还没学过，请选择'}</span>`;
-    else conf = '<span class="conf"></span>';
-    if(s.swapFrom && H[s.swapFrom] && h){ div.className += ' swapped'; conf = `<span class="conf sw" title="上一张截图这一格是 ${esc(H[s.swapFrom].cn)}">刚换：${esc(H[s.swapFrom].cn)} →</span>`; }
-    div.innerHTML = thumb + `<button class="pick${h?'':' empty'}" aria-label="${TEAM_CN[team]}第${i+1}位">${h?esc(h.cn):'选择英雄'}</button>` + conf
-      + (h ? `<button class="info" data-hero="${h.id}" title="${esc(h.cn)} 简介">i</button>` : '')
-      + (team==='ally' ? `<button class="me${isMe?' on':''}" title="${isMe ? (state.meManual ? '这是你（手动标的），点一下取消' : '这是你（从截图里高亮的那行认出来的），点一下取消') : '标记这一格是你自己，会给出换人建议'}">我</button>` : '');
-    div.querySelector('.pick').addEventListener('click', e=>{
-      if(picker.open && picker.team===team && picker.idx===i) closePicker();
-      else openPicker(team, i, e.currentTarget);
-    });
-    if(team==='ally') div.querySelector('.me').addEventListener('click', ()=>{
-      state.me = isMe ? -1 : i; state.meManual = true; renderAll();
-    });
-    el.appendChild(div);
-  });
-  const need = state[team].filter(needsCheck).length;
-  const sub = $('#'+team+'Need');
-  sub.textContent = need ? `${need} 个需要确认，点格子改正，网页会记住这个头像`
-    : team==='enemy' ? '点格子选择或改正英雄'
-    : state.me < 0 && state.ally.some(x=>H[x.hero]) ? '点格子右上角的「我」标出自己，可以看换人建议' : '';
-  sub.classList.toggle('warn', need>0);
-}
-
-/* ---------- 选英雄弹层 ---------- */
-const picker = {open:false, team:null, idx:0, first:null};
-const norm = s => String(s||'').toLowerCase().replace(/[\s.:·'’\-]/g, '');
-/* 英雄名用到的汉字 → 拼音（多音字按英雄名读法），用于拼音 / 首字母搜索 */
-const PY = Object.fromEntries(('伊yi 拉la 锐rui 半ban 藏zang 卡ka 西xi 迪di 卢lu 奥ao 哈ha 德de 逊xun 回hui 声sheng 埃ai 姆mu 雷lei '+
-  '堡bao 垒lei 士shi 兵bing 天tian 使shi 丽li 莎sha 安an 娜na 燃ran 巴ba 蒂di 斯si 特te 布bu 吉ji 塔ta 弗fu 蕾lei 娅ya '+
-  '托tuo 比bi 昂ang 玛ma 刹sha 探tan 奇qi 斩zhan 仇chou 无wu 漾yang 末mo 日ri 铁tie 拳quan 朱zhu 诺nuo 查zha 莉li '+
-  '死si 怨yuan 神shen 毛mao 加jia 法fa 老lao 之zhi 鹰ying 渣zha 客ke 女nv 王wang 温wen 顿dun 源yuan 氏shi 狂kuang 鼠shu '+
-  '猎lie 空kong 瑞rui 稀xi 生sheng 命ming 梭suo 破po 坏huai 球qiu 禅chan 雅ya 秩zhi 序xu 光guang 索suo 杰jie 恩en 美mei '+
-  '艾ai 什shi 莫mo 莱lai 因yin 血xue 律lv 格ge 路lu 霸ba 金jin 驭yu 雾wu 子zi 飞fei 猫mao 骇hai 灾zai 黑hei 影ying 百bai 合he'+
-  /* 地图名用到的字 */
-  '  南nan 极ji 岛dao 暴bao 雪xue 世shi 界jie 釜fu 山shan 皇huang 家jia 赛sai 道dao 斗dou 兽shou 场chang 多duo 兴xing 瓦wa 尔er 佩pei 兰lan '+
-  '萨sa 那na 好hao 坞wu 利li 镇zhen 国guo 大da 漓li 江jiang 中zhong 城cheng 尼ni 泊bo 新xin 后hou 街jie 努nu 绿lv 洲zhou 帕pa 苏su 里li '+
-  '阿a 号hao 公gong 鲁lu 纳na 塞sai 彼bi 摩mo 亚ya 香xiang 寺si 院yuan 监jian 测ce 站zhan 直zhi 罗luo 陀tuo '+
-  '高gao 架jia 车che 火huo 霓ni 虹hong 枢shu 纽niu 克ke 广guang 红hong 杉shan 水shui 坝ba 药yao 桶tong 矿kuang 井jing 泰tai 晤wu 区qu 五wu 行xing 学xue 维wei 竞jing 技ji')
-  .split(' ').filter(Boolean).map(s=>[s[0], s.slice(1)]));
-/* 拼音只从某个字的开头算起：ha 能搜到 哈德逊，但不会因为 zha/sha 误中 */
-const pyMatch = (cn, q) => { const a = [...String(cn||'')].map(c=>PY[c]||norm(c)).filter(Boolean);
-  return a.some((_,i)=>a.slice(i).join('').startsWith(q) || a.slice(i).map(p=>p[0]).join('').startsWith(q)); };
-const heroMatch = (h, q) => !q || [h.cn, h.en, h.id].some(s=>norm(s).includes(q)) || pyMatch(h.cn, q);
-function openPicker(team, i, anchor){
-  Object.assign(picker, {open:true, team, idx:i});
-  $('#pickTitle').textContent = `${TEAM_CN[team]} ${i+1}`;
-  $('#pickQ').value = ''; renderPicker();
-  const el = $('#picker'); el.classList.add('open');
-  const r = anchor.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
-  const x = Math.min(Math.max(8, r.left + r.width/2 - w/2), innerWidth - w - 8);
-  let y = r.bottom + 6; if(y + h > innerHeight - 8) y = Math.max(8, r.top - h - 6);
-  el.style.left = x+'px'; el.style.top = y+'px';
-  $('#pickQ').focus({preventScroll:true});
-}
-function closePicker(){ picker.open = false; $('#picker').classList.remove('open'); }
-function renderPicker(){
-  const q = norm($('#pickQ').value), cur = state[picker.team][picker.idx].hero;
-  const used = new Set(state[picker.team].map(s=>s.hero).filter(Boolean));
-  let html = ''; picker.first = null;
-  for(const role of ROLE_ORDER){
-    const list = HEROES.filter(h=>h.role===role && heroMatch(h, q))
-      .sort((a,b)=>a.cn.localeCompare(b.cn,'zh'));
-    if(!list.length) continue;
-    if(q && !picker.first) picker.first = list[0].id;
-    html += `<div class="pgroup">${ROLE_CN[role]}</div><div class="pgrid">` + list.map(h=>{
-      const cls = [h.role, h.id===cur?'cur':'', used.has(h.id)&&h.id!==cur?'used':'', h.id===picker.first?'first':''].filter(Boolean).join(' ');
-      return `<button class="${cls}" data-id="${h.id}" title="${esc(h.en||h.cn)}">${esc(h.cn)}</button>`;
-    }).join('') + '</div>';
+function renderTeams(){
+  for(const team of ['enemy','ally']){
+    const r = ui.renderTeam($('#'+team+'Slots'), team);
+    const sub = $('#'+team+'Need'); sub.textContent = r.text; sub.classList.toggle('warn', r.warn);
   }
-  $('#pickList').innerHTML = html || '<p class="muted small">没有匹配的英雄</p>';
 }
-function pickHero(id){
-  const {team, idx} = picker, s = state[team][idx];
-  closePicker();
-  s.hero = id; s.manual = !!id; s.score = null; s.swapFrom = '';
-  if(id && s.thumb && !s.dead && !s.unknown && learn(id, s.thumb)) saveTemplates(); // 阵亡和“?”头像不学，免得污染模板
-  renderAll();
-  // 选完自动跳到同队下一个空格子，连续手动选人更快
-  if(!id) return;
-  const next = state[team].findIndex((x,k)=>k>idx && !x.hero);
-  if(next >= 0) openPicker(team, next, document.querySelectorAll('#'+team+'Slots .pick')[next]);
+function renderMapBar(){
+  const m = D.curMap();
+  $('#btnMap').textContent = '地图：' + (m ? m.cn : '未选');
+  $('#mapHint').innerHTML = D.mapHint();
 }
-$('#pickQ').addEventListener('input', renderPicker);
-$('#pickQ').addEventListener('keydown', e=>{
-  if(e.key==='Enter' && picker.first){ e.preventDefault(); pickHero(picker.first); }
-});
-$('#pickList').addEventListener('click', e=>{ const b = e.target.closest('button[data-id]'); if(b) pickHero(b.dataset.id); });
-$('#pickClear').onclick = ()=>pickHero('');
-document.addEventListener('pointerdown', e=>{
-  if(picker.open && !e.target.closest('#picker') && !e.target.closest('.pick')) closePicker();
-});
-function chip(id, cls, val, unit=''){
-  const h = H[id]; if(!h) return '';
-  const v = val!=null ? ` ${val>0?'+':''}${val.toFixed(1)}${unit}` : '';
-  return `<span class="chip ${cls||''}" data-hero="${id}" title="查看 ${esc(h.cn)} 简介"><span class="dot" style="background:var(--${h.role})"></span>${esc(h.cn)}${v}</span>`;
-}
-/** 我方阵容各职业还缺几个（5 人 1-2-2，6 人 2-2-2），没有空位时返回 null。
-   标了自己那格时不算自己：剩下的空位就是“你这个位置该补什么” */
-function allyNeeds(){
-  const filled = state.ally.filter((s,i)=>i!==state.me && H[s.hero]);
-  if(filled.length >= state.ally.length || !filled.length) return null;
-  const target = state.ally.length >= 6 ? {tank:2, damage:2, support:2} : {tank:1, damage:2, support:2};
-  const need = {...target};
-  filled.forEach(s=>{ need[H[s.hero].role]--; });
-  return need;
-}
-/* ---------- 推荐打分：克制（坦克加权）+ 地图 + 队友搭配 + 版本强度 + 阵容风格 ---------- */
-const SYN_W = 1.5;     // 搭配加成（百分点）× 1.5 = 加进推荐分的分数
-const TIER_W = 1;      // 英雄胜率比 50% 高 / 低的百分点 × 1 = 加进推荐分的分数
-const STYLE_W = 2;     // 风格优势（-1 ~ 1）× 2 = 加进推荐分的分数
-const SWAP_MIN = 2;    // 同职业里最好的比现在的英雄高出这么多分，才建议换
-/** 对面坦克的克制分要乘的倍数：5v5 只有一个坦克，大家都要和它打交道，影响最大；6v6 有两个，稍微加一点 */
-const tankW = () => is6() ? 1.2 : 1.5;
-const roleW = id => H[id] && H[id].role === 'tank' ? tankW() : 1;
-/* ---------- 我的英雄记录 → 熟练度、自动英雄池 ----------
-   每张新截图认出“我”那一行时，记一笔 [时间, 我的英雄]。同一局的截图归在一起（对面一下变了很多人、
-   隔了 20 分钟以上、5v5/6v6 变了、点了“清空阵容”，就算新的一局）。
-   一局里按时间分份额：相邻两张是同一个英雄，中间这段时间算它的；换了英雄，中间这段两边各一半；每张截图另算 1 分钟。
-   开局随便选、很快换掉的英雄只分到一点点。熟练度 = 各局份额加起来，越早的局打折越多（每 30 局减半）。
-   至少 3 局里份额 ≥ 25%、而且熟练度 ≥ 1.5 的英雄自动进英雄池；记录不满 5 局时先不自动加 */
-const HIST_KEY = 'owpick.history', HIST_MAX = 300, HIST_GAP = 20*60e3, HIST_HALF = 30;
-const AUTO_GAMES = 3, AUTO_FAM = 1.5, HIST_MIN = 5, SHARE_MIN = 0.25;
-const FAM_W = 4, FAM_MANUAL = 0.6; // 最常玩的 +4 分；手动加入、还没记录的按 0.6 算（+2.4）
-const hist = (()=>{ const h = store.get(HIST_KEY, null); return h && Array.isArray(h.games) ? h : {games:[]}; })();
-let curShot = null;     // 这次截图对应的记录 {g, t, h}：识别完、之后手动改正“我”那格时都更新它
-let histBreak = false;  // 点了“清空阵容”：下一张截图算新的一局
-let famCache = null;
-function saveHist(){
-  hist.games = hist.games.filter(g=>g.shots.length || g === curShot?.g).slice(-HIST_MAX);
-  famCache = null; store.set(HIST_KEY, hist);
-}
-/** 新截图识别完后调用：开一条新记录（这时还不知道是谁，等 noteMe 填） */
-function histNewShot(newMatch){
-  const t = Date.now();
-  let g = hist.games[hist.games.length-1];
-  const last = g && g.shots.length ? g.shots[g.shots.length-1][0] : 0;
-  if(!g || newMatch || histBreak || g.n !== cfg.slots || (last && t - last > HIST_GAP)){
-    if(!g || g.shots.length){ g = {n:cfg.slots, shots:[]}; hist.games.push(g); }
-    else g.n = cfg.slots;
-  }
-  histBreak = false;
-  curShot = {g, t, h:''};
-}
-/** 把“我”那格现在的英雄写进这次截图的记录（识别有把握、阵亡沿用、或者手动选的才算） */
-function noteMe(){
-  if(!curShot) return;
-  const s = state.me >= 0 ? state.ally[state.me] : null;
-  const h = s && H[s.hero] && (s.manual || s.sure || s.kept) ? s.hero : '';
-  if(h === curShot.h) return;
-  const sh = curShot.g.shots, k = sh.findIndex(x=>x[0] === curShot.t);
-  if(k >= 0){ if(h) sh[k][1] = h; else sh.splice(k, 1); }
-  else if(h) sh.push([curShot.t, h]);
-  curShot.h = h; saveHist();
-}
-/** 一局里每个英雄占的份额 */
-function gameShares(shots){
-  const dur = {};
-  const add = (h, v) => { dur[h] = (dur[h]||0) + v; };
-  shots.forEach(x=>add(x[1], 60e3));
-  for(let i=0; i+1<shots.length; i++){
-    const [t0, a] = shots[i], [t1, b] = shots[i+1], gap = Math.max(0, Math.min(t1 - t0, 10*60e3));
-    if(a === b) add(a, gap); else { add(a, gap/2); add(b, gap/2); }
-  }
-  const tot = Object.values(dur).reduce((s,x)=>s+x, 0);
-  for(const h in dur) dur[h] /= tot;
-  return dur;
-}
-/** {n: 记录了几局, fam: 熟练度, games: 用过的局数, auto: 自动进池的英雄, top: 各职业最高熟练度} */
-function famStats(){
-  if(famCache) return famCache;
-  const games = hist.games.filter(g=>g.shots.length), N = games.length;
-  const fam = {}, cnt = {}, top = {};
-  games.forEach((g,k)=>{
-    const w = Math.pow(0.5, (N-1-k)/HIST_HALF), sh = gameShares(g.shots);
-    for(const h in sh){ fam[h] = (fam[h]||0) + sh[h]*w; if(sh[h] >= SHARE_MIN) cnt[h] = (cnt[h]||0) + 1; }
-  });
-  const auto = new Set(N >= HIST_MIN ? Object.keys(fam).filter(h=>H[h] && (cnt[h]||0) >= AUTO_GAMES && fam[h] >= AUTO_FAM) : []);
-  auto.forEach(h=>{ const r = H[h].role; top[r] = Math.max(top[r]||0, fam[h]); });
-  return famCache = {n:N, fam, games:cnt, auto, top};
-}
-const manualIn = id => cfg.pool.includes(id);
-const excluded = id => cfg.poolNo.includes(id);
-const autoIn = id => famStats().auto.has(id);
-const inPool = id => !excluded(id) && (manualIn(id) || autoIn(id));
-const poolIds = () => HEROES.filter(h=>inPool(h.id)).map(h=>h.id);
-const poolOn = () => cfg.poolOnly && poolIds().length > 0;
-/** 熟练度加分：自动进池的按（熟练度 / 同职业最高）开根号 × 4；手动加入的至少 × 0.6；不在池里的 0 */
-function famProf(id){
-  if(!inPool(id)) return 0;
-  const f = famStats(); let p = 0;
-  if(f.auto.has(id) && f.top[H[id].role]) p = Math.sqrt(f.fam[id] / f.top[H[id].role]);
-  if(manualIn(id)) p = Math.max(p, FAM_MANUAL);
-  return p;
-}
-const famBonus = id => FAM_W * famProf(id);
-/** 推荐里英雄名后面的小标签：常玩 N 局 / 英雄池 */
-function poolTag(id, fb){
-  if(!inPool(id)) return '';
-  const n = famStats().games[id] || 0;
-  const title = (n ? `截图里记下你用过 ${n} 局` : '你手动加进英雄池的') + (fb ? `，熟练度加分 ${fmt(fb)}` : '');
-  return `<span class="tag pool" title="${title}">★ ${n ? '常玩 ' + n + ' 局' : '英雄池'}</span>`;
-}
-/** 打分用的局面：敌方英雄、队友（标了自己时不算自己那格）、地图、搭配 / 强度 / 风格开关 */
-function recCtx(){
-  const enemies = state.enemy.map(s=>s.hero).filter(x=>H[x]);
-  return {
-    enemies,
-    mates: state.ally.filter((s,i)=>i!==state.me).map(s=>s.hero).filter(x=>H[x]),
-    useMap: mapActive(), useSyn: cfg.synOn && !!SYN, useTier: cfg.tierOn && !!STATS, useFam: cfg.famOn,
-    eStyle: cfg.styleOn ? teamStyle(enemies) : null,
-  };
-}
-function evalHero(id, ctx){
-  let counter = 0, known = 0, sy = 0; const parts = [], syn = [];
-  for(const e of ctx.enemies){ const v = M(id, e); if(v!=null){ counter += v*roleW(e); known++; parts.push([e, v]); } }
-  if(ctx.useSyn) for(const a of ctx.mates){ const v = S(id, a); if(v!=null){ sy += v; syn.push([a, v]); } }
-  const mb = ctx.useMap ? mapBonus(id) : 0;
-  const st = ctx.useTier ? heroStat(id) : null, tb = st ? st.wr - 50 : 0;
-  const hs = ctx.eStyle && ctx.eStyle.main >= 0 ? heroStyle(id) : null, se = hs ? styleEdge(hs, ctx.eStyle.v) : 0;
-  const fb = ctx.useFam ? famBonus(id) : 0;
-  return {h:H[id], score: counter + mb*MAP_W + sy*SYN_W + tb*TIER_W + se*STYLE_W + fb, counter, known, parts, mb, sy, syn, tb, se, st, fb, sm: hs ? ctx.eStyle.main : -1};
-}
-const fmt = v => (v>=0 ? '+' : '') + v.toFixed(1);
-/** 梯队小标签：S / A / B …，悬停看胜率和出场率 */
-function tierTag(id){
-  const st = heroStat(id); if(!st || !st.t) return '';
-  return `<span class="tag tier t-${st.t}" title="${statMode(id)} 胜率 ${st.wr.toFixed(1)}%${st.pr!=null?` · 出场率 ${st.pr}%`:''} · Counterwatch 梯队（场次少的已向 50% 收缩）">${st.t}</span>`;
-}
-/** 一行理由：本图胜率、版本强度、风格、克制谁、怕谁、和哪个队友搭 */
-function reasonChips(r, maxEach=99){
-  const good = r.parts.filter(p=>p[1]>=2).sort((a,b)=>b[1]-a[1]).slice(0, maxEach);
-  const bad = r.parts.filter(p=>p[1]<=-2).sort((a,b)=>a[1]-b[1]).slice(0, maxEach);
-  const sg = r.syn.filter(p=>Math.abs(p[1])>=0.8).sort((a,b)=>b[1]-a[1]);
-  const out = [];
-  if(r.mb) out.push(`<span class="chip map ${r.mb<0?'neg':''}" title="这个英雄在本图的胜率比它平时${r.mb>0?'高':'低'} ${Math.abs(r.mb).toFixed(1)} 个百分点（已按场次打折），推荐分 ${fmt(r.mb*MAP_W)}">本图胜率 ${fmt(r.mb)}%</span>`);
-  if(Math.abs(r.tb) >= 1.5) out.push(`<span class="chip ${r.tb>0?'good':'bad'}" title="这个英雄当前版本的整体胜率 ${r.st.wr.toFixed(1)}%，比 50% ${r.tb>0?'高':'低'} ${Math.abs(r.tb).toFixed(1)} 个百分点，推荐分 ${fmt(r.tb*TIER_W)}">版本${r.tb>0?'强势':'弱势'} ${fmt(r.tb)}%</span>`);
-  if(Math.abs(r.se) >= 0.3 && r.sm >= 0){
-    const m = heroStyle(r.h.id), i = m.indexOf(Math.max(...m));
-    out.push(`<span class="chip ${r.se>0?'good':'bad'}" title="按阵容风格的猜拳关系（消耗克推进、推进克突进、突进克消耗），这个英雄偏${STYLE_CN[i]}，对面偏${STYLE_CN[r.sm]}，推荐分 ${fmt(r.se*STYLE_W)}">${r.se>0?'风格克':'风格被克'} · 对面${STYLE_SHORT[r.sm]}</span>`);
-  }
-  if(good.length) out.push('<span class="small muted">克制</span>' + good.map(p=>chip(p[0],'good',p[1])).join(''));
-  if(bad.length) out.push('<span class="small muted">怕</span>' + bad.map(p=>chip(p[0],'bad',p[1])).join(''));
-  if(sg.length) out.push(`<span class="small muted" title="同队时比各自平时多赢 / 少赢的百分点，推荐分合计 ${fmt(r.sy*SYN_W)}">搭档</span>` + sg.map(p=>chip(p[0], p[1]>0?'good':'bad', p[1], '%')).join(''));
-  return out.join(' ') || '<span class="small muted">没有明显的克制、被克或搭配</span>';
+function renderPrefs(){
+  $('#prefGrid').innerHTML = ui.prefsHtml();
+  $('#prefsSum').textContent = ui.prefsSummary();
 }
 function renderRecs(){
-  const ctx = recCtx(), enemies = ctx.enemies, mine = myHero();
-  const mates = new Set(ctx.mates);
-  const role = cfg.role, excl = cfg.excl;
-  document.querySelectorAll('#roleSeg button').forEach(b=>b.classList.toggle('on', b.dataset.role===role));
-  $('#poolOnly').checked = cfg.poolOnly; $('#synOn').checked = cfg.synOn; $('#famOn').checked = cfg.famOn;
-  $('#synOn').parentElement.hidden = !SYN;
-  $('#tierOn').checked = cfg.tierOn; $('#tierOn').parentElement.hidden = !STATS;
-  $('#styleOn').checked = cfg.styleOn;
-  const np = poolIds().length;
+  const res = R.recList();
+  document.querySelectorAll('#roleSeg button').forEach(b=>b.classList.toggle('on', b.dataset.role===cfg.role));
+  const np = Hs.poolIds().length;
   $('#btnPool').textContent = np ? `英雄池（${np}）` : '英雄池';
-  renderMatch();
-  renderSwap(ctx);
-  const list = $('#recList'), ans = $('#ansList');
-  if(!enemies.length){
-    list.innerHTML = '<p class="muted">先粘贴截图，或手动选出敌方英雄。</p>';
-    ans.innerHTML = ''; $('#recSub').textContent = ''; $('#ansSub').textContent = '每个敌人最怕谁'; deskPush(); return;
+  // 这局形势
+  const mv = ui.matchView();
+  $('#matchCard').hidden = !mv.show; $('#matchSub').textContent = mv.sub; $('#matchBody').innerHTML = mv.html;
+  // 换人建议
+  const sp = R.swapPlan(res.ctx);
+  $('#swapCard').hidden = !sp;
+  if(sp){ $('#swapSub').textContent = sp.sub; $('#swapBody').innerHTML = ui.swapHtml(sp); }
+  if(!res.enemies.length){
+    $('#recList').innerHTML = '<p class="muted">先粘贴截图，或手动选出敌方英雄。</p>';
+    $('#ansList').innerHTML = ''; $('#recSub').textContent = ''; $('#ansSub').textContent = '每个敌人最怕谁';
+  }else{
+    $('#recSub').textContent = R.recSubText(res);
+    $('#recList').innerHTML = ui.recRowsHtml(res, 8);
+    const t = R.threats(res.enemies, res.cands);
+    $('#ansSub').textContent = ui.threatsSub(t);
+    $('#ansList').innerHTML = ui.threatsHtml(t);
   }
-  // 排除队友已选的英雄（标了自己时，自己现在玩的不排除，方便对照）
-  const pool = HEROES.filter(h=>(role==='all'||h.role===role) && !(excl && mates.has(h.id)));
-  const cands = poolOn() ? pool.filter(h=>inPool(h.id)) : pool;
-  const rows = cands.map(h=>evalHero(h.id, ctx)).filter(r=>r.known>0);
-  // 考虑队友：缺的职业优先，已满员的职业靠后，同一档内按推荐分排序
-  const needs = cfg.fill ? allyNeeds() : null;
-  const tier = h => !needs ? 0 : needs[h.role] > 0 ? 0 : needs[h.role] === 0 ? 1 : 2;
-  rows.sort((a,b)=>tier(a.h)-tier(b.h) || b.score-a.score);
-  const lack = needs ? ROLE_ORDER.filter(r=>needs[r]>0).map(r=>`${ROLE_CN[r]} ${needs[r]}`) : [];
-  $('#recSub').textContent = `针对 ${enemies.length} 名敌人` + (enemies.some(e=>H[e].role==='tank') ? ` · 对面坦克 ×${tankW()}` : '') + (useMapText()) + (poolOn() ? ' · 只看英雄池' : '')
-    + (lack.length ? ` · ${state.me>=0 ? '除你以外还缺' : '我方还缺'} ${lack.join('、')}` : '');
-  list.innerHTML = rows.slice(0,8).map((r,i)=>{
-    const id = r.h.id;
-    const est = DATA.estimated && DATA.estimated.includes(id) ? ' <span class="small muted">(估算)</span>' : '';
-    return `<div class="rec"><div class="rank">${i+1}</div>
-      <div><span class="hname" data-hero="${id}" title="查看简介">${esc(r.h.cn)}</span> <span class="small muted">${ROLE_CN[r.h.role]}</span>${tierTag(id)}${est}${id===mine?'<span class="tag cur">你在用</span>':''}${poolTag(id, r.fb)}${recentTag(id)}${needs ? (needs[r.h.role]>0 ? '<span class="tag need">补位</span>' : '<span class="tag full">'+ROLE_CN[r.h.role]+'已满</span>') : ''}</div>
-      <div class="score ${r.score>=0?'pos':'neg'}">${fmt(r.score)}</div>
-      <div class="chips">${reasonChips(r)}</div>${perkLine(id)}</div>`;
-  }).join('') || `<p class="muted">${poolOn() ? '英雄池里没有这个位置的英雄，点「英雄池」添加，或者取消「只看我的英雄池」。' : '这个位置没有可推荐的英雄。'}</p>`;
-
-  // 逐个应对：按对我方的威胁排序（这个敌人对我方每个人的克制分之和），每个敌人后面是最克它的英雄
-  const allies = state.ally.map(s=>s.hero).filter(x=>H[x]);
-  const threats = [...new Set(enemies)].map(e=>{
-    let t = 0, n = 0; const hits = [];
-    for(const a of allies){ const v = M(e, a); if(v!=null){ t += v; n++; if(v >= 2) hits.push([a, v]); } }
-    return {e, t, n, hits: hits.sort((a,b)=>b[1]-a[1])};
-  });
-  if(allies.length) threats.sort((a,b)=>(b.n?b.t:-99)-(a.n?a.t:-99));
-  $('#ansSub').textContent = allies.length ? '按对我方的威胁排序 · 每个敌人最怕谁' : '每个敌人最怕谁（选了我方英雄后会按威胁排序）';
-  ans.innerHTML = threats.map((x,i)=>{
-    const best = cands.map(h=>[h.id, M(h.id,x.e)]).filter(p=>p[1]!=null && p[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,5);
-    const nodata = H[x.e] && H[x.e].nodata;
-    const focus = i===0 && x.n && x.t >= 3 ? '<span class="tag focus" title="对我方威胁最大：优先集火，或者换上克它的英雄">重点针对</span>' : '';
-    const threat = x.n ? `<span class="threat ${x.t>0?'neg':'pos'}" title="它对我方每个人的克制分加起来：越大越难打">威胁 ${fmt(x.t)}</span>` : '';
-    return `<div class="ans">${chip(x.e)}${threat}${focus}${x.hits.length ? ' <span class="small muted">克 我方</span>' + x.hits.map(p=>chip(p[0],'bad',p[1])).join('') : ''}
-      <div class="line2"><span class="muted small">最怕 →</span> ${best.length?best.map(p=>chip(p[0],'good',p[1])).join(' '):`<span class="small muted">${nodata?'这个英雄暂无克制数据':'没有明显克制它的英雄'}</span>`}</div></div>`;
-  }).join('');
-  // 打开着的英雄卡片：阵容变了就刷新威能推荐（不重建整张卡，免得滚动位置跳回顶部）
-  if(cardHero){ const el = $('#hcPerks'); if(el) el.innerHTML = perkSection(cardHero); }
-  deskPush();
+  ui.card.refreshPerks();
 }
-const useMapText = () => mapActive() ? ` · ${curMap().cn}` : '';
-/** 换人建议：标了自己那格、认出了自己的英雄时，和同职业（排位锁职业）的其他英雄比一比 */
-function renderSwap(ctx){
-  const card = $('#swapCard'), mine = myHero();
-  if(!mine || !ctx.enemies.length){ card.hidden = true; return; }
-  card.hidden = false;
-  const role = H[mine].role, taken = new Set(ctx.mates);
-  const cur = evalHero(mine, ctx);
-  const alts = HEROES.filter(h=>h.role===role && h.id!==mine && !taken.has(h.id) && (!poolOn() || inPool(h.id)))
-    .map(h=>evalHero(h.id, ctx)).filter(r=>r.known>0).sort((a,b)=>b.score-a.score).slice(0,3);
-  $('#swapSub').textContent = `同职业（${ROLE_CN[role]}）里比一比` + useMapText() + (poolOn() ? ' · 只看英雄池' : '') + (ctx.useSyn && ctx.mates.length ? ' · 含队友搭配' : '');
-  const best = alts[0], diff = best ? best.score - cur.score : 0;
-  let verdict;
-  if(!cur.known) verdict = `<div class="verdict">${esc(H[mine].cn)} 暂时没有克制数据，下面是同职业里推荐分最高的。</div>`;
-  else if(!best) verdict = `<div class="verdict stay">${poolOn() ? '英雄池里没有别的' + ROLE_CN[role] + '英雄可以换。' : '没有别的' + ROLE_CN[role] + '英雄可以换。'}</div>`;
-  else if(diff >= SWAP_MIN) verdict = `<div class="verdict go">建议换成 <b class="hname" data-hero="${best.h.id}">${esc(best.h.cn)}</b>：推荐分比现在的 ${esc(H[mine].cn)} 高 <b class="pos">${diff.toFixed(1)}</b></div>`;
-  else if(diff > 0) verdict = `<div class="verdict stay">差别不大：${esc(H[mine].cn)} 和同职业最好的只差 ${diff.toFixed(1)} 分，按手感来就行</div>`;
-  else verdict = `<div class="verdict stay">不用换：${esc(H[mine].cn)} 已经是这一局${poolOn() ? '你英雄池里' : ''}最合适的${ROLE_CN[role]}</div>`;
-  const row = (r, isCur) => `<div class="swap${isCur?' cur':''}"><div><span class="hname" data-hero="${r.h.id}" title="查看简介">${esc(r.h.cn)}</span>${tierTag(r.h.id)}${isCur?'<span class="tag cur">你现在</span>':`<span class="diff ${r.score>=cur.score?'pos':'neg'}">比现在 ${fmt(r.score-cur.score)}</span>`}${poolTag(r.h.id, r.fb)}${recentTag(r.h.id)}</div>
-    <div class="score ${r.score>=0?'pos':'neg'}">${fmt(r.score)}</div><div class="chips">${reasonChips(r, 3)}</div></div>`;
-  $('#swapBody').innerHTML = verdict + row(cur, true) + alts.map(r=>row(r, false)).join('');
-}
-/* ---------- 这局形势：双方阵容对比，粗略估计胜率 ----------
-   参考 Counterwatch 的做法：克制、搭配、地图、版本强度、风格各算一个“我方多赢几个百分点”，加起来，
-   阵容没认全时往 50% 拉，最后限制在 10%~90%，免得看起来太绝对 */
-const MATCH_K = {counter:2, syn:0.5, style:3};
-const avg = a => a.length ? a.reduce((s,x)=>s+x, 0)/a.length : 0;
-function teamSynSum(ids){
-  let s = 0;
-  for(let i=0;i<ids.length;i++) for(let j=i+1;j<ids.length;j++){ const v = S(ids[i], ids[j]); if(v!=null) s += v; }
-  return s;
-}
-function matchup(){
-  const A = state.ally.map(s=>s.hero).filter(x=>H[x]), E = state.enemy.map(s=>s.hero).filter(x=>H[x]);
-  if(!A.length || !E.length) return null;
-  let cs = 0, cw = 0;
-  for(const a of A) for(const e of E){ const v = M(a, e); if(v!=null){ const w = roleW(a)*roleW(e); cs += v*w; cw += w; } }
-  const parts = [['克制', cw ? cs/cw*MATCH_K.counter : 0, '我方每个人对敌方每个人的克制分平均（坦克的对位加权）']];
-  if(cfg.synOn && SYN) parts.push(['搭配', (teamSynSum(A) - teamSynSum(E))*MATCH_K.syn, '队内两两搭档加成的合计，我方减敌方']);
-  if(mapActive()) parts.push(['地图', avg(A.map(mapBonus)) - avg(E.map(mapBonus)), `双方英雄在${curMap().cn}的胜率加成平均，我方减敌方`]);
-  if(cfg.tierOn && STATS){
-    const wr = ids => avg(ids.map(heroStat).filter(Boolean).map(s=>s.wr - 50));
-    parts.push(['版本强度', wr(A) - wr(E), '双方英雄当前版本整体胜率（比 50% 高多少）的平均，我方减敌方']);
-  }
-  const sa = teamStyle(A), se = teamStyle(E);
-  if(cfg.styleOn && sa && se) parts.push(['风格', styleEdge(sa.v, se.v)*MATCH_K.style, '阵容风格的猜拳关系：消耗克推进、推进克突进、突进克消耗（经验分）']);
-  const full = (A.length + E.length) / (state.ally.length + state.enemy.length);
-  const edge = parts.reduce((s,p)=>s+p[1], 0) * full;
-  return {parts, full, win: Math.max(10, Math.min(90, 50 + edge)), sa, se};
-}
-const styleName = s => s.main >= 0 ? '偏' + STYLE_CN[s.main] : '混合';
-function styleLine(a, e){
-  let txt = `我方<b>${styleName(a)}</b>，敌方<b>${styleName(e)}</b>`;
-  if(a.main >= 0 && e.main >= 0 && a.main !== e.main) txt += BEATS[a.main] === e.main ? '，<span class="pos">我方风格克对面</span>' : '，<span class="neg">对面风格克我方</span>';
-  if(e.main >= 0) txt += `。克${STYLE_SHORT[e.main]}要用<b>${STYLE_CN[beatenBy(e.main)]}</b>`;
-  return `<div class="mstyle small" title="三种风格像猜拳：远程消耗克抱团推进，抱团推进克突进，突进克远程消耗。每个英雄偏哪种是经验分（comps.js）">${txt}</div>`;
-}
-/* 换人动态：新截图和上一张比，同一格换了英雄就记下来 */
-const swapLog = [];   // [{t, team, i, from, to, me}]
-const hhmm = t => new Date(t).toTimeString().slice(0,5);
-function swapLogHtml(){
-  if(!swapLog.length) return '';
-  return '<div class="slog"><div class="small muted">换人动态（和上一张截图比）</div>' + swapLog.slice(0,6).map(x=>`<div class="small">
-    <span class="muted">${hhmm(x.t)}</span> ${x.team==='enemy' ? '<b class="neg">敌方</b>' : '<b class="ally">我方</b>'}${x.me?'（你）':''} ${chip(x.from)} → ${chip(x.to)}</div>`).join('') + '</div>';
-}
-/** 识别完新截图后调用：prev 是识别前的阵容。返回 null（没变化）、{newMatch}（多半是新的一局）或 {list} */
-function detectSwaps(prev){
-  for(const t of ['ally','enemy']) state[t].forEach(s=>{ s.swapFrom = ''; });
-  if(!prev || prev.ally.length !== state.ally.length) return null;
-  const ch = [];
-  for(const team of ['enemy','ally']) state[team].forEach((s,i)=>{
-    const p = prev[team][i];
-    // 只认有把握的识别结果，免得认错一次就报“换人”
-    if(p && H[p] && s.hero && p !== s.hero && !s.kept && (s.sure || s.manual)) ch.push({team, i, from:p, to:s.hero, me: team==='ally' && i===state.me});
-  });
-  if(!ch.length) return null;
-  if(ch.filter(c=>c.team==='enemy').length >= 3 || ch.length >= 5){ swapLog.length = 0; return {newMatch:true}; }
-  const t = Date.now();
-  ch.slice().reverse().forEach(c=>{ state[c.team][c.i].swapFrom = c.from; swapLog.unshift({...c, t}); }); // 敌方的排在最上面
-  swapLog.splice(8);
-  return {list: ch};
-}
-function swapToast(sw){
-  if(!sw) return '';
-  if(sw.newMatch) return '看起来是新的一局';
-  const txt = team => sw.list.filter(c=>c.team===team).map(c=>`${H[c.from].cn}→${H[c.to].cn}`).join('，');
-  return [txt('enemy') && '对面换人：' + txt('enemy'), txt('ally') && '队友换人：' + txt('ally')].filter(Boolean).join('；');
-}
-function renderMatch(){
-  const card = $('#matchCard'), r = matchup();
-  card.hidden = !r && !swapLog.length;
-  if(!r){ $('#matchSub').textContent = ''; $('#matchBody').innerHTML = swapLogHtml(); return; }
-  const w = Math.round(r.win);
-  $('#matchSub').textContent = '粗略估计，仅供参考' + (r.full < 1 ? ' · 阵容没认全，已往 50% 拉' : '');
-  const verdict = w >= 56 ? '<span class="pos">我方占优</span>' : w <= 44 ? '<span class="neg">敌方占优</span>' : '势均力敌';
-  $('#matchBody').innerHTML = `<div class="mhead"><b class="ally">我方 ${w}%</b><span>${verdict}</span><b class="neg">${100-w}% 敌方</b></div>
-    <div class="mbar" title="把下面几项加起来估的胜率，限制在 10%~90%"><div class="mbar-a" style="width:${w}%"></div><div class="mbar-e"></div></div>
-    <div class="chips" style="margin-top:6px">${r.parts.map(p=>`<span class="chip ${p[1]>=0.3?'good':p[1]<=-0.3?'bad':''}" title="${esc(p[2])}（单位：百分点）">${p[0]} ${fmt(p[1])}</span>`).join('')}</div>`
-    + (r.sa && r.se ? styleLine(r.sa, r.se) : '') + swapLogHtml();
-}
-
-function renderPreview(){
-  const c = $('#preview');
-  if(!src){ c.hidden = true; return; }
-  c.hidden = false;
-  const s = Math.min(1, 900/src.width);
-  c.width = Math.round(src.width*s); c.height = Math.round(src.height*s);
-  const ctx = c.getContext('2d'); ctx.drawImage(src,0,0,c.width,c.height);
-  if(hasBoxes()){
-    for(const [team,color] of [['ally','#38b6ff'],['enemy','#ff4d5e']]){
-      ctx.strokeStyle = color; ctx.lineWidth = 2;
-      slotBoxes(team, c.width, c.height).forEach(b=>ctx.strokeRect(b[0],b[1],b[2]-b[0],b[3]-b[1]));
-    }
-  }
+function renderGuide(){
+  const has = !!Ss.src;
+  $('#guide').classList.toggle('has', has);
+  if(!has) $('#guide').classList.remove('expand');
+  if(has) ui.drawShot($('#preview'), 900);
 }
 function renderAll(){
-  noteMe(); // 改正了“我”那格（或标 / 取消了“我”），这次截图的记录跟着改
   document.querySelectorAll('#modeSeg button').forEach(b=>b.classList.toggle('on', +b.dataset.n===cfg.slots));
-  renderTeam('enemy'); renderTeam('ally'); renderMapBar(); renderRecs(); setFoot();
-  $('#firstTip').hidden = !!src || tplCount() > 0;
-  // 记住当前阵容，刷新页面后不用重选
-  store.set('owpick.lineup', {ally:state.ally.map(s=>s.hero), enemy:state.enemy.map(s=>s.hero), me:state.me, meManual:state.meManual});
+  renderTeams(); renderMapBar(); renderPrefs(); renderRecs();
+  $('#footNote').textContent = D.footText();
 }
-function restoreLineup(){
-  const l = store.get('owpick.lineup', null); if(!l) return;
-  for(const team of ['ally','enemy']) (l[team]||[]).slice(0, cfg.slots).forEach((id,i)=>{
-    if(id && H[id]) Object.assign(state[team][i], {hero:id, manual:true});
-  });
-  if(Number.isInteger(l.me) && l.me < cfg.slots){ state.me = l.me; state.meManual = !!l.meManual; }
+function updateTplBadge(){
+  const s = V.tplStats();
+  $('#tplBadge').textContent = `已认识 ${s.heroes} 名英雄`;
+  $('#tplStats').textContent = `${s.own} 个头像模板，覆盖 ${s.ownHeroes} 名英雄，只保存在这个浏览器里。`
+    + (s.old ? `其中 ${s.old} 个是旧版网页学的（当时的头像框位置可能偏一点），识别经常出错时可以只清掉这部分。` : '');
+  $('#btnWipeOld').hidden = !s.old;
+  $('#builtinStats').textContent = V.builtinText();
 }
-$('#preview').addEventListener('click', e=>{ e.currentTarget.classList.toggle('big'); });
 
-/* ---------- 截图输入 ---------- */
-async function loadBlob(blob){
-  try{
-    const url = URL.createObjectURL(blob), img = await loadImg(url);
-    URL.revokeObjectURL(url);
-    setSource(img);
-  }catch{ toast('这张图片打不开'); }
-}
-function setSource(img){
-  const prev = {ally: state.ally.map(s=>s.hero), enemy: state.enemy.map(s=>s.hero)}; // 用来看谁换了英雄
-  src = newCanvas(img.naturalWidth||img.width, img.naturalHeight||img.height);
-  src.getContext('2d').drawImage(img,0,0);
-  state.ally.concat(state.enemy).forEach(s=>s.manual=false);
-  locate(true);
-  let note = '';
-  if(autoLoc && autoLoc.n !== cfg.slots){ // 截图是另一种模式：自动切过去
-    switchSlots(autoLoc.n); note = `（看出是 ${autoLoc.n}v${autoLoc.n}，已自动切换）`;
-    if(cardHero) openCard(cardHero);
-  }
-  renderPreview();
-  detectMap(src); // 后台认地图，不耽误认英雄
-  if(!hasBoxes()){ toast(useAutoLoc() ? '没能自动找到头像，请手动框一次头像位置' : '请先框出头像位置'); openCal(); return; }
-  autoMe();
-  runRecognize(false, note, prev);
-}
-/** 识别要几百毫秒，先让“识别中”显示出来再算。prev = 新截图之前的阵容（只有新截图才传），用来提醒换人 */
-async function runRecognize(keepManual, note='', prev=null){
-  closePicker();
-  toast('识别中…');
-  if(useBuiltin()) await loadBuiltin(); // 第一次识别时内置模板可能还没加载完
-  setTimeout(()=>{
-    recognizeAll(keepManual);
-    const sw = prev ? detectSwaps(prev) : null;
-    if(prev) histNewShot(sw && sw.newMatch); // 新截图：记一笔自己用的英雄（renderAll 里填）
-    renderAll();
-    if(!tplCount()){ toast('还没学过头像：点每个格子选一次英雄，网页会记住'); return; }
-    const need = state.ally.concat(state.enemy).filter(needsCheck).length;
-    const how = autoLoc ? '' : useAutoLoc() ? '（没自动找到头像，按校准位置识别；不准就点“校准头像位置”）' : '（按校准位置）';
-    const swt = swapToast(sw);
-    toast((swt ? swt + '。' : '') + (need ? `识别完成，有 ${need} 个需要确认（黄色框）` : '识别完成') + note + how);
-    if(sw && sw.list && sw.list.some(c=>c.team==='enemy') && (document.hidden || !document.hasFocus())) document.title = '● 对面换人 · ' + TITLE;
-  }, 30);
-}
+/* ---------- 核心发来的事件 ---------- */
+OW.on('toast', t=>toast(t.msg, t.more));
+OW.on('data', d=>{ $('#dataBadge').textContent = d.text; renderAll(); });
+OW.on('dataStatus', t=>{ $('#dataStatus').textContent = t; });
+OW.on('tpl', updateTplBadge);
+OW.on('map', ()=>{ renderMapBar(); renderRecs(); });
+OW.on('pool', ()=>{ renderRecs(); renderPrefs(); if($('#poolModal').classList.contains('open')) renderPool(); renderSetPool(); });
+OW.on('prefs', ()=>{ renderPrefs(); renderRecs(); });
+OW.on('openPool', ()=>openPool());
+OW.on('lineup', renderAll);
+OW.on('shot', renderGuide);
+OW.on('noBoxes', ()=>{ toast(Ss.useAutoLoc() ? '没能自动找到头像，请手动框一次头像位置' : '请先框出头像位置'); openCal(); });
+OW.on('recognized', info=>{
+  toast(info.text);
+  if(info.sw && info.sw.list && info.sw.list.some(c=>c.team==='enemy') && (document.hidden || !document.hasFocus())) document.title = '● 对面换人 · ' + TITLE;
+});
+
+/* ---------- 截图输入：粘贴 / 选文件 / 拖入 ---------- */
 document.addEventListener('paste', e=>{
   const item = [...(e.clipboardData?.items||[])].find(i=>i.type.startsWith('image/'));
-  if(item){ e.preventDefault(); const f = item.getAsFile(); blobKey(f).then(k=>{ clip.last = k; }); loadBlob(f); }
+  if(item){ e.preventDefault(); const f = item.getAsFile(); blobKey(f).then(k=>{ clip.last = k; }); Ss.loadBlob(f); }
 });
+$('#btnFile').onclick = $('#btnFile2').onclick = ()=>$('#fileInput').click();
+$('#fileInput').onchange = e=>{ const f=e.target.files[0]; if(f) Ss.loadBlob(f); e.target.value=''; };
+const guide = $('#guide');
+['dragenter','dragover'].forEach(ev=>document.addEventListener(ev, e=>{ e.preventDefault(); guide.classList.add('over'); }));
+['dragleave','drop'].forEach(ev=>document.addEventListener(ev, e=>{ e.preventDefault(); if(ev==='drop'||e.target===document.documentElement) guide.classList.remove('over'); }));
+document.addEventListener('drop', e=>{ const f=[...(e.dataTransfer?.files||[])].find(f=>f.type.startsWith('image/')); if(f) Ss.loadBlob(f); });
+$('#preview').addEventListener('click', e=>{ e.currentTarget.classList.toggle('big'); });
+$('#btnGuide').onclick = ()=>guide.classList.toggle('expand');
 
 /* ---------- 自动读剪贴板 ----------
    截图工具（Win+Shift+S、PrintScreen）会把截图放进剪贴板。切回网页时、以及网页在前台时每秒看一眼剪贴板，
@@ -1947,12 +433,13 @@ async function blobKey(b){
 }
 function renderClip(){
   const b = $('#btnClip');
-  b.hidden = !CLIP_OK;
+  b.hidden = !CLIP_OK; $('#clipField').hidden = !CLIP_OK;
   b.classList.toggle('on', !!cfg.autoClip && !clip.denied);
   b.textContent = !cfg.autoClip ? '自动读剪贴板：关' : clip.denied ? '自动读剪贴板：没权限' : '● 自动读剪贴板';
   b.title = !cfg.autoClip ? '点一下打开：截图后切回网页，会自动识别剪贴板里的新截图'
     : clip.denied ? '浏览器没允许读剪贴板。点一下重新试（浏览器问的时候点“允许”），或者直接按 Ctrl+V'
     : '截图后切回网页，会自动识别剪贴板里的新截图（不是记分板的图片会跳过）。点一下关掉';
+  $('#autoClipOn').checked = !!cfg.autoClip;
 }
 /** byClick = 用户点按钮触发：同一张图也重新读，没图片时提示 */
 async function pollClip(byClick){
@@ -1969,34 +456,30 @@ async function pollClip(byClick){
     const k = await blobKey(blob);
     if(k === clip.last && !byClick) return;
     clip.last = k;
-    await takeImage(blob, '剪贴板里的新图片');
+    await Ss.takeImage(blob, '剪贴板里的新图片');
   }catch(e){
     if(!document.hasFocus() && !byClick) return; // 读的时候网页刚好切到后台，不算没权限
     let st = 'denied';
     try{ st = (await navigator.permissions.query({name:'clipboard-read'})).state; }catch{}
     if(st !== 'granted'){ // 没允许（或这个浏览器不让网页自己读）：先停下，不每秒弹窗
       clip.denied = true; renderClip();
-      toast('浏览器没允许读剪贴板，可以点顶栏按钮重新允许，或者直接按 Ctrl+V');
+      toast('浏览器没允许读剪贴板，可以点「自动读剪贴板」重新允许，或者直接按 Ctrl+V');
     }
   }finally{ clip.busy = false; }
 }
-$('#btnClip').onclick = ()=>{
-  if(cfg.autoClip && !clip.denied){ cfg.autoClip = false; saveCfg(); renderClip(); toast('已关掉自动读剪贴板，截图后按 Ctrl+V 粘贴'); return; }
+function setClip(on){
+  if(!on){ cfg.autoClip = false; saveCfg(); renderClip(); toast('已关掉自动读剪贴板，截图后按 Ctrl+V 粘贴'); return; }
   cfg.autoClip = true; clip.denied = false; saveCfg(); renderClip();
   pollClip(true);
-};
+}
+$('#btnClip').onclick = ()=>setClip(!(cfg.autoClip && !clip.denied));
+$('#autoClipOn').onchange = e=>setClip(e.target.checked);
 window.addEventListener('focus', ()=>pollClip());
 setInterval(()=>pollClip(), 1000);
-$('#btnFile').onclick = ()=>$('#fileInput').click();
-$('#fileInput').onchange = e=>{ const f=e.target.files[0]; if(f) loadBlob(f); e.target.value=''; };
-const drop = $('#drop');
-['dragenter','dragover'].forEach(ev=>document.addEventListener(ev, e=>{ e.preventDefault(); drop.classList.add('over'); }));
-['dragleave','drop'].forEach(ev=>document.addEventListener(ev, e=>{ e.preventDefault(); if(ev==='drop'||e.target===document.documentElement) drop.classList.remove('over'); }));
-document.addEventListener('drop', e=>{ const f=[...(e.dataTransfer?.files||[])].find(f=>f.type.startsWith('image/')); if(f) loadBlob(f); });
 
 /* ---------- 自动读截图文件夹（Chrome / Edge 的文件夹访问功能） ----------
    每秒看一眼文件夹里有没有新图片；新文件大小连续两次不变（游戏写完了）才读，读到记分板就识别。
-   选过的文件夹存在 IndexedDB，下次打开网页时浏览器还允许就自动接着监视，不允许就点一下按钮重新授权 */
+   选过的文件夹存在 IndexedDB（库 owpick、表 kv、键 watchDir），下次打开网页时浏览器还允许就自动接着监视，不允许就点一下按钮重新授权 */
 const WATCH_OK = typeof window.showDirectoryPicker === 'function';
 const IMG_RE = /\.(png|jpe?g|webp|bmp)$/i;
 const watch = {dir:null, saved:null, seen:new Map(), timer:0, busy:false};
@@ -2016,6 +499,7 @@ const idb = (()=>{
 function renderWatch(){
   const b = $('#btnWatch');
   b.hidden = !WATCH_OK; $('#watchField').hidden = !WATCH_OK;
+  $('#srcGroup').hidden = !WATCH_OK && !CLIP_OK;
   if(!WATCH_OK) return;
   b.classList.toggle('on', !!watch.dir);
   b.textContent = watch.dir ? `● 监视中：${watch.dir.name}` : watch.saved ? `继续监视：${watch.saved.name}` : '自动读截图文件夹';
@@ -2052,20 +536,8 @@ async function pollWatch(){
     stopWatch('截图文件夹读不了了（可能被移走或改了权限），已停止自动识别');
   }finally{ watch.busy = false; }
 }
-/** 自动读到的图片（文件夹 / 剪贴板）：不是记分板的截图（比如普通游戏画面）不要覆盖当前阵容，也不弹校准 */
-async function takeImage(blob, name){
-  let img;
-  try{ const url = URL.createObjectURL(blob); img = await loadImg(url); URL.revokeObjectURL(url); }catch{ return false; }
-  if(useAutoLoc()){
-    const c = newCanvas(img.naturalWidth, img.naturalHeight); c.getContext('2d').drawImage(img, 0, 0);
-    let ok = null; try{ ok = findSlots(c, null, cfg.slots); }catch{}
-    if(!ok){ toast(`${name}里没找到记分板，跳过了`); return false; }
-  }else if(!cfg.rects) return false;
-  setSource(img);
-  return true;
-}
 async function takeWatched(f){
-  if(await takeImage(f, `新截图 ${f.name} `) && (document.hidden || !document.hasFocus())) document.title = '● 新阵容 · OWPick 阵容克制';
+  if(await Ss.takeImage(f, `新截图 ${f.name} `) && (document.hidden || !document.hasFocus())) document.title = '● 新阵容 · OWPick 阵容克制';
 }
 const TITLE = document.title;
 window.addEventListener('focus', ()=>{ document.title = TITLE; });
@@ -2099,22 +571,23 @@ async function restoreWatch(){
   renderWatch();
 }
 
-/* ---------- 校准 ---------- */
+/* ---------- 手动框头像位置（自动找不到时的后备） ---------- */
 const STEPS = [['allyFirst','我方 第 1 个头像'],['allyLast','我方 最后 1 个头像'],['enemyFirst','敌方 第 1 个头像'],['enemyLast','敌方 最后 1 个头像']];
 const cal = {rects:{}, step:0, drag:null};
 function openCal(){
-  if(!src){ toast('先粘贴一张记分板截图'); return; }
+  if(!Ss.src){ toast('先粘贴一张记分板截图'); return; }
+  closeSettings();
   cal.rects = {}; cal.step = 0; cal.drag = null;
   $('#calSlots').value = String(cfg.slots);
   $('#calModal').classList.add('open');
   drawCal();
 }
 function calScale(){
-  const z = $('#calZoom').value, w = $('#calWrap');
+  const z = $('#calZoom').value, w = $('#calWrap'), src = Ss.src;
   return z==='fit' ? Math.min(1, (w.clientWidth-4)/src.width, (w.clientHeight-4)/src.height) : +z;
 }
 function drawCal(){
-  const s = calScale(), c = $('#calCanvas'), ctx = c.getContext('2d');
+  const src = Ss.src, s = calScale(), c = $('#calCanvas'), ctx = c.getContext('2d');
   c.width = Math.round(src.width*s); c.height = Math.round(src.height*s);
   ctx.drawImage(src,0,0,c.width,c.height);
   const done = cal.step >= STEPS.length;
@@ -2127,7 +600,7 @@ function drawCal(){
     const n = +$('#calSlots').value;
     for(const [team,color] of [['ally','#38b6ff'],['enemy','#ff4d5e']]){
       ctx.strokeStyle = color; ctx.setLineDash([4,3]);
-      boxesFor(team, cal.rects, n, c.width, c.height).forEach((b,i)=>{ ctx.strokeRect(b[0],b[1],b[2]-b[0],b[3]-b[1]); ctx.fillStyle=color; ctx.fillText(String(i+1), b[0]+2, b[1]-3); });
+      V.boxesFor(team, cal.rects, n, c.width, c.height).forEach((b,i)=>{ ctx.strokeRect(b[0],b[1],b[2]-b[0],b[3]-b[1]); ctx.fillStyle=color; ctx.fillText(String(i+1), b[0]+2, b[1]-3); });
       ctx.setLineDash([]);
     }
   }
@@ -2154,271 +627,133 @@ $('#calReset').onclick = ()=>{ cal.rects={}; cal.step=0; drawCal(); };
 $('#calZoom').onchange = drawCal; $('#calSlots').onchange = drawCal;
 $('#calCancel').onclick = ()=>$('#calModal').classList.remove('open');
 $('#calSave').onclick = ()=>{
-  cfg.rects = cal.rects; cfg.slots = +$('#calSlots').value;
-  cfg.rectsBy = Object.assign({}, cfg.rectsBy, {[cfg.slots]: cal.rects}); saveCfg();
-  resizeSlots(cfg.slots);
   $('#calModal').classList.remove('open');
-  autoLoc = null; // 刚手动框好的，这张截图就按手动的来；下一张截图还是先自动找
-  autoMe(); renderPreview(); runRecognize(false);
+  Ss.saveRects(cal.rects, +$('#calSlots').value);
 };
 window.addEventListener('resize', ()=>{ if($('#calModal').classList.contains('open')) drawCal(); });
-/* 键盘：Esc 关闭弹层；校准时 Ctrl+Z 撤销、Enter 保存 */
-document.addEventListener('keydown', e=>{
-  const calOpen = $('#calModal').classList.contains('open'), setOpen = $('#setModal').classList.contains('open');
-  if(e.key==='Escape'){
-    if(picker.open) closePicker();
-    else if($('#poolModal').classList.contains('open')) $('#poolClose').click();
-    else if(mapPicker.open) closeMapPicker();
-    else if(cardHero) closeCard();
-    else if(setOpen) $('#setClose').click();
-    else if(calOpen) $('#calCancel').click();
-    return;
-  }
-  if(calOpen && (e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='z'){ e.preventDefault(); $('#calUndo').click(); }
-  else if(calOpen && e.key==='Enter' && !$('#calSave').disabled && !e.target.closest('select')){ e.preventDefault(); $('#calSave').click(); }
-});
-$('#setModal').addEventListener('click', e=>{ if(e.target===e.currentTarget) $('#setClose').click(); });
 
-/* ---------- 其它按钮 ---------- */
-document.querySelectorAll('#roleSeg button').forEach(b=>b.onclick=()=>{ cfg.role=b.dataset.role; saveCfg(); renderRecs(); });
-$('#exclAllies').checked = cfg.excl;
-$('#exclAllies').onchange = e=>{ cfg.excl = e.target.checked; saveCfg(); renderRecs(); };
-$('#fillNeed').checked = cfg.fill;
-$('#fillNeed').onchange = e=>{ cfg.fill = e.target.checked; saveCfg(); renderRecs(); };
-$('#btnCal').onclick = openCal;
-$('#btnRerun').onclick = ()=>{ if(!src) return toast('还没有截图'); if(!tplCount() && !useBuiltin()) return toast('还没学过头像，先在格子里选一次英雄'); runRecognize(true); };
-$('#btnSwap').onclick = ()=>{ closePicker(); [state.ally, state.enemy] = [state.enemy, state.ally]; state.me = -1; swapLog.length = 0;
-  state.ally.concat(state.enemy).forEach(s=>{ s.swapFrom = ''; }); state.meManual = false; renderAll(); toast('已交换我方和敌方'); };
-$('#btnLearnAll').onclick = ()=>{
-  let n = 0;
-  state.ally.concat(state.enemy).forEach(s=>{ if(s.hero && s.thumb && !s.dead && !s.unknown && learn(s.hero, s.thumb)) n++; });
-  saveTemplates(); toast(n ? `新记住 ${n} 个头像` : '没有需要新记的头像');
-};
-/** 切换 5v5 / 6v6：两种模式记分板布局不同，手动校准的头像位置分开保存 */
-function switchSlots(n){
-  cfg.rectsBy = Object.assign({}, cfg.rectsBy, {[cfg.slots]: cfg.rects});
-  cfg.slots = n; cfg.rects = cfg.rectsBy[n] || null; saveCfg();
-  resizeSlots(n);
+/* ---------- 设置抽屉 ---------- */
+function openSettings(){
+  ui.card.close(); ui.picker.close();
+  $('#dataUrl').value = cfg.dataUrl; $('#autoRoster').checked = cfg.autoRoster;
+  $('#autoLocOn').checked = Ss.useAutoLoc(); $('#builtinOn').checked = V.useBuiltin();
+  updateTplBadge(); renderSetPool(); renderClip(); renderWatch();
+  $('#setDrawer').classList.add('open'); $('#setDrawer').setAttribute('aria-hidden', 'false'); $('#scrim').classList.add('open');
 }
-function setMode(n){
-  if(n === cfg.slots) return;
-  closePicker();
-  switchSlots(n); locate(); renderPreview();
-  if(src && hasBoxes()) runRecognize(true); else renderAll();
-  if(cardHero) openCard(cardHero); // 卡片里的改动按模式区分，跟着刷新
-  toast(`已切换到 ${n}v${n}` + (hasBoxes() || useAutoLoc() ? '' : '，粘贴截图后需要先框一次头像位置'));
-}
-document.querySelectorAll('#modeSeg button').forEach(b=>b.onclick=()=>setMode(+b.dataset.n));
-$('#btnClear').onclick = ()=>{ curShot = null; histBreak = true; state.ally = makeSlots(cfg.slots); state.enemy = makeSlots(cfg.slots); state.me = -1; swapLog.length = 0; state.meManual = false; src = null; renderPreview(); renderAll(); };
-/* ---------- 英雄池 ---------- */
-/** 点一下：在池里 → 移出（自动进来的记为“排除”）；不在池里 → 加入（取消排除；不够自动的记为手动加入） */
-function togglePool(id){
-  const drop = x => x !== id;
-  if(inPool(id)){ cfg.pool = cfg.pool.filter(drop); if(autoIn(id)) cfg.poolNo = cfg.poolNo.concat(id); }
-  else{ cfg.poolNo = cfg.poolNo.filter(drop); if(!autoIn(id)) cfg.pool = cfg.pool.concat(id); }
-  if(!poolIds().length) cfg.poolOnly = false;
-  saveCfg(); renderRecs(); renderCardPool();
-  if($('#poolModal').classList.contains('open')) renderPool();
-}
-function renderPool(){
-  const f = famStats();
-  let html = '';
-  for(const role of ROLE_ORDER){
-    // 常玩的排前面，其余按名字
-    const list = HEROES.filter(h=>h.role===role).sort((a,b)=>(f.fam[b.id]||0)-(f.fam[a.id]||0) || a.cn.localeCompare(b.cn,'zh'));
-    const n = list.filter(h=>inPool(h.id)).length;
-    html += `<div class="pgroup">${ROLE_CN[role]}${n?` · ${n}`:''}</div><div class="pgrid">`
-      + list.map(h=>{
-        const g = f.games[h.id] || 0, on = inPool(h.id);
-        const cls = [h.role, on ? 'on' : '', on && autoIn(h.id) && !manualIn(h.id) ? 'auto' : '', excluded(h.id) && autoIn(h.id) ? 'no' : ''].filter(Boolean).join(' ');
-        const tip = `${h.en||h.cn}${g ? ` · 截图里用过 ${g} 局` : ''}${f.fam[h.id] ? ` · 熟练度 ${f.fam[h.id].toFixed(1)}` : ''}`;
-        return `<button class="${cls}" data-pool="${h.id}" title="${esc(tip)}">${g ? `<span class="gn">${g}局</span>` : ''}${esc(h.cn)}</button>`;
-      }).join('') + '</div>';
-  }
-  $('#poolList').innerHTML = html;
-  const np = poolIds().length, na = poolIds().filter(id=>autoIn(id) && !manualIn(id)).length;
-  $('#poolCount').textContent = np ? `英雄池 ${np} 名（自动 ${na}，手动 ${np - na}）` : '英雄池还是空的';
-  const recent = hist.games.filter(g=>g.shots.length).slice(-5).reverse().map(g=>{
-    const sh = gameShares(g.shots);
-    return Object.keys(sh).sort((a,b)=>sh[b]-sh[a]).map(h=>`${H[h] ? esc(H[h].cn) : esc(h)}${Object.keys(sh).length > 1 ? ' ' + Math.round(sh[h]*100) + '%' : ''}`).join(' / ');
-  });
-  $('#histStat').innerHTML = f.n
-    ? `已记录 <b>${f.n}</b> 局${f.n < HIST_MIN ? `（满 ${HIST_MIN} 局才开始自动加英雄池）` : ''}。最近几局：${recent.join('；')}`
-    : '还没有记录：粘贴记分板截图、网页认出「我」那一行（或者你手动标「我」）后，就会开始记。';
-}
-function openPool(){ closePicker(); renderPool(); $('#poolModal').classList.add('open'); }
-$('#btnPool').onclick = openPool;
-$('#poolList').addEventListener('click', e=>{ const b = e.target.closest('button[data-pool]'); if(b) togglePool(b.dataset.pool); });
-$('#poolClear').onclick = ()=>{
-  if(!(cfg.pool.length || cfg.poolNo.length) || !confirm('确定清掉手动加入和排除的英雄吗？截图里记下的游戏记录不受影响。')) return;
-  cfg.pool = []; cfg.poolNo = []; if(!poolIds().length) cfg.poolOnly = false;
-  saveCfg(); renderPool(); renderRecs(); renderCardPool();
-};
-$('#histClear').onclick = ()=>{
-  if(!famStats().n || !confirm(`确定删掉截图里记下的 ${famStats().n} 局游戏记录吗？删掉后无法恢复，自动进英雄池的英雄也会跟着没了。`)) return;
-  hist.games = []; curShot = null; saveHist();
-  if(!poolIds().length) cfg.poolOnly = false;
-  saveCfg(); renderPool(); renderRecs(); renderCardPool();
-};
-$('#famOn').onchange = e=>{ cfg.famOn = e.target.checked; saveCfg(); renderRecs(); };
-$('#poolClose').onclick = ()=>$('#poolModal').classList.remove('open');
-$('#poolModal').addEventListener('click', e=>{ if(e.target===e.currentTarget) $('#poolClose').click(); });
-$('#poolOnly').onchange = e=>{
-  if(e.target.checked && !poolIds().length){ e.target.checked = false; toast('英雄池还是空的：多截几局图会自动攒，也可以先手动选'); openPool(); return; }
-  cfg.poolOnly = e.target.checked; saveCfg(); renderRecs();
-};
-$('#synOn').onchange = e=>{ cfg.synOn = e.target.checked; saveCfg(); renderRecs(); };
-$('#tierOn').onchange = e=>{ cfg.tierOn = e.target.checked; saveCfg(); renderRecs(); };
-$('#styleOn').onchange = e=>{ cfg.styleOn = e.target.checked; saveCfg(); renderRecs(); };
-$('#btnSettings').onclick = ()=>{ $('#dataUrl').value = cfg.dataUrl; $('#autoRoster').checked = cfg.autoRoster; updateTplBadge(); $('#setModal').classList.add('open'); };
-$('#setClose').onclick = ()=>{
+function closeSettings(){
+  if(!$('#setDrawer').classList.contains('open')) return;
   cfg.dataUrl = $('#dataUrl').value.trim(); cfg.autoRoster = $('#autoRoster').checked; saveCfg();
-  $('#setModal').classList.remove('open');
-};
+  $('#setDrawer').classList.remove('open'); $('#setDrawer').setAttribute('aria-hidden', 'true'); $('#scrim').classList.remove('open');
+}
+function renderSetPool(){
+  const f = Hs.famStats();
+  $('#setPoolStat').textContent = `${ui.poolCountText()}；截图里记下了 ${f.n} 局你用的英雄。`;
+}
+$('#btnSettings').onclick = openSettings;
+$('#setClose').onclick = closeSettings;
+$('#scrim').onclick = closeSettings;
+$('#btnCal').onclick = openCal;
+$('#btnPool2').onclick = ()=>{ closeSettings(); openPool(); };
 $('#btnFetchData').onclick = async ()=>{
   cfg.dataUrl = $('#dataUrl').value.trim(); saveCfg();
   if(!cfg.dataUrl){ $('#dataStatus').textContent = '先填地址'; return; }
   $('#dataStatus').textContent = '获取中…';
-  if(await loadRemoteData()) renderAll();
+  await D.loadRemoteData();
 };
+$('#autoLocOn').onchange = e=>Ss.setAutoLoc(e.target.checked);
+$('#builtinOn').onchange = async e=>{ await V.setBuiltin(e.target.checked); renderAll(); };
 $('#btnExport').onclick = ()=>{
-  const blob = new Blob([JSON.stringify({app:'OWPick', version:1, cfg:{slots:cfg.slots, rects:cfg.rects}, templates:templates.map(t=>({hero:t.hero,url:t.url,v:t.v}))})], {type:'application/json'});
+  const blob = new Blob([V.exportJson()], {type:'application/json'});
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'owpick-templates.json'; a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href), 1000);
-};
-$('#autoLocOn').checked = useAutoLoc();
-$('#autoLocOn').onchange = e=>{
-  cfg.autoLoc = e.target.checked; saveCfg(); locate(); renderPreview();
-  if(src && hasBoxes()) runRecognize(true);
-};
-$('#builtinOn').checked = useBuiltin();
-$('#builtinOn').onchange = async e=>{
-  cfg.builtin = e.target.checked; saveCfg(); tplCache = null;
-  if(cfg.builtin) await loadBuiltin();
-  updateTplBadge(); renderAll();
 };
 $('#btnImport').onclick = ()=>$('#importInput').click();
 $('#importInput').onchange = async e=>{
   const f = e.target.files[0]; e.target.value = ''; if(!f) return;
   try{
     const d = JSON.parse(await f.text());
-    if(d.app!=='OWPick' || !Array.isArray(d.templates)) throw 0;
-    const have = new Set(templates.map(t=>t.url));
-    const add = await loadTemplates(d.templates.filter(t=>t && t.hero && t.url && !have.has(t.url)));
-    templates.push(...add); saveTemplates(); purgeUnknown();
+    const n = await V.importData(d);
     if(d.cfg && d.cfg.rects && confirm('文件里还有头像位置校准，要一起导入吗？（分辨率和界面一样时才有用）')){
-      cfg.rects = d.cfg.rects; cfg.slots = d.cfg.slots||5; saveCfg(); resizeSlots(cfg.slots); renderPreview();
+      cfg.rects = d.cfg.rects; cfg.slots = d.cfg.slots||5; saveCfg(); Ss.resizeSlots(cfg.slots); renderGuide();
     }
-    toast(`导入了 ${add.length} 个头像模板`); renderAll();
+    toast(`导入了 ${n} 个头像模板`); renderAll();
   }catch{ toast('不是有效的 OWPick 模板文件'); }
 };
 $('#btnWipeOld').onclick = ()=>{
-  const n = templates.filter(t=>!t.v).length;
+  const n = V.tplStats().old;
   if(!n || !confirm(`确定清掉 ${n} 个旧版网页学的头像模板吗？新学的和内置模板不受影响，清掉后无法恢复（除非你导出过）。`)) return;
-  templates = templates.filter(t=>t.v); saveTemplates(); toast(`已清掉 ${n} 个旧版模板`);
+  V.wipeOld(); toast(`已清掉 ${n} 个旧版模板`);
 };
 $('#btnWipe').onclick = ()=>{
   if(!confirm('确定清空所有已学的头像模板吗？清空后无法恢复（除非你导出过）。')) return;
-  templates = []; saveTemplates(); toast('已清空自己学的模板（内置模板不受影响）');
+  V.wipeAll(); toast('已清空自己学的模板（内置模板不受影响）');
 };
+
+/* ---------- 英雄池弹窗 ---------- */
+function renderPool(){
+  $('#poolList').innerHTML = ui.poolGridHtml();
+  $('#poolCount').textContent = ui.poolCountText();
+  $('#histStat').innerHTML = ui.histStatHtml('网页');
+}
+function openPool(){ ui.picker.close(); renderPool(); $('#poolModal').classList.add('open'); }
+$('#btnPool').onclick = openPool;
+$('#poolList').addEventListener('click', e=>{ const b = e.target.closest('button[data-pool]'); if(b) Hs.togglePool(b.dataset.pool); });
+$('#poolClear').onclick = ()=>{
+  if(!(cfg.pool.length || cfg.poolNo.length) || !confirm('确定清掉手动加入和排除的英雄吗？截图里记下的游戏记录不受影响。')) return;
+  Hs.clearManual();
+};
+$('#histClear').onclick = ()=>{
+  if(!Hs.famStats().n || !confirm(`确定删掉截图里记下的 ${Hs.famStats().n} 局游戏记录吗？删掉后无法恢复，自动进英雄池的英雄也会跟着没了。`)) return;
+  Hs.clearHist();
+};
+$('#poolClose').onclick = ()=>$('#poolModal').classList.remove('open');
+$('#poolModal').addEventListener('click', e=>{ if(e.target===e.currentTarget) $('#poolClose').click(); });
+
+/* ---------- 其它按钮 ---------- */
+document.querySelectorAll('#roleSeg button').forEach(b=>b.onclick=()=>{ cfg.role=b.dataset.role; saveCfg(); renderRecs(); });
+$('#btnMap').onclick = e=>ui.mapPicker.toggle(e.currentTarget);
+ui.bindPrefs($('#prefGrid'));
+$('#btnRerun').onclick = ()=>{ if(!Ss.src) return toast('还没有截图'); if(!V.tplCount() && !V.useBuiltin()) return toast('还没学过头像，先在格子里选一次英雄'); Ss.rerun(); };
+$('#btnSwap').onclick = ()=>{ ui.picker.close(); Ss.swapTeams(); toast('已交换我方和敌方'); };
+$('#btnLearnAll').onclick = ()=>{ const n = Ss.learnAll(); toast(n ? `新记住 ${n} 个头像` : '没有需要新记的头像'); };
+$('#btnClear').onclick = ()=>Ss.clearLineup();
+function setMode(n){
+  if(n === cfg.slots) return;
+  ui.picker.close();
+  Ss.setMode(n);
+  toast(`已切换到 ${n}v${n}` + (Ss.hasBoxes() || Ss.useAutoLoc() ? '' : '，粘贴截图后需要先框一次头像位置'));
+}
+document.querySelectorAll('#modeSeg button').forEach(b=>b.onclick=()=>setMode(+b.dataset.n));
+/* 键盘：Esc 关闭弹层；校准时 Ctrl+Z 撤销、Enter 保存 */
+document.addEventListener('keydown', e=>{
+  const calOpen = $('#calModal').classList.contains('open');
+  if(e.key==='Escape'){
+    if(ui.picker.isOpen) ui.picker.close();
+    else if($('#poolModal').classList.contains('open')) $('#poolClose').click();
+    else if(ui.mapPicker.isOpen) ui.mapPicker.close();
+    else if(ui.card.hero) ui.card.close();
+    else if($('#setDrawer').classList.contains('open')) closeSettings();
+    else if(calOpen) $('#calCancel').click();
+    return;
+  }
+  if(calOpen && (e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='z'){ e.preventDefault(); $('#calUndo').click(); }
+  else if(calOpen && e.key==='Enter' && !$('#calSave').disabled && !e.target.closest('select')){ e.preventDefault(); $('#calSave').click(); }
+});
 
 /* ---------- 启动 ---------- */
 (async function init(){
-  if(!useData(window.OWPICK_DATA, '本地')){
-    const cached = store.get('owpick.remoteData', null);
-    if(!useData(cached, '在线缓存')){
-      $('#dataBadge').textContent = '没有找到 data.js，请先运行 update_data.py';
-      DATA = {heroes:[], matrix:[], estimated:[]};
-    }
-  }
-  templates = await loadTemplates(store.get('owpick.templates', []));
-  tplCache = null; updateTplBadge();
-  const oldTpl = templates.filter(t=>!t.v).length;
-  if(oldTpl && !cfg.oldTplNoticed){ // 只提醒一次
-    cfg.oldTplNoticed = true; saveCfg();
-    setTimeout(()=>toast(`头像定位改进了：以前学的 ${oldTpl} 个模板位置可能偏一点，识别不准可以在设置里“只清旧版模板”`), 1500);
-  }
-  restoreLineup();
-  renderAll();
-  // 在线数据放到后台，网络慢也不影响先用起来
-  if(cfg.dataUrl) loadRemoteData().then(ok=>{ if(ok){ renderAll(); setFoot(); } });
-  setFoot();
-  checkRoster();
+  const r = await Ss.init();
+  if(r.oldTpl) setTimeout(()=>toast(`头像定位改进了：以前学的 ${r.oldTpl} 个模板位置可能偏一点，识别不准可以在设置里“只清旧版模板”`), 1500);
+  renderGuide();
   restoreWatch();
   clip.ready = true; renderClip(); pollClip();
-  // 内置模板放到浏览器空闲时再加载，不拖慢打开页面
-  if(useBuiltin()) (window.requestIdleCallback || setTimeout)(()=>loadBuiltin().then(renderAll), {timeout:3000});
 })();
-function setFoot(){
-  $('#footNote').textContent = `克制分数来自 ${DATA.source||'本地数据'}：正数表示前者克后者，按真实对局里的单挑和团战结果统计，仅供参考。`
-    + (has6() ? ' 5v5 和 6v6 各用各自的克制表（6v6 样本不够的组合用 5v5 的）。' : ' 6v6 暂时用的是 5v5 的克制表。')
-    + (STATS ? ' 版本强度来自 Counterwatch 梯队榜。阵容风格是经验分。' : '') + (DATA.estimated&&DATA.estimated.length ? ` ${DATA.estimated.map(id=>H[id]?.cn).join('、')} 的样本还不够，用的是按技能估算的值。` : '');
-}
 
-/* ---------- 桌面版对接 ----------
-   desktop/ 里的 Electron 小程序在后台打开这个网页：游戏里按 Tab+P 截图后把图片传进来（owDesk.onShot），
-   识别完把“该选谁”的摘要传回去（owDesk.summary），由它画在游戏画面上。普通浏览器里 window.owDesk 不存在，这段不起作用 */
-if(window.owDesk){
-  document.documentElement.classList.add('desk');
-  window.owDesk.onShot(async bytes=>{
-    const ok = await takeImage(new Blob([bytes], {type:'image/png'}), '这张截图');
-    if(!ok) window.owDesk.noBoard();
-  });
-}
-/** 叠加层要显示的内容：选什么（优先英雄池里的）、要不要换、重点针对谁、胜率 */
-function deskSummary(){
-  const ctx = recCtx(), mine = myHero(), taken = new Set(ctx.mates);
-  const needs = allyNeeds();
-  const needRoles = needs ? ROLE_ORDER.filter(r=>needs[r] > 0) : [];
-  const role = mine ? H[mine].role : needRoles.length === 1 ? needRoles[0] : cfg.role !== 'all' ? cfg.role : 'all';
-  const base = HEROES.filter(h=>(role==='all' || h.role===role) && !taken.has(h.id));
-  const mineIds = base.filter(h=>inPool(h.id));
-  const usePool = mineIds.length >= 2;   // 英雄池里这个位置至少有 2 个才只在池里挑，不然推荐太单调
-  const rows = (usePool ? mineIds : base).map(h=>evalHero(h.id, ctx)).filter(r=>r.known>0).sort((a,b)=>b.score-a.score);
-  const names = list => list.map(p=>H[p[0]].cn);
-  const picks = rows.slice(0, 3).map(r=>{
-    const st = heroStat(r.h.id);
-    return {cn:r.h.cn, role:r.h.role, score:+r.score.toFixed(1), tier: st && st.t || '', cur: r.h.id === mine,
-      games: famStats().games[r.h.id] || 0, pool: inPool(r.h.id),
-      good: names(r.parts.filter(p=>p[1]>=2).sort((a,b)=>b[1]-a[1]).slice(0,2)),
-      bad: names(r.parts.filter(p=>p[1]<=-2).sort((a,b)=>a[1]-b[1]).slice(0,1)),
-      map: r.mb ? +r.mb.toFixed(1) : 0};
-  });
-  let swap = null;
-  if(mine && ctx.enemies.length){
-    const cur = evalHero(mine, ctx), best = rows.find(r=>r.h.id !== mine);
-    const d = best ? best.score - cur.score : 0;
-    swap = !cur.known ? {kind:'stay', text:`${H[mine].cn} 暂时没有克制数据`}
-      : best && d >= SWAP_MIN ? {kind:'go', text:`建议换成 ${best.h.cn}（+${d.toFixed(1)}）`}
-      : best && d > 0 ? {kind:'stay', text:`${H[mine].cn} 和最好的只差 ${d.toFixed(1)} 分，按手感来`}
-      : {kind:'stay', text:`不用换，${H[mine].cn} 就是最合适的`};
-  }
-  // 威胁最大的敌人：对我方每个人的克制分之和
-  const allies = state.ally.map(s=>s.hero).filter(x=>H[x]);
-  let focus = null;
-  if(allies.length) for(const e of new Set(ctx.enemies)){
-    let t = 0; const hits = [];
-    for(const a of allies){ const v = M(e, a); if(v!=null){ t += v; if(v >= 2) hits.push(a); } }
-    if(t >= 3 && (!focus || t > focus.t)) focus = {t, cn:H[e].cn, hits: hits.map(a=>H[a].cn)};
-  }
-  const m = matchup();
-  return {
-    mode: cfg.slots, map: curMap() ? curMap().cn : '', win: m ? Math.round(m.win) : null,
-    enemies: ctx.enemies.map(e=>({cn:H[e].cn, role:H[e].role})),
-    me: mine ? {cn:H[mine].cn, role:H[mine].role} : null,
-    roleCn: role === 'all' ? '全部' : ROLE_CN[role], usePool, picks, swap,
-    focus: focus && {cn:focus.cn, hits:focus.hits},
-    check: state.ally.concat(state.enemy).filter(needsCheck).length,
-    famN: famStats().n,
-  };
-}
-function deskPush(){
-  if(!window.owDesk) return;
-  try{ window.owDesk.summary(deskSummary()); }catch(e){ console.error(e); }
-}
-
-/* 测试用 */
-window.OWPick = {hist, famStats, gameShares, histNewShot, noteMe, deskSummary, poolIds, famBonus,state, cfg, get templates(){return templates;}, setSource, recognizeAll, renderAll, learn, saveTemplates, M, S, detectMe, evalHero, recCtx, matchup, detectSwaps, heroStat, teamStyle, swapLog};
+/* 测试用（成员名不要改，测试脚本靠它） */
+window.OWPick = {hist:Hs.hist, famStats:Hs.famStats, gameShares:Hs.gameShares, histNewShot:Hs.histNewShot, noteMe:Hs.noteMe, deskSummary:R.deskSummary,
+  poolIds:Hs.poolIds, famBonus:Hs.famBonus, state:Ss.state, cfg, get templates(){ return V.templates; }, setSource:Ss.setSource, recognizeAll:Ss.recognizeAll,
+  renderAll:()=>{ Ss.commit(); renderAll(); }, learn:V.learn, saveTemplates:V.saveTemplates, M:D.M, S:D.S, detectMe:boxes=>V.detectMe(boxes), evalHero:R.evalHero, recCtx:R.recCtx,
+  matchup:R.matchup, detectSwaps:Ss.detectSwaps, heroStat:D.heroStat, teamStyle:D.teamStyle, swapLog:Ss.swapLog};
 </script>
 </body>
 </html>

@@ -1,0 +1,261 @@
+/* OWPick 共用界面 · 把核心算出来的结果画成 HTML（推荐、换人建议、这局形势、逐个应对、阵容格子、提示条）。
+   网页版和桌面版主界面都用；页面只负责布局和把这些放进自己的容器里 */
+'use strict';
+(function(){
+const OW = window.OW;
+const {esc, cfg, fmt, ROLE_CN} = OW.util;
+const D = OW.data, H = D.H, R = OW.recommend, Hs = OW.history, Ss = OW.session, V = OW.vision;
+const $ = s => document.querySelector(s);
+const ui = OW.ui = OW.ui || {};
+
+/* ---------- 提示条 ---------- */
+let toastEl = null, toastTimer = 0;
+function toast(msg, more){
+  if(!toastEl){ toastEl = document.createElement('div'); toastEl.id = 'owToast'; toastEl.setAttribute('role', 'status'); document.body.appendChild(toastEl); }
+  const t = toastEl;
+  if(more && t.classList.contains('show') && t.textContent) msg = t.textContent + '；' + msg;
+  t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>t.classList.remove('show'), Math.max(2600, msg.length*110));
+  return msg;
+}
+
+/* ---------- 小部件 ---------- */
+function chip(id, cls, val, unit=''){
+  const h = H[id]; if(!h) return '';
+  const v = val!=null ? ` ${val>0?'+':''}${val.toFixed(1)}${unit}` : '';
+  return `<span class="chip ${cls||''}" data-hero="${id}" title="查看 ${esc(h.cn)} 简介"><span class="dot" style="background:var(--${h.role})"></span>${esc(h.cn)}${v}</span>`;
+}
+/** 梯队小标签：S / A / B …，悬停看胜率和出场率 */
+function tierTag(id){
+  const st = D.heroStat(id); if(!st || !st.t) return '';
+  return `<span class="tag tier t-${st.t}" title="${D.statMode(id)} 胜率 ${st.wr.toFixed(1)}%${st.pr!=null?` · 出场率 ${st.pr}%`:''} · Counterwatch 梯队（场次少的已向 50% 收缩）">${st.t}</span>`;
+}
+/** 推荐里英雄名后面的小标签：常玩 N 局 / 英雄池 */
+function poolTag(id, fb){
+  if(!Hs.inPool(id)) return '';
+  const n = Hs.famStats().games[id] || 0;
+  const title = (n ? `截图里记下你用过 ${n} 局` : '你手动加进英雄池的') + (fb ? `，熟练度加分 ${fmt(fb)}` : '');
+  return `<span class="tag pool" title="${title}">★ ${n ? '常玩 ' + n + ' 局' : '英雄池'}</span>`;
+}
+function recentTag(id){
+  const ps = D.modePatches(id).filter(p=>p.k==='balance' && D.daysAgo(p.d) <= D.RECENT_DAYS);
+  if(!ps.length) return '';
+  const d = ps.reduce((s,p)=>s+D.patchDir(p), 0);
+  const [cls, txt] = d>0 ? ['up','近期加强'] : d<0 ? ['down','近期削弱'] : ['','近期调整'];
+  return `<span class="tag patch ${cls}" title="${ps[0].d} 平衡性改动，点名字看详情">${txt}</span>`;
+}
+/** 推荐列表里的一行简要：小 / 大威能各选哪个 */
+function perkLine(id){
+  const plan = R.perkPlan(id); if(!plan || !plan.some(t=>t.best)) return '';
+  return `<div class="perkline small" data-hero="${id}" title="点开看威能说明和理由"><span class="muted">威能</span>`
+    + plan.map(t=>`<span class="pk">${t.tier==='minor'?'小':'大'}：${!t.best ? '—' : t.close ? '<span class="muted">均可</span>' : `<b>${esc(t.best.cn)}</b>`}</span>`).join('') + '</div>';
+}
+/** 一行理由：本图胜率、版本强度、风格、克制谁、怕谁、和哪个队友搭 */
+function reasonChips(r, maxEach=99){
+  const good = r.parts.filter(p=>p[1]>=2).sort((a,b)=>b[1]-a[1]).slice(0, maxEach);
+  const bad = r.parts.filter(p=>p[1]<=-2).sort((a,b)=>a[1]-b[1]).slice(0, maxEach);
+  const sg = r.syn.filter(p=>Math.abs(p[1])>=0.8).sort((a,b)=>b[1]-a[1]);
+  const out = [];
+  if(r.mb) out.push(`<span class="chip map ${r.mb<0?'neg':''}" title="这个英雄在本图的胜率比它平时${r.mb>0?'高':'低'} ${Math.abs(r.mb).toFixed(1)} 个百分点（已按场次打折），推荐分 ${fmt(r.mb*D.MAP_W)}">本图胜率 ${fmt(r.mb)}%</span>`);
+  if(Math.abs(r.tb) >= 1.5) out.push(`<span class="chip ${r.tb>0?'good':'bad'}" title="这个英雄当前版本的整体胜率 ${r.st.wr.toFixed(1)}%，比 50% ${r.tb>0?'高':'低'} ${Math.abs(r.tb).toFixed(1)} 个百分点，推荐分 ${fmt(r.tb*R.TIER_W)}">版本${r.tb>0?'强势':'弱势'} ${fmt(r.tb)}%</span>`);
+  if(Math.abs(r.se) >= 0.3 && r.sm >= 0){
+    const m = D.heroStyle(r.h.id), i = m.indexOf(Math.max(...m));
+    out.push(`<span class="chip ${r.se>0?'good':'bad'}" title="按阵容风格的猜拳关系（消耗克推进、推进克突进、突进克消耗），这个英雄偏${D.STYLE_CN[i]}，对面偏${D.STYLE_CN[r.sm]}，推荐分 ${fmt(r.se*R.STYLE_W)}">${r.se>0?'风格克':'风格被克'} · 对面${D.STYLE_SHORT[r.sm]}</span>`);
+  }
+  if(good.length) out.push('<span class="small muted">克制</span>' + good.map(p=>chip(p[0],'good',p[1])).join(''));
+  if(bad.length) out.push('<span class="small muted">怕</span>' + bad.map(p=>chip(p[0],'bad',p[1])).join(''));
+  if(sg.length) out.push(`<span class="small muted" title="同队时比各自平时多赢 / 少赢的百分点，推荐分合计 ${fmt(r.sy*R.SYN_W)}">搭档</span>` + sg.map(p=>chip(p[0], p[1]>0?'good':'bad', p[1], '%')).join(''));
+  return out.join(' ') || '<span class="small muted">没有明显的克制、被克或搭配</span>';
+}
+
+/* ---------- 阵容格子 ---------- */
+const TEAM_CN = {ally:'我方', enemy:'敌方'};
+/** 画一队的格子到 el 里，返回这一队标题旁边的提示文字 {text, warn}。
+   opts.learnWord：提示里怎么称呼自己（网页 / 桌面版） */
+function renderTeam(el, team, opts={}){
+  const state = Ss.state, word = opts.word || '网页';
+  el.innerHTML = '';
+  state[team].forEach((s,i)=>{
+    const h = H[s.hero];
+    const div = document.createElement('div');
+    const isMe = team==='ally' && state.me===i;
+    div.className = 'slot' + (h ? ' '+h.role : '') + (Ss.needsCheck(s) ? ' need' : '') + (isMe ? ' self' : '');
+    const thumb = s.thumbUrl ? `<img class="thumb" src="${s.thumbUrl}" alt="">` : `<div class="thumb">${i+1}</div>`;
+    let conf = '';
+    if(s.manual && s.hero) conf = '<span class="conf man">手动</span>';
+    else if(s.kept && s.hero) conf = s.sure ? '<span class="conf hi" title="上一张截图这一格就是它，阵亡头像四个角看着也像">阵亡 · 沿用上次</span>' : '<span class="conf lo">阵亡 · 沿用上次，请确认</span>';
+    else if(s.guessed && s.hero) conf = '<span class="conf lo" title="阵亡头像中间被挡住，按四个角猜的">阵亡 · 猜的，请确认</span>';
+    else if(s.score!=null && s.hero) conf = `<span class="conf ${s.sure?'hi':'lo'}">相似度 ${Math.round(s.score*100)}%${s.sure?'':' · 请确认'}</span>`;
+    else if(s.unknown && !s.manual) conf = '<span class="conf">未知（还没露面）</span>';
+    else if(s.thumbUrl && !s.manual) conf = `<span class="conf lo">${s.dead?'阵亡 · 请手动选择':V.tplCount()?'没认出来，请选择':'还没学过，请选择'}</span>`;
+    else conf = '<span class="conf"></span>';
+    if(s.swapFrom && H[s.swapFrom] && h){ div.className += ' swapped'; conf = `<span class="conf sw" title="上一张截图这一格是 ${esc(H[s.swapFrom].cn)}">刚换：${esc(H[s.swapFrom].cn)} →</span>`; }
+    div.innerHTML = thumb + `<button class="pick${h?'':' empty'}" aria-label="${TEAM_CN[team]}第${i+1}位">${h?esc(h.cn):'选择英雄'}</button>` + conf
+      + (h ? `<button class="info" data-hero="${h.id}" title="${esc(h.cn)} 简介">i</button>` : '')
+      + (team==='ally' ? `<button class="me${isMe?' on':''}" title="${isMe ? (state.meManual ? '这是你（手动标的），点一下取消' : '这是你（从截图里高亮的那行认出来的），点一下取消') : '标记这一格是你自己，会给出换人建议'}">我</button>` : '');
+    div.querySelector('.pick').addEventListener('click', e=>ui.picker.toggle(team, i, e.currentTarget));
+    if(team==='ally') div.querySelector('.me').addEventListener('click', ()=>Ss.toggleMe(i));
+    el.appendChild(div);
+  });
+  const need = state[team].filter(Ss.needsCheck).length;
+  const text = need ? `${need} 个需要确认，点格子改正，${word}会记住这个头像`
+    : team==='enemy' ? '点格子选择或改正英雄'
+    : state.me < 0 && state.ally.some(x=>H[x.hero]) ? '点格子右上角的「我」标出自己，可以看换人建议' : '';
+  return {text, warn: need > 0};
+}
+
+/* ---------- 推荐列表 ---------- */
+/** res = OW.recommend.recList() 的结果 */
+function recRowsHtml(res, limit=8){
+  const DATA = D.DATA;
+  return res.rows.slice(0, limit).map((r,i)=>{
+    const id = r.h.id;
+    const est = DATA.estimated && DATA.estimated.includes(id) ? ' <span class="small muted">(估算)</span>' : '';
+    return `<div class="rec"><div class="rank">${i+1}</div>
+      <div><span class="hname" data-hero="${id}" title="查看简介">${esc(r.h.cn)}</span> <span class="small muted">${ROLE_CN[r.h.role]}</span>${tierTag(id)}${est}${id===res.mine?'<span class="tag cur">你在用</span>':''}${poolTag(id, r.fb)}${recentTag(id)}${res.needs ? (res.needs[r.h.role]>0 ? '<span class="tag need">补位</span>' : '<span class="tag full">'+ROLE_CN[r.h.role]+'已满</span>') : ''}</div>
+      <div class="score ${r.score>=0?'pos':'neg'}">${fmt(r.score)}</div>
+      <div class="chips">${reasonChips(r)}</div>${perkLine(id)}</div>`;
+  }).join('') || `<p class="muted">${Hs.poolOn() ? '英雄池里没有这个位置的英雄，点「英雄池」添加，或者取消「只看我的英雄池」。' : '这个位置没有可推荐的英雄。'}</p>`;
+}
+/** 逐个应对 */
+function threatsHtml(t){
+  return t.list.map(x=>{
+    const focus = x.focus ? '<span class="tag focus" title="对我方威胁最大：优先集火，或者换上克它的英雄">重点针对</span>' : '';
+    const threat = x.n ? `<span class="threat ${x.t>0?'neg':'pos'}" title="它对我方每个人的克制分加起来：越大越难打">威胁 ${fmt(x.t)}</span>` : '';
+    return `<div class="ans">${chip(x.e)}${threat}${focus}${x.hits.length ? ' <span class="small muted">克 我方</span>' + x.hits.map(p=>chip(p[0],'bad',p[1])).join('') : ''}
+      <div class="line2"><span class="muted small">最怕 →</span> ${x.best.length?x.best.map(p=>chip(p[0],'good',p[1])).join(' '):`<span class="small muted">${x.nodata?'这个英雄暂无克制数据':'没有明显克制它的英雄'}</span>`}</div></div>`;
+  }).join('');
+}
+const threatsSub = t => t.hasAllies ? '按对我方的威胁排序 · 每个敌人最怕谁' : '每个敌人最怕谁（选了我方英雄后会按威胁排序）';
+/** 换人建议（p = OW.recommend.swapPlan()） */
+function swapHtml(p){
+  const {mine, role, cur, best, diff} = p, poolOn = Hs.poolOn();
+  let verdict;
+  if(p.kind === 'nodata') verdict = `<div class="verdict">${esc(H[mine].cn)} 暂时没有克制数据，下面是同职业里推荐分最高的。</div>`;
+  else if(p.kind === 'none') verdict = `<div class="verdict stay">${poolOn ? '英雄池里没有别的' + ROLE_CN[role] + '英雄可以换。' : '没有别的' + ROLE_CN[role] + '英雄可以换。'}</div>`;
+  else if(p.kind === 'go') verdict = `<div class="verdict go">建议换成 <b class="hname" data-hero="${best.h.id}">${esc(best.h.cn)}</b>：推荐分比现在的 ${esc(H[mine].cn)} 高 <b class="pos">${diff.toFixed(1)}</b></div>`;
+  else if(p.kind === 'close') verdict = `<div class="verdict stay">差别不大：${esc(H[mine].cn)} 和同职业最好的只差 ${diff.toFixed(1)} 分，按手感来就行</div>`;
+  else verdict = `<div class="verdict stay">不用换：${esc(H[mine].cn)} 已经是这一局${poolOn ? '你英雄池里' : ''}最合适的${ROLE_CN[role]}</div>`;
+  const row = (r, isCur) => `<div class="swap${isCur?' cur':''}"><div><span class="hname" data-hero="${r.h.id}" title="查看简介">${esc(r.h.cn)}</span>${tierTag(r.h.id)}${isCur?'<span class="tag cur">你现在</span>':`<span class="diff ${r.score>=cur.score?'pos':'neg'}">比现在 ${fmt(r.score-cur.score)}</span>`}${poolTag(r.h.id, r.fb)}${recentTag(r.h.id)}</div>
+    <div class="score ${r.score>=0?'pos':'neg'}">${fmt(r.score)}</div><div class="chips">${reasonChips(r, 3)}</div></div>`;
+  return verdict + row(cur, true) + p.alts.map(r=>row(r, false)).join('');
+}
+function styleLine(a, e){
+  let txt = `我方<b>${R.styleName(a)}</b>，敌方<b>${R.styleName(e)}</b>`;
+  if(a.main >= 0 && e.main >= 0 && a.main !== e.main) txt += D.BEATS[a.main] === e.main ? '，<span class="pos">我方风格克对面</span>' : '，<span class="neg">对面风格克我方</span>';
+  if(e.main >= 0) txt += `。克${D.STYLE_SHORT[e.main]}要用<b>${D.STYLE_CN[D.beatenBy(e.main)]}</b>`;
+  return `<div class="mstyle small" title="三种风格像猜拳：远程消耗克抱团推进，抱团推进克突进，突进克远程消耗。每个英雄偏哪种是经验分（comps.js）">${txt}</div>`;
+}
+const hhmm = t => new Date(t).toTimeString().slice(0,5);
+function swapLogHtml(){
+  const log = Ss.swapLog;
+  if(!log.length) return '';
+  return '<div class="slog"><div class="small muted">换人动态（和上一张截图比）</div>' + log.slice(0,6).map(x=>`<div class="small">
+    <span class="muted">${hhmm(x.t)}</span> ${x.team==='enemy' ? '<b class="neg">敌方</b>' : '<b class="ally">我方</b>'}${x.me?'（你）':''} ${chip(x.from)} → ${chip(x.to)}</div>`).join('') + '</div>';
+}
+/** 这局形势：返回 {show, sub, html} */
+function matchView(){
+  const r = R.matchup();
+  if(!r) return {show: Ss.swapLog.length > 0, sub:'', html: swapLogHtml(), win:null};
+  const w = Math.round(r.win);
+  const verdict = w >= 56 ? '<span class="pos">我方占优</span>' : w <= 44 ? '<span class="neg">敌方占优</span>' : '势均力敌';
+  const html = `<div class="mhead"><b class="ally">我方 ${w}%</b><span>${verdict}</span><b class="neg">${100-w}% 敌方</b></div>
+    <div class="mbar" title="把下面几项加起来估的胜率，限制在 10%~90%"><div class="mbar-a" style="width:${w}%"></div><div class="mbar-e"></div></div>
+    <div class="chips" style="margin-top:6px">${r.parts.map(p=>`<span class="chip ${p[1]>=0.3?'good':p[1]<=-0.3?'bad':''}" title="${esc(p[2])}（单位：百分点）">${p[0]} ${fmt(p[1])}</span>`).join('')}</div>`
+    + (r.sa && r.se ? styleLine(r.sa, r.se) : '') + swapLogHtml();
+  return {show:true, sub: '粗略估计，仅供参考' + (r.full < 1 ? ' · 阵容没认全，已往 50% 拉' : ''), html, win:w};
+}
+
+/** 在画布上画出当前截图和头像框（预览 / 缩略图），maxW = 最宽多少像素 */
+function drawShot(c, maxW=900){
+  const src = Ss.src;
+  if(!src) return false;
+  const s = Math.min(1, maxW/src.width);
+  c.width = Math.round(src.width*s); c.height = Math.round(src.height*s);
+  const ctx = c.getContext('2d'); ctx.drawImage(src,0,0,c.width,c.height);
+  if(Ss.hasBoxes()){
+    for(const [team,color] of [['ally','#38b6ff'],['enemy','#ff4d5e']]){
+      ctx.strokeStyle = color; ctx.lineWidth = 2;
+      Ss.slotBoxes(team, c.width, c.height).forEach(b=>ctx.strokeRect(b[0],b[1],b[2]-b[0],b[3]-b[1]));
+    }
+  }
+  return true;
+}
+
+/** 推荐偏好开关（两边共用一份定义）：[cfg 键, 名字, 说明, 什么时候隐藏] */
+const PREFS = [
+  ['excl', '排除我方已选英雄', '队友已经选了的英雄不出现在推荐里'],
+  ['fill', '优先补齐我方空位', '我方还有空位时，把缺的职业排在前面；已经满员的职业排到后面'],
+  ['mapOn', '参考地图胜率', '推荐分 = 克制分 + 英雄在本图的胜率差 × 2.5'],
+  ['mapAuto', '截图认地图', '读截图右上角的“模式 | 地图名”，自动选上地图。第一次要下载文字识别组件（几 MB），之后会缓存'],
+  ['poolOnly', '只看我的英雄池', '推荐和换人建议只在你的英雄池里挑'],
+  ['famOn', '参考我的熟练度', '按截图里记下的你常玩的英雄加分：最常玩的 +4 分，玩得少的按比例少加；手动加入英雄池、还没记录的 +2.4'],
+  ['synOn', '参考队友搭配', '推荐分再加上和队友的搭配加成：两个英雄同队时比各自平时多赢的百分点 × 1.5（Counterwatch 搭档统计）', ()=>!D.hasSyn()],
+  ['tierOn', '参考版本强度', '推荐分再加上英雄当前版本的强弱：整体胜率比 50% 高 / 低的百分点 × 1（Counterwatch 梯队榜，场次少的已向 50% 收缩）', ()=>!D.hasStats()],
+  ['styleOn', '参考阵容风格', '对面阵容明显偏远程消耗 / 抱团推进 / 突进时，克它的风格加分、被它克的减分（最多 ±2 分，经验分）'],
+];
+/** 改一个推荐偏好。返回 false = 没改（比如英雄池是空的不能只看英雄池） */
+function setPref(key, on){
+  if(key === 'poolOnly' && on && !Hs.poolIds().length){ OW.util.toast('英雄池还是空的：多截几局图会自动攒，也可以先手动选'); OW.emit('openPool'); return false; }
+  cfg[key] = on; OW.util.saveCfg();
+  if(key === 'mapAuto' && on && Ss.src) OW.mapocr.detectMap(Ss.src, true);
+  OW.emit('prefs', key);
+  return true;
+}
+/** 推荐偏好开关画成一列复选框（放在折叠区 / 设置页里） */
+function prefsHtml(){
+  return PREFS.map(([k, name, tip, hide])=>hide && hide() ? '' :
+    `<label class="pref" title="${esc(tip)}"><input type="checkbox" data-pref="${k}"${cfg[k] ? ' checked' : ''}> <span><b>${esc(name)}</b><span class="small muted">${esc(tip)}</span></span></label>`).join('');
+}
+function bindPrefs(root){
+  root.addEventListener('change', e=>{
+    const k = e.target.dataset && e.target.dataset.pref; if(!k) return;
+    if(!setPref(k, e.target.checked)) e.target.checked = false;
+  });
+}
+/** 折叠区标题里的一句话：和默认不一样的开关（默认只有“只看我的英雄池”是关的） */
+function prefsSummary(){
+  const shown = PREFS.filter(([,,,hide])=>!(hide && hide()));
+  const offs = shown.filter(([k])=>k !== 'poolOnly' && !cfg[k]).map(p=>p[1]);
+  const ons = shown.filter(([k])=>k === 'poolOnly' && cfg[k]).map(p=>p[1]);
+  return [ons.length ? '已开：' + ons.join('、') : '', offs.length ? '已关：' + offs.join('、') : ''].filter(Boolean).join('；') || '全部按默认（点开调整）';
+}
+
+/* ---------- 英雄池网格（网页的英雄池弹窗、桌面版的英雄池页共用） ---------- */
+function poolGridHtml(){
+  const f = Hs.famStats();
+  let html = '';
+  for(const role of OW.util.ROLE_ORDER){
+    // 常玩的排前面，其余按名字
+    const list = D.HEROES.filter(h=>h.role===role).sort((a,b)=>(f.fam[b.id]||0)-(f.fam[a.id]||0) || a.cn.localeCompare(b.cn,'zh'));
+    const n = list.filter(h=>Hs.inPool(h.id)).length;
+    html += `<div class="pgroup">${ROLE_CN[role]}${n?` · ${n}`:''}</div><div class="pgrid">`
+      + list.map(h=>{
+        const g = f.games[h.id] || 0, on = Hs.inPool(h.id);
+        const cls = [h.role, on ? 'on' : '', on && Hs.autoIn(h.id) && !Hs.manualIn(h.id) ? 'auto' : '', Hs.excluded(h.id) && Hs.autoIn(h.id) ? 'no' : ''].filter(Boolean).join(' ');
+        const tip = `${h.en||h.cn}${g ? ` · 截图里用过 ${g} 局` : ''}${f.fam[h.id] ? ` · 熟练度 ${f.fam[h.id].toFixed(1)}` : ''}`;
+        return `<button class="${cls}" data-pool="${h.id}" title="${esc(tip)}">${g ? `<span class="gn">${g}局</span>` : ''}${esc(h.cn)}</button>`;
+      }).join('') + '</div>';
+  }
+  return html;
+}
+function poolCountText(){
+  const ids = Hs.poolIds(), np = ids.length, na = ids.filter(id=>Hs.autoIn(id) && !Hs.manualIn(id)).length;
+  return np ? `英雄池 ${np} 名（自动 ${na}，手动 ${np - na}）` : '英雄池还是空的';
+}
+/** 记录了几局 + 最近几局用的英雄 */
+function histStatHtml(word='网页'){
+  const f = Hs.famStats();
+  const recent = Hs.hist.games.filter(g=>g.shots.length).slice(-5).reverse().map(g=>{
+    const sh = Hs.gameShares(g.shots);
+    return Object.keys(sh).sort((a,b)=>sh[b]-sh[a]).map(h=>`${H[h] ? esc(H[h].cn) : esc(h)}${Object.keys(sh).length > 1 ? ' ' + Math.round(sh[h]*100) + '%' : ''}`).join(' / ');
+  });
+  return f.n
+    ? `已记录 <b>${f.n}</b> 局${f.n < Hs.HIST_MIN ? `（满 ${Hs.HIST_MIN} 局才开始自动加英雄池）` : ''}。最近几局：${recent.join('；')}`
+    : `还没有记录：${word === '网页' ? '粘贴记分板截图' : '游戏里按 Tab+P 截图'}、${word}认出「我」那一行（或者你手动标「我」）后，就会开始记。`;
+}
+
+Object.assign(ui, {poolGridHtml, poolCountText, histStatHtml});
+Object.assign(ui, {toast, chip, tierTag, poolTag, recentTag, perkLine, reasonChips, renderTeam, TEAM_CN,
+  recRowsHtml, threatsHtml, threatsSub, swapHtml, styleLine, swapLogHtml, matchView, drawShot, PREFS, setPref, prefsHtml, bindPrefs, prefsSummary});
+})();
