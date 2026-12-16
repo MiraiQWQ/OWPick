@@ -123,6 +123,7 @@ label.pref .small{display:block;line-height:1.4}
   <span class="badge" id="tplBadge"></span>
   <span class="spacer"></span>
   <div class="seg" id="modeSeg" title="切换 5v5 / 6v6，两种模式的头像位置分别记忆"><button data-n="5">5v5</button><button data-n="6">6v6</button></div>
+  <span id="rankBox"></span>
   <button class="primary" id="btnFile">选择图片</button>
   <button id="btnSettings">设置</button>
   <a class="btn desk" id="lnkDesk" href="https://github.com/MiraiQWQ/OWPick/releases/latest" target="_blank" rel="noopener" title="Windows 桌面版：游戏里按住 Tab 再按 I，推荐直接显示在游戏画面上">下载桌面版</a>
@@ -372,15 +373,15 @@ function renderRecs(){
   const sp = R.swapPlan(res.ctx);
   $('#swapCard').hidden = !sp;
   if(sp){ $('#swapSub').textContent = sp.sub; $('#swapBody').innerHTML = ui.swapHtml(sp); }
-  if(!res.enemies.length){
+  if(!res.enemies.length && !res.ctx.opening){
     $('#recList').innerHTML = '<p class="muted">先粘贴截图，或手动选出敌方英雄。</p>';
     $('#ansList').innerHTML = ''; $('#recSub').textContent = ''; $('#ansSub').textContent = '每个敌人最怕谁';
   }else{
     $('#recSub').textContent = R.recSubText(res);
     $('#recList').innerHTML = ui.recRowsHtml(res, 8);
-    const t = R.threats(res.enemies, res.cands);
+    const t = R.threats(res.ctx.opening ? res.ctx.seen : res.enemies, res.cands); // 开局：对面已经认出的先列着，仅供参考
     $('#ansSub').textContent = ui.threatsSub(t);
-    $('#ansList').innerHTML = ui.threatsHtml(t);
+    $('#ansList').innerHTML = t.list.length ? ui.threatsHtml(t) : '<p class="muted small">对面还没选人，认出敌方英雄后这里列出每个敌人最怕谁。</p>';
   }
   ui.card.refreshPerks();
 }
@@ -392,7 +393,7 @@ function renderGuide(){
 }
 function renderAll(){
   document.querySelectorAll('#modeSeg button').forEach(b=>b.classList.toggle('on', +b.dataset.n===cfg.slots));
-  renderTeams(); renderMapBar(); renderPrefs(); renderRecs();
+  renderTeams(); renderMapBar(); renderPrefs(); renderRecs(); renderRank();
   $('#footNote').textContent = D.footText();
 }
 function updateTplBadge(){
@@ -413,8 +414,12 @@ OW.on('data', ()=>{ paintBadge(); renderAll(); });
 OW.on('dataStatus', t=>{ $('#dataStatus').textContent = t; paintBadge(); });
 OW.on('tpl', updateTplBadge);
 OW.on('map', ()=>{ renderMapBar(); renderRecs(); });
+OW.on('clock', ()=>{ renderRecs(); });
 OW.on('pool', ()=>{ renderRecs(); renderPrefs(); if($('#poolModal').classList.contains('open')) renderPool(); renderSetPool(); });
-OW.on('prefs', ()=>{ renderPrefs(); renderRecs(); });
+OW.on('prefs', ()=>{ renderPrefs(); renderRecs(); renderRank(); $('#footNote').textContent = D.footText(); });
+/** 顶栏的段位区间（只影响版本强度） */
+function renderRank(){ $('#rankBox').innerHTML = ui.rankPickerHtml(); }
+ui.bindRankPicker($('#rankBox'));
 OW.on('openPool', ()=>openPool());
 OW.on('lineup', renderAll);
 OW.on('shot', renderGuide);

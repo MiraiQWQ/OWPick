@@ -74,7 +74,7 @@ window.OWPICK_PERKS = {
     "Relentless Form": [0.5, { brawl: 0.2 }, "天罚形态击杀能延长时间，打赢一波能接着打"],
     "Prolonged Barrier": [0.5, { poke: 0.4, map_poke: 0.3 }, "虚空屏障更大更久，对付远程消耗"],
     "Void Surge": [0.5, { poke: 0.2, flyer: 0.2 }, "虚空加速器持续射击时额外发射粒子，远处伤害更高"],
-    "Nanite Repair": [0.5, { brawl: 0.3, dive: 0.2 }, "站在吞噬漩涡里每秒回 75 血，近身打架更耐"],
+    "Nanite Repair": [0.5, { brawl: 0.3, dive: 0.2 }, "站在吞噬漩涡里每秒回 100 血，近身打架更耐"],
   },
   "reinhardt": {
     "Crusader's Fire": [0.5, { brawl: 0.2 }, "冲锋击晕敌人返还烈焰打击，火力更多"],
@@ -83,7 +83,7 @@ window.OWPICK_PERKS = {
     "Ignited Fury": [0.5, { brawl: 0.3 }, "烈焰打击每打中一人加攻速，打人堆时锤得更快"],
   },
   "roadhog": {
-    "Scrap Hook": [0.6, {}, "链钩命中就装 2 发，钩完马上能打一套"],
+    "Scrap Hook": [0.6, {}, "链钩命中就装 4 发，钩完马上能打一套"],
     "Here, Piggy Piggy": [0.4, { dive: 0.2 }, "鸡飞狗跳时链钩冷却大减，大招能钩好几个人"],
     "Hogdrogen Exposure": [0.5, { ally_brawl: 0.2, poke: 0.2 }, "呼吸器同时给附近队友回血"],
     "Toxic Exhaust": [0.5, { dive: 0.3, brawl: 0.3 }, "废品压缩器开着时前方敌人减速掉血，贴脸的人难受"],
@@ -140,8 +140,8 @@ window.OWPICK_PERKS = {
   },
   "echo": {
     "Aerial Munitions": [0.5, {}, "飞行时无限弹药"],
-    "Partial Scan": [0.5, {}, "人格复制自带 50% 终极技能充能，复制后更快再开一次大"],
-    "Full Salvo": [0.6, { brawl: 0.2, shield: 0.1 }, "黏性炸弹数量多 50%，爆发更高"],
+    "Partial Scan": [0.5, {}, "人格复制自带 30% 终极技能充能，复制后更快再开一次大"],
+    "Full Salvo": [0.6, { brawl: 0.2, shield: 0.1 }, "黏性炸弹多发射 2 个，爆发更高"],
     "Focused Rush": [0.4, { dive: 0.2, poke: 0.2 }, "聚焦光线射程更远、移动更快，收残血更方便"],
   },
   "emre": {
@@ -160,7 +160,7 @@ window.OWPICK_PERKS = {
     "Swift Cuts": [0.5, { poke: 0.2 }, "快速近身攻击减「影」的冷却，进出更频繁"],
     "Dragon's Thirst": [0.5, { brawl: 0.2 }, "「斩」的挥击吸血，斩进人堆也能活"],
     "Blade Twisting": [0.5, {}, "「影」对半血以下的敌人追加伤害，收割更稳"],
-    "Meditation": [0.5, { proj: 0.15, brawl: 0.15 }, "开「闪」时每秒回 35 血，被集火时更能活"],
+    "Meditation": [0.5, { proj: 0.15, brawl: 0.15 }, "开「闪」时每秒回 50 血，被集火时更能活"],
   },
   "hanzo": {
     "Sonic Disruption": [0.4, { dive: 0.2 }, "「音」让附近急救包失效，切后排的人没地方回血"],
@@ -187,7 +187,7 @@ window.OWPICK_PERKS = {
     "Cryo-Storm": [0.6, { dive: 0.3, brawl: 0.3 }, "急冻时周围敌人减速掉血，冲你的人得付出代价"],
   },
   "pharah": {
-    "Concussive Force": [0.4, { brawl: 0.1 }, "震荡冲击带最多 50 爆炸伤害"],
+    "Concussive Force": [0.4, { brawl: 0.1 }, "震荡冲击带最多 30 爆炸伤害（6v6 是 15）"],
     "Helix Shields": [0.6, { poke: 0.2 }, "生命值换护盾，火箭直击触发回盾，空中更持久"],
     "Fuel Stores": [0.5, {}, "疾冲背包回燃料，过量燃料上限翻倍，滞空更久"],
     "Rocket Salvo": [0.5, { brawl: 0.2 }, "位移后下一发多两枚小火箭，爆发更高"],
@@ -236,7 +236,7 @@ window.OWPICK_PERKS = {
   },
   "tracer": {
     "Temporal Regen": [0.5, { poke: 0.2 }, "被动回血更早触发，打一下撤一下回得快"],
-    "Kinetic Reload": [0.5, { brawl: 0.1 }, "近身攻击命中装 20 发子弹"],
+    "Kinetic Reload": [0.5, { brawl: 0.1 }, "近身攻击命中装 12 发子弹"],
     "Blink Packs": [0.4, {}, "吃急救包回一次闪现"],
     "Quantum Entanglement": [0.6, { dive: 0.2 }, "闪回后给过量生命值和子弹，回来就能再打"],
   },

@@ -177,6 +177,58 @@ def fetch_stats(keymap, cache):
     return out
 
 
+# ---------- 分段位的英雄强度（暴雪官网英雄统计） ----------
+# Counterwatch 的克制 / 梯队页面只有全段位；暴雪官网的英雄统计能按段位筛（只有胜率 / 出场率，没有克制关系），
+# 所以选了段位时，只有“版本强度”换成这个段位的，克制关系仍是全段位。段位只在竞技职责排位里有，取键鼠、三个服务器平均。
+BZ_RATES = "https://overwatch.blizzard.com/en-us/rates/"
+RANKS = ["Bronze", "Silver", "Gold", "Platinum", "Emerald", "Diamond", "Master", "Grandmaster"]
+BZ_REGIONS = ["Americas", "Asia", "Europe"]
+
+
+def parse_bz_rates(html):
+    """暴雪英雄统计页 → {英雄id: (胜率, 出场率)}"""
+    m = re.search(r'allrows="(\[.*?\])"', html, re.S)
+    if not m:
+        return {}
+    import html as H
+    rows = json.loads(H.unescape(m.group(1)))
+    return {r["id"]: (float(r["cells"]["winrate"]), float(r["cells"]["pickrate"])) for r in rows
+            if r.get("cells") and r["cells"].get("winrate") is not None}
+
+
+def fetch_rank_stats(keymap, ids):
+    """{src, ranks: [段位...], h: {英雄id: [[胜率, 出场率] 或 None, ...（按 ranks 顺序）]}}；取不到返回 None"""
+    acc = {}   # (英雄, 段位序号) -> [(胜率, 出场率), ...]
+    for ri, rank in enumerate(RANKS):
+        got = 0
+        for region in BZ_REGIONS:
+            try:
+                html = get(f"{BZ_RATES}?input=PC&map=all-maps&region={region}&role=All&rq=1&tier={rank}")
+                rows = parse_bz_rates(html)
+            except Exception as e:
+                print(f"  {rank} / {region} 获取失败：{e}")
+                continue
+            for h, v in rows.items():
+                k = keymap.get(norm(h))
+                if k:
+                    acc.setdefault((k, ri), []).append(v)
+            got += bool(rows)
+            time.sleep(1)
+        print(f"  {rank}：{got}/{len(BZ_REGIONS)} 个服务器")
+    out = {}
+    for h in ids:
+        row = []
+        for ri in range(len(RANKS)):
+            vs = acc.get((h, ri))
+            row.append([round(sum(v[0] for v in vs) / len(vs), 1), round(sum(v[1] for v in vs) / len(vs), 1)] if vs else None)
+        if any(row):
+            out[h] = row
+    if len(out) < len(ids) * 0.8:
+        print(f"  只取到 {len(out)} 名英雄，可能暴雪官网改版了")
+        return None
+    return {"src": "暴雪官网英雄统计（竞技职责排位 · 键鼠 · 美洲 / 亚洲 / 欧洲平均）", "ranks": [r.lower() for r in RANKS], "h": out}
+
+
 # ---------- 协同（两个英雄在同一队时的搭配加成） ----------
 SYN_MIN_MATCHES = 200   # 同队场次太少的组合不要（Counterwatch 自己的“最佳搭档”也是 200 场起）
 
@@ -390,21 +442,59 @@ def fix_cn_abilities(k, ab, n_overfast):
 CN_PERK_KEYS = (("minor", "MinorPerk1"), ("minor", "MinorPerk2"), ("major", "MajorPerk1"), ("major", "MajorPerk2"))
 
 
+NUM_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(\S?)")
+# 台服威能说明里的技能叫法 → 国服（只在整句改用台服说明时用；英雄名、通用词 T2S 已经换过）
+PERK_TERMS = {
+    "强力格挡": "悍猛格挡", "抛射物": "飞弹", "锯齿墙": "尖刺墙", "尖刺防御": "尖刺护体", "音量全开": "强音", "音波屏障": "音障",
+    "强力滑行": "机动滑铲", "守护之浪": "翻江浪", "破灭之珠": "“灭”法球", "次要攻击": "辅助攻击模式", "狙击命中": "开镜射击命中",
+    "超量治疗": "过量生命值", "使出你的绝招": "使用终极技能", "以绝招": "用终极技能", "绝招": "终极技能", "增伤光束": "伤害强化光束",
+    "连结": "连接", "使用次数": "充能", "双管散弹枪": "短筒猎枪", "聚能光束": "聚焦光线", "公尺": "米", "猛攻": "越战越勇",
+    "超量填充": "超额充入",
+}
+
+
+def fresh_desc(cn, tw, en):
+    """国服官网的威能说明常常没跟上补丁（比如安娜加速血清改成 25% 了，官网还写 40%），台服和英文是新的。
+    数字（不管出现几次）和英文或台服一样：用国服原文；
+    不一样、但和台服数字个数相同、每个数字后面的单位（% 秒 点 米 发…）也一样：把国服原文里的数字按顺序换成台服的（保留国服叫法）；
+    否则（说法改了，比如从“降低 25%”变成“2 秒内”）：整句用台服转简体，再把台服技能叫法换成国服的。返回 (说明, 怎么处理的)"""
+    nc, nt, ne = NUM_RE.findall(cn), NUM_RE.findall(tw or ""), NUM_RE.findall(en or "")
+    num = lambda xs: {x[0] for x in xs}
+    if not tw or num(nc) == num(ne) or num(nc) == num(nt):
+        return cn, ""
+    if len(nc) == len(nt) and all(a[1] == b[1] for a, b in zip(nc, nt)):
+        it = iter(nt)
+        return NUM_RE.sub(lambda m: next(it)[0] + m.group(0)[len(m.group(1)):], cn), "换数字"
+    for a, b in PERK_TERMS.items():
+        tw = tw.replace(a, b)
+    return tw, "用台服"
+
+
 def fetch_perks(k, tw, cn, conv):
     """威能：[[级别 minor/major, 英文名, 中文名, 说明, 图标], ...]。
-    中文优先用国服官网原文，没有才用台服转简体；英文名用来对应 perks.js 里的推荐规则（两边顺序一致）。"""
+    中文名优先用国服官网原文，没有才用台服转简体；说明的数字以台服 / 英文为准（见 fresh_desc）。
+    英文名用来对应 perks.js 里的推荐规则（国服官网、台服、英文三边顺序一致）。"""
     try:
         en = json.loads(get(f"{OVERFAST}/heroes/{k}?locale=en-us")).get("perks") or {}
     except Exception as e:
         print(f"  {k} 英文威能获取失败（{e}）")
         en = {}
-    en_names = [x["name"] for t in ("minor", "major") for x in (en.get(t) or [])]
+    en_list = [x for t in ("minor", "major") for x in (en.get(t) or [])]
+    tw_list = [x for t in ("minor", "major") for x in (tw.get(t) or [])]
+    en_names = [x["name"] for x in en_list]
     cn_perks = [((cn or {}).get(key) or [None])[0] for _, key in CN_PERK_KEYS]
     if all(cn_perks):
         if len(en_names) != 4:
             en_names = [""] * 4   # 英文名对不上就不给推荐，只显示说明
-        return [[t, n, strip_tags(p.get("Name", "")), strip_tags(p.get("Description", "")), p.get("IconUri", "")]
-                for (t, _), n, p in zip(CN_PERK_KEYS, en_names, cn_perks)]
+        out = []
+        for i, ((t, _), n, p) in enumerate(zip(CN_PERK_KEYS, en_names, cn_perks)):
+            name, desc = strip_tags(p.get("Name", "")), strip_tags(p.get("Description", ""))
+            if len(en_list) == 4 and len(tw_list) == 4:
+                desc, how = fresh_desc(desc, conv(strip_tags(tw_list[i].get("description", ""))), en_list[i].get("description", ""))
+                if how:
+                    print(f"  {k} 威能「{name}」国服官网说明是旧的，{how}：{desc}")
+            out.append([t, n, name, desc, p.get("IconUri", "")])
+        return out
     out = []
     for tier in ("minor", "major"):
         a, b = en.get(tier) or [], tw.get(tier) or []
@@ -571,6 +661,7 @@ def main():
     ap.add_argument("--no-synergy", action="store_true", help="不更新搭档协同（沿用旧数据）")
     ap.add_argument("--no-6v6", action="store_true", help="不更新 6v6 克制表（沿用旧数据）")
     ap.add_argument("--no-stats", action="store_true", help="不更新英雄胜率 / 出场率 / 梯队（沿用旧数据）")
+    ap.add_argument("--no-rank", action="store_true", help="不更新分段位的英雄强度（暴雪官网，沿用旧数据）")
     args = ap.parse_args()
     try:
         with open(os.path.join(HERE, "data.json"), encoding="utf-8") as f:
@@ -624,6 +715,14 @@ def main():
         print("获取英雄强度（梯队榜）…")
         s = fetch_stats(keymap, args.cache)
         stats = {**stats, **s}
+    rank_stats = old.get("rankStats")
+    if not args.no_rank:
+        print("获取分段位英雄强度（暴雪官网）…")
+        r = fetch_rank_stats(keymap, ids)
+        if r:
+            rank_stats = r
+        else:
+            print("  沿用旧数据" if rank_stats else "  没有分段位数据")
     info, patches, npatch = old.get("info", {}), old.get("patches", {}), 0
     if not args.no_info:
         names = {}
@@ -671,6 +770,7 @@ def main():
         "matrix": to_matrix(M, ids),
         "matrix6": matrix6,
         "stats": stats,
+        "rankStats": rank_stats,
         "estimated": estimated,
         "nodata": nodata,
         "info": info,

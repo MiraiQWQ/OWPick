@@ -10,7 +10,8 @@ const D = OW.data, H = D.H, V = OW.vision, Hs = OW.history;
 
 const makeSlots = n => Array.from({length:n}, ()=>({hero:'', score:null, manual:false, thumb:null, thumbUrl:''}));
 /* me = 我方第几格是自己（-1 = 不知道）；meManual = 是用户手动标的 */
-const state = {ally: makeSlots(cfg.slots), enemy: makeSlots(cfg.slots), me:-1, meManual:false};
+// clock：截图右上角的比赛时间（秒），读不出为 null；用来判断是不是刚开局（见 recommend.js 开局推荐）
+const state = {ally: makeSlots(cfg.slots), enemy: makeSlots(cfg.slots), me:-1, meManual:false, clock:null};
 function resizeSlots(n){
   for(const team of ['ally','enemy']){
     const old = state[team]; state[team] = makeSlots(n);
@@ -119,7 +120,15 @@ function setSource(img){
     switchSlots(autoLoc.n); note = `（看出是 ${autoLoc.n}v${autoLoc.n}，已自动切换）`; switched = true;
   }
   emit('shot', {note, switched});
-  OW.mapocr.detectMap(src); // 后台认地图，不耽误认英雄
+  // 后台认地图、再读比赛时间（刚开局就改成按地图和队友推荐），不耽误认英雄
+  state.clock = null;
+  const shot = src;
+  OW.mapocr.detectMap(src).finally(async ()=>{
+    if(!cfg.openOn || shot !== src) return;
+    let sec; try{ sec = await OW.mapocr.readClock(shot); }catch(e){ return; }
+    if(sec === undefined || shot !== src) return;
+    state.clock = sec; emit('clock', sec);
+  });
   if(!hasBoxes()){ emit('noBoxes'); return false; }
   autoMe();
   runRecognize(false, note, prev);
@@ -187,7 +196,7 @@ function swapTeams(){
   state.ally.concat(state.enemy).forEach(s=>{ s.swapFrom = ''; }); state.meManual = false; changed();
 }
 function clearLineup(){
-  Hs.breakGame(); state.ally = makeSlots(cfg.slots); state.enemy = makeSlots(cfg.slots); state.me = -1; swapLog.length = 0; state.meManual = false; src = null;
+  Hs.breakGame(); state.ally = makeSlots(cfg.slots); state.enemy = makeSlots(cfg.slots); state.me = -1; swapLog.length = 0; state.meManual = false; state.clock = null; src = null;
   emit('shot', {note:'', cleared:true}); changed();
 }
 /** 把当前每个格子的头像都存为对应英雄的模板，返回新记住几个 */

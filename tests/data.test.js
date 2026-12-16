@@ -97,6 +97,18 @@ test('stats（版本强度）：5v5 必有，胜率在 30~70、梯队是 S~F', (
   }
 });
 
+test('rankStats（分段位强度）有的话：8 个段位，每格是 [胜率 30~70, 出场率 0~100] 或 null', () => {
+  if(D.rankStats == null) return;
+  const r = D.rankStats;
+  eq(r.ranks, ['bronze', 'silver', 'gold', 'platinum', 'emerald', 'diamond', 'master', 'grandmaster']);
+  eq(unknown(Object.keys(r.h)), [], '分段位强度里有不认识的英雄');
+  assert.ok(Object.keys(r.h).length >= D.heroes.length * 0.8, '英雄太少，可能暴雪官网改版了');
+  for(const [id, row] of Object.entries(r.h)){
+    assert.equal(row.length, 8, id);
+    for(const v of row) if(v) assert.ok(v[0] >= 30 && v[0] <= 70 && v[1] >= 0 && v[1] <= 100, `${id} ${v}`);
+  }
+});
+
 test('maps：每张图有 id / cn / mode，id 不重复，加成里的英雄都在名单里', () => {
   assert.ok(Array.isArray(D.maps) && D.maps.length > 0, '没有地图数据');
   const mapIds = D.maps.map(m => m.id);

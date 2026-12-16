@@ -18,6 +18,7 @@ function useData(d, label){
   HEROES.forEach(h=>{ H[h.id]=h; });
   SYN = makeTable(d, 'synergy'); MAT6 = makeTable(d, 'matrix6');
   STATS = d.stats && d.stats['5v5'] ? d.stats : window.OWPICK_DATA?.stats || null;
+  RANKST = d.rankStats && d.rankStats.h ? d.rankStats : window.OWPICK_DATA?.rankStats || null; rankCache = null;
   dataLabel = label;
   emit('data', {label, text: badgeText()});
   return true;
@@ -95,9 +96,49 @@ const S = (a, b) => is6() && bothTank(a, b) ? null : tget(SYN, a, b);
 const hasSyn = () => !!SYN;
 /* 英雄强度：Counterwatch 梯队榜，{wr 胜率（已按场次向 50% 收缩）, pr 出场率 %, t 梯队 S~F, n 场次}；6v6 没有就用 5v5 的 */
 let STATS = null;
-const hasStats = () => !!STATS;
-const heroStat = id => (STATS && ((is6() && STATS['6v6'] && STATS['6v6'][id]) || STATS['5v5'][id])) || null;
-const statMode = id => STATS && is6() && STATS['6v6'] && STATS['6v6'][id] ? '6v6' : '5v5';
+const hasStats = () => !!STATS || rankActive();
+/* 分段位的英雄强度：暴雪官网英雄统计（竞技职责排位，只有 5v5，只有胜率 / 出场率，没有克制关系）。
+   rankStats = {src, ranks: ['bronze', …], h: {id: [[胜率, 出场率] | null, …]}}。
+   选了段位区间（cfg.rankLo ~ cfg.rankHi，段位序号 0~7；rankLo 为 null = 全部）并且是 5v5 时，版本强度改用这个区间的：
+   每个段位的胜率先按出场率向 50% 收缩（出场率 1% 收一半，冷门英雄不会因为运气排到前面），再把区间里的段位平均；
+   梯队字母按 Counterwatch 的分界算。克制关系、搭配、地图仍是全段位的 */
+let RANKST = null, rankCache = null;
+const RANK_CN = ['青铜', '白银', '黄金', '白金', '翡翠', '钻石', '大师', '宗师'];
+const RANK_SHRINK = 1;   // 出场率（%）的先验：wr' = 50 + (wr − 50) × pr / (pr + 1)
+const TIER_CUT = [['S', 53], ['A', 51.5], ['B', 50], ['C', 48.5], ['D', 47]];   // 和 Counterwatch 梯队榜的分界差不多，其余为 F
+const tierOf = wr => (TIER_CUT.find(c=>wr >= c[1]) || ['F'])[0];
+const hasRank = () => !!RANKST;
+/** 当前选的段位区间 [lo, hi]（序号），没选 / 没数据返回 null */
+function rankRange(){
+  if(!RANKST || cfg.rankLo == null) return null;
+  const n = RANK_CN.length, lo = Math.max(0, Math.min(n-1, +cfg.rankLo || 0)), hi = cfg.rankHi == null ? lo : Math.max(0, Math.min(n-1, +cfg.rankHi));
+  return lo <= hi ? [lo, hi] : [hi, lo];
+}
+/** 段位区间的中文：「钻石」「钻石 ~ 宗师」；没选返回 '' */
+function rankText(){ const r = rankRange(); return !r ? '' : r[0] === r[1] ? RANK_CN[r[0]] : `${RANK_CN[r[0]]} ~ ${RANK_CN[r[1]]}`; }
+/** 现在版本强度是不是用分段位的（选了段位、5v5） */
+const rankActive = () => !!rankRange() && !is6();
+/** 改段位区间：lo = null 为全部 */
+function setRank(lo, hi){ cfg.rankLo = lo == null ? null : +lo; cfg.rankHi = lo == null ? null : (hi == null ? +lo : +hi); rankCache = null; OW.util.saveCfg(); emit('prefs', 'rank'); }
+function rankStat(id){
+  const r = rankRange(); if(!r) return null;
+  const key = r.join('-');
+  if(!rankCache || rankCache.key !== key){
+    const m = {};
+    for(const h in RANKST.h){
+      const vs = RANKST.h[h].slice(r[0], r[1]+1).filter(Boolean); if(!vs.length) continue;
+      const wr = vs.reduce((s,v)=>s + 50 + (v[0]-50) * v[1] / (v[1] + RANK_SHRINK), 0) / vs.length;
+      const pr = vs.reduce((s,v)=>s + v[1], 0) / vs.length;
+      m[h] = {wr: Math.round(wr*10)/10, pr: Math.round(pr*10)/10, t: tierOf(wr), n: 0, rank: true};
+    }
+    rankCache = {key, m};
+  }
+  return rankCache.m[id] || null;
+}
+const heroStat = id => rankActive() ? rankStat(id) : (STATS && ((is6() && STATS['6v6'] && STATS['6v6'][id]) || STATS['5v5'][id])) || null;
+const statMode = id => rankActive() ? rankText() : STATS && is6() && STATS['6v6'] && STATS['6v6'][id] ? '6v6' : '5v5';
+/** 版本强度的来源说明（鼠标悬停 / 推荐偏好里用） */
+const statSrc = () => rankActive() ? `暴雪官网英雄统计 · ${rankText()}（竞技职责排位，出场率低的已向 50% 收缩）` : 'Counterwatch 梯队榜 · 全段位（场次少的已向 50% 收缩）';
 
 /* ---------- 阵容风格：远程消耗 / 抱团推进 / 突进（comps.js 里的经验分） ---------- */
 const COMPS = window.OWPICK_COMPS || {};
@@ -282,13 +323,14 @@ const heroPerks = id => (DATA.info && DATA.info[id] && DATA.info[id].pk) || wind
 function footText(){
   return `克制分数来自 ${DATA.source||'本地数据'}：正数表示前者克后者，按真实对局里的单挑和团战结果统计，仅供参考。`
     + (has6() ? ' 5v5 和 6v6 各用各自的克制表（6v6 样本不够的组合用 5v5 的）。' : ' 6v6 暂时用的是 5v5 的克制表。')
-    + (STATS ? ' 版本强度来自 Counterwatch 梯队榜。阵容风格是经验分。' : '') + (DATA.estimated&&DATA.estimated.length ? ` ${DATA.estimated.map(id=>H[id]?.cn).join('、')} 的样本还不够，用的是按技能估算的值。` : '');
+    + (STATS ? (rankActive() ? ` 版本强度来自暴雪官网英雄统计（${rankText()}），克制关系仍是全段位的。` : ' 版本强度来自 Counterwatch 梯队榜。') + '阵容风格是经验分。' : '') + (DATA.estimated&&DATA.estimated.length ? ` ${DATA.estimated.map(id=>H[id]?.cn).join('、')} 的样本还不够，用的是按技能估算的值。` : '');
 }
 
 OW.data = {
   get DATA(){ return DATA; }, HEROES, H, IDX, useData, initData, badge, badgeText, get status(){ return dataStatus; },
   OLD_DAYS, dataTime, dataDay, dataAge, nextRun, fetchFirst, localFresh, loadRemoteIfStale,
-  makeTable, tget, is6, has6, M, S, hasSyn, hasStats, heroStat, statMode,
+  makeTable, tget, is6, has6, M, S, hasSyn, hasStats, heroStat, statMode, statSrc,
+  RANK_CN, TIER_CUT, tierOf, hasRank, rankRange, rankText, rankActive, setRank, rankStat,
   COMPS, STYLE_CN, STYLE_SHORT, SUB_STYLE, heroStyle, teamStyle, BEATS, beatenBy, styleEdge, DUOS, duoType, duo,
   addRosterHero, loadRemoteData, checkRoster,
   MAP_W, MODE_CN, ARCH_CN, SUB_CN, mapList, curMap, mapActive, mapBonus, setMap, mapHint,

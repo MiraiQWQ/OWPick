@@ -52,6 +52,7 @@ body.adjust #adjust{display:block}
 .pk .r{font-size:11px}
 .swap .pk{margin-top:4px;padding-top:4px;border-top:1px solid var(--line)}
 .swap .pk b{color:#ffd28a}
+.open{margin:2px 0 8px;padding:5px 8px;border-radius:4px;background:rgba(79,209,139,.12);border:1px solid rgba(79,209,139,.4);color:#bdf3d4;font-size:12px}
 .pick .pk{grid-column:2 / 4}
 .tag{display:inline-block;font-size:11px;line-height:1;padding:2px 5px;border-radius:3px;margin-left:5px;vertical-align:2px;font-weight:400}
 .tag.tier{font:italic 800 11px/1 var(--fh);background:rgba(255,255,255,.12);color:var(--muted)}
@@ -120,10 +121,12 @@ function render(d){
     body.append(el('div', 'msg' + (d.kind === 'error' ? ' err' : ''), d.text || ''));
     return done();
   }
-  if(!s.enemies.length){
+  if(!s.enemies.length && !s.opening){
     body.append(el('div', 'msg err', '没认出敌方英雄：点托盘图标打开主界面看看'));
     return done();
   }
+  // 开局推荐：对面还没定，按地图和队友挑
+  if(s.opening) body.append(el('div', 'open', '开局推荐 · ' + s.opening + (full ? '，先按地图和队友挑，对面定了再按一次' : '')));
   // 换人建议
   if(s.me && s.swap){
     const sw = el('div', 'swap ' + s.swap.kind);
@@ -148,7 +151,9 @@ function render(d){
       if(p.bad.length){ if(why.childNodes.length) why.append(' · '); why.append('怕 '); why.append(el('span', 'b', p.bad.join('、'))); }
       if(p.map){ if(why.childNodes.length) why.append(' · '); why.append('本图 ' + fmt(p.map) + '%'); }
       if(p.duo){ if(why.childNodes.length) why.append(' · '); why.append('双坦 '); why.append(el('span', p.duo.v > 0 ? 'g' : 'b', p.duo.mates.join('、') + ' ' + fmt(p.duo.v))); }
-      if(!why.childNodes.length) why.append('没有明显的克制关系');
+      if(s.opening && p.syn && p.syn.length){ if(why.childNodes.length) why.append(' · '); why.append('搭 '); why.append(el('span', 'g', p.syn.join('、'))); }
+      if(s.opening && p.fit){ if(why.childNodes.length) why.append(' · '); why.append('合队友' + p.fit); }
+      if(!why.childNodes.length) why.append(s.opening ? '和地图、队友都没有明显的加减分' : '没有明显的克制关系');
       row.append(why);
       if(p.perks && !p.cur) row.append(perkEl(p.perks, false));
     }

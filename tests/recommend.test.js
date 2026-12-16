@@ -19,12 +19,13 @@ const empty = () => HEROES.map(() => HEROES.map(() => null));
 
 /** 造假数据。counter / counter6：[[a, b, 分]]，a 克 b 多少，b 就被克多少（和真实数据一样正反相反）；
    syn：[[a, b, 分]]，两边对称；stats：{'5v5': {id: {wr}}}；maps：地图数组 */
-function fakeData({counter = [], counter6 = null, syn = null, stats = null, maps = []} = {}){
+function fakeData({counter = [], counter6 = null, syn = null, stats = null, rankStats = null, maps = []} = {}){
   const anti = list => { const m = empty(); for(const [a, b, v] of list){ m[I[a]][I[b]] = v; m[I[b]][I[a]] = -v; } return m; };
   const d = {updated: '2000-01-01', heroes: HEROES.map(h => ({...h})), matrix: anti(counter), maps};
   if(counter6) d.matrix6 = anti(counter6);
   if(syn){ d.synergy = empty(); for(const [a, b, v] of syn){ d.synergy[I[a]][I[b]] = v; d.synergy[I[b]][I[a]] = v; } }
   if(stats) d.stats = stats;
+  if(rankStats) d.rankStats = rankStats;
   return d;
 }
 // 默认把搭配 / 强度 / 风格 / 熟练度 / 地图都关掉，只剩克制分，算起来清楚；要测哪项再单独打开
@@ -219,6 +220,43 @@ test('6v6 优先用 6v6 克制表，某一对没数据时退回 5v5', () => {
 /* ---------- evalHero：推荐分 = 各项之和 ---------- */
 const scoreOf = (r, R, D) => r.counter + r.mb * D.MAP_W + r.sy * R.SYN_W + r.tb * R.TIER_W + r.se * R.STYLE_W + r.fb + r.db * R.DUO_W;
 
+/* ---------- 分段位的版本强度（暴雪官网，只影响强度，不影响克制） ---------- */
+// d1 在 8 个段位里：青铜 [55, 出场率 1%]，其余段位 [50, 10]；d2 每个段位都是 [56, 9]
+const RANK8 = (first, rest) => [first, ...Array(7).fill(rest)];
+const RANK_DATA = {stats: {'5v5': {d1: {wr: 51, pr: 5, t: 'B', n: 1000}}},
+  rankStats: {src: '测试', ranks: ['bronze', 'silver', 'gold', 'platinum', 'emerald', 'diamond', 'master', 'grandmaster'],
+    h: {d1: RANK8([55, 1], [50, 10]), d2: RANK8([56, 9], [56, 9])}}};
+
+test('段位：默认全部 → 用 Counterwatch 全段位；选了段位 → 用这个段位的，出场率低的向 50% 收缩', () => {
+  const {D} = setup({cfg: {tierOn: true}, data: RANK_DATA});
+  assert.equal(D.rankActive(), false);
+  near(D.heroStat('d1').wr, 51, '默认是 Counterwatch 的');
+  D.setRank(0);   // 只看青铜
+  assert.equal(D.rankText(), '青铜');
+  near(D.heroStat('d1').wr, 52.5, '55 按出场率 1% 收一半：50 + 5 × 1/2');
+  near(D.heroStat('d2').wr, 55.4, '56 出场率 9%：50 + 6 × 0.9');
+  assert.equal(D.heroStat('d2').t, 'S');
+  D.setRank(0, 1);   // 青铜 ~ 白银：两个段位平均
+  assert.equal(D.rankText(), '青铜 ~ 白银');
+  near(D.heroStat('d1').wr, 51.3, '(52.5 + 50) / 2，保留一位');
+  D.setRank(null);
+  near(D.heroStat('d1').wr, 51, '选回全部');
+});
+
+test('段位：只换版本强度，克制分不变；6v6 没有分段位数据，按全段位算', () => {
+  const {R, D, cfg, setLineup} = setup({cfg: {tierOn: true}, data: {...RANK_DATA, counter: [['d1', 'd4', 2]]}});
+  setLineup({ally: [], enemy: ['d4']});
+  const all = R.evalHero('d1', R.recCtx());
+  D.setRank(0);
+  const bronze = R.evalHero('d1', R.recCtx());
+  near(bronze.counter, all.counter, '克制分和段位无关');
+  near(bronze.tb, 2.5, '强度分换成青铜的 52.5 − 50');
+  near(all.tb, 1);
+  cfg.slots = 6;
+  assert.equal(D.rankActive(), false, '6v6 不用分段位数据');
+  near(D.heroStat('d1').wr, 51);
+});
+
 test('evalHero 5v5：克制 + 地图 + 搭配 + 强度 + 风格 + 熟练度，score 正好是各项之和', () => {
   const {R, D, setLineup} = setup({
     cfg: {synOn: true, tierOn: true, styleOn: true, famOn: true, mapOn: true, map: 'm1', pool: ['d1']},
@@ -360,4 +398,60 @@ test('matchup：任一方没人时为 null；克制占优时胜率 > 50，并限
   assert.equal(big.R.matchup().win, 90);
   big.setLineup({ally: ['d4', 't1', 't2', 's3', 't3'], enemy: ['d1', 'd2', 'd3', 's1', 's2']});
   assert.equal(big.R.matchup().win, 10);
+});
+
+/* ---------- 开局推荐：刚开局时不看克制，按地图 / 队友搭配 / 队友打法推荐 ---------- */
+test('openingInfo：对面没认出人且有队友 → noenemy；时间 ≤ 60 秒 → clock；关掉开关 → null', () => {
+  const {R, setLineup, cfg} = setup();
+  setLineup({ally: ['t1', 'd1'], enemy: [], me: 1});
+  assert.equal(R.openingInfo().why, 'noenemy');
+  setLineup({ally: ['d1'], enemy: [], me: 0});
+  assert.equal(R.openingInfo(), null, '除了自己没有队友、也没选地图：不算开局，照旧提示先认敌人');
+  let st = setLineup({ally: ['t1'], enemy: ['d4']});
+  st.clock = 30;
+  eq(R.openingInfo(), {why: 'clock', sec: 30});
+  st.clock = 61;
+  assert.equal(R.openingInfo(), null, '过了 1 分钟、对面也认出来了：正常按克制');
+  st.clock = 0;
+  cfg.openOn = false;
+  assert.equal(R.openingInfo(), null, '开局推荐关掉了');
+});
+
+test('开局推荐：不算克制，按队友搭配挑；对面定了（时间过了）再按克制', () => {
+  const {R, setLineup} = setup({data: {counter: [['d1', 'd4', 5]], syn: [['s2', 't1', 5]]}, cfg: {synOn: true}});
+  const st = setLineup({ally: ['t1'], enemy: ['d4']});
+  st.clock = 20;
+  let res = R.recList();
+  assert.ok(res.ctx.opening);
+  eq(res.enemies, [], '开局时对面还会换，不拿来算克制');
+  eq(res.ctx.seen, ['d4'], '认出的敌人另外留着');
+  assert.equal(ids(res.rows)[0], 's2', '和队友 t1 搭的 s2 排第一');
+  assert.ok(res.rows.every(r => r.counter === 0));
+  st.clock = 200;
+  res = R.recList();
+  assert.equal(ids(res.rows)[0], 'd1', '过了开局：克 d4 的 d1 排第一');
+});
+
+test('styleFit：打法一样 +1，完全不同 -0.5；开局时和队友打法合的加分', () => {
+  const {R, setLineup} = setup({cfg: {styleOn: true}, globals: {OWPICK_COMPS: {t1: [3, 0, 0], d2: [3, 0, 0], d3: [0, 0, 3]}}});
+  near(R.styleFit([1, 0, 0], [1, 0, 0]), 1);
+  near(R.styleFit([1, 0, 0], [0, 1, 0]), -0.5);
+  setLineup({ally: ['t1'], enemy: []});
+  const rows = R.recList().rows, by = Object.fromEntries(rows.map(r => [r.h.id, r]));
+  near(by.d2.af, 1);
+  near(by.d2.score, R.FIT_W, '只开了风格：分数就是 合不合 × FIT_W');
+  near(by.d3.af, -0.5);
+  assert.ok(ids(rows).indexOf('d2') < ids(rows).indexOf('d3'));
+});
+
+test('deskSummary 开局：给出开局说明，不估胜率，理由里有搭的队友和合不合', () => {
+  const {R, setLineup} = setup({data: {syn: [['s2', 't1', 5]]}, cfg: {synOn: true, styleOn: true}, globals: {OWPICK_COMPS: {t1: [3, 0, 0], s2: [3, 0, 0]}}});
+  setLineup({ally: ['t1', 's1'], enemy: [], me: 1});
+  const s = R.deskSummary(3);
+  assert.equal(s.opening, '对面还没选人');
+  assert.equal(s.win, null);
+  assert.equal(s.picks[0].cn, '假s2');
+  eq(s.picks[0].syn, ['假t1']);
+  assert.equal(s.picks[0].fit, '消耗');
+  assert.ok(s.swap, '标了自己：开局也给换不换的建议');
 });

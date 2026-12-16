@@ -49,7 +49,7 @@ const DATA_SOURCES = [
 ];
 /** 按当前设置要试的地址：空 = 不拉在线数据；等于默认地址 = 上面那一组；别的 = 只用用户填的 */
 const dataSources = url => !url ? [] : url.trim().toLowerCase() === DEFAULT_DATA_URL.toLowerCase() ? DATA_SOURCES : [{name:'自定义地址', url}];
-const cfg = Object.assign({slots:5, rects:null, role:'all', dataUrl:DEFAULT_DATA_URL, autoRoster:true, excl:true, fill:true, map:'', mapOn:true, mapAuto:true, pool:[], poolNo:[], poolOnly:false, famOn:true, synOn:true, tierOn:true, styleOn:true, autoClip:true},store.get('owpick.cfg', {}));
+const cfg = Object.assign({slots:5, rects:null, role:'all', dataUrl:DEFAULT_DATA_URL, autoRoster:true, excl:true, fill:true, map:'', mapOn:true, mapAuto:true, pool:[], poolNo:[], poolOnly:false, famOn:true, synOn:true, tierOn:true, styleOn:true, autoClip:true, rankLo:null, rankHi:null, openOn:true},store.get('owpick.cfg', {}));
 if(/raw\.githubusercontent\.com\/MiraiQWQ\/OWPick\//.test(cfg.dataUrl)) cfg.dataUrl = DEFAULT_DATA_URL; // 旧默认值迁移
 const saveCfg = () => store.set('owpick.cfg', cfg);
 /** 带超时的 fetch，网络差时不会一直卡住 */

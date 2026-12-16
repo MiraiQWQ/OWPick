@@ -28,7 +28,7 @@ function chip(id, cls, val, unit=''){
 /** 梯队小标签：S / A / B …，悬停看胜率和出场率 */
 function tierTag(id){
   const st = D.heroStat(id); if(!st || !st.t) return '';
-  return `<span class="tag tier t-${st.t}" title="${D.statMode(id)} 胜率 ${st.wr.toFixed(1)}%${st.pr!=null?` · 出场率 ${st.pr}%`:''} · Counterwatch 梯队（场次少的已向 50% 收缩）">${st.t}</span>`;
+  return `<span class="tag tier t-${st.t}" title="${esc(D.statMode(id))} 胜率 ${st.wr.toFixed(1)}%${st.pr!=null?` · 出场率 ${st.pr}%`:''} · ${esc(D.statSrc())}">${st.t}</span>`;
 }
 /** 推荐里英雄名后面的小标签：常玩 N 局 / 英雄池 */
 function poolTag(id, fb){
@@ -62,6 +62,7 @@ function reasonChips(r, maxEach=99){
     const m = D.heroStyle(r.h.id), i = m.indexOf(Math.max(...m));
     out.push(`<span class="chip ${r.se>0?'good':'bad'}" title="按阵容风格的猜拳关系（消耗克推进、推进克突进、突进克消耗），这个英雄偏${D.STYLE_CN[i]}，对面偏${D.STYLE_CN[r.sm]}，推荐分 ${fmt(r.se*R.STYLE_W)}">${r.se>0?'风格克':'风格被克'} · 对面${D.STYLE_SHORT[r.sm]}</span>`);
   }
+  if(r.af && Math.abs(r.af) >= 0.3 && r.am >= 0) out.push(`<span class="chip ${r.af>0?'good':'bad'}" title="开局推荐：队友打法偏${D.STYLE_CN[r.am]}，这个英雄${r.af>0?'合得来':'不太搭'}，推荐分 ${fmt(r.af*R.FIT_W)}">${r.af>0?'合队友':'不合队友'} · ${D.STYLE_SHORT[r.am]}</span>`);
   if(good.length) out.push('<span class="small muted">克制</span>' + good.map(p=>chip(p[0],'good',p[1])).join(''));
   if(bad.length) out.push('<span class="small muted">怕</span>' + bad.map(p=>chip(p[0],'bad',p[1])).join(''));
   if(r.duo && r.duo.length && Math.abs(r.db) >= 0.5) out.push(`<span class="small muted" title="6v6 双坦搭配（duos.js 经验分），推荐分 ${fmt(r.db*R.DUO_W)}">双坦</span>` + r.duo.map(p=>chip(p[0], p[1]>0?'good':'bad', p[1])).join(''));
@@ -195,8 +196,9 @@ const PREFS = [
   ['poolOnly', '只看我的英雄池', '推荐和换人建议只在你的英雄池里挑'],
   ['famOn', '参考我的熟练度', '按截图里记下的你常玩的英雄加分：最常玩的 +4 分，玩得少的按比例少加；手动加入英雄池、还没记录的 +2.4'],
   ['synOn', '参考队友搭配', '推荐分再加上和队友的搭配加成：两个英雄同队时比各自平时多赢的百分点 × 1.5（Counterwatch 搭档统计）', ()=>!D.hasSyn()],
-  ['tierOn', '参考版本强度', '推荐分再加上英雄当前版本的强弱：整体胜率比 50% 高 / 低的百分点 × 1（Counterwatch 梯队榜，场次少的已向 50% 收缩）', ()=>!D.hasStats()],
+  ['tierOn', '参考版本强度', '推荐分再加上英雄当前版本的强弱：整体胜率比 50% 高 / 低的百分点 × 1（默认 Counterwatch 梯队榜、全段位；选了段位就用暴雪官网这个段位的胜率）', ()=>!D.hasStats()],
   ['styleOn', '参考阵容风格', '对面阵容明显偏远程消耗 / 抱团推进 / 突进时，克它的风格加分、被它克的减分（最多 ±2 分，经验分）'],
+  ['openOn', '开局推荐', '刚开局（截图右上角时间在 1 分钟以内，或者对面头像还都是问号）时，不看克制，按地图胜率、和队友的搭配、和队友打法合不合来推荐'],
 ];
 /** 改一个推荐偏好。返回 false = 没改（比如英雄池是空的不能只看英雄池） */
 function setPref(key, on){
@@ -259,7 +261,27 @@ function histStatHtml(word='网页'){
     : `还没有记录：${word === '网页' ? '粘贴记分板截图' : '游戏里按 Tab+I 截图'}、${word}认出「我」那一行（或者你手动标「我」）后，就会开始记。`;
 }
 
-Object.assign(ui, {poolGridHtml, poolCountText, histStatHtml});
+/* ---------- 段位区间选择（网页顶栏、桌面版本局页共用）：只影响版本强度，克制关系是全段位的 ---------- */
+function rankPickerHtml(){
+  if(!D.hasRank()) return '';
+  const r = D.rankRange(), opt = (sel, list) => list.map(([v, t])=>`<option value="${v}"${String(sel)===String(v)?' selected':''}>${t}</option>`).join('');
+  const ranks = D.RANK_CN.map((t,i)=>[i, t]);
+  return `<span class="rankpick" title="选段位后，版本强度（胜率、S/A/B 梯队）改用暴雪官网这个段位的数据（竞技职责排位）；克制关系没有分段位的公开数据，仍是全段位。6v6 没有分段位数据">`
+    + `<label>段位 <select data-rank="lo">${opt(r ? r[0] : '', [['', '全部'], ...ranks])}</select></label>`
+    + (r ? `<label>~ <select data-rank="hi">${opt(r[1], ranks)}</select></label>` : '')
+    + (r && D.is6() ? '<span class="small warn">6v6 没有分段位数据，按全段位算</span>' : '') + `</span>`;
+}
+/** 段位选择变了：lo 选「全部」就清掉；hi 比 lo 低时两个对调 */
+function bindRankPicker(root){
+  root.addEventListener('change', e=>{
+    const w = e.target.dataset && e.target.dataset.rank; if(!w) return;
+    const r = D.rankRange();
+    if(w === 'lo'){ if(e.target.value === '') D.setRank(null); else D.setRank(+e.target.value, r ? Math.max(+e.target.value, r[1]) : +e.target.value); }
+    else D.setRank(r ? r[0] : 0, +e.target.value);
+  });
+}
+
+Object.assign(ui, {poolGridHtml, poolCountText, histStatHtml, rankPickerHtml, bindRankPicker});
 Object.assign(ui, {toast, chip, tierTag, poolTag, recentTag, perkLine, reasonChips, renderTeam, TEAM_CN,
   recRowsHtml, threatsHtml, threatsSub, swapHtml, styleLine, swapLogHtml, matchView, drawShot, PREFS, setPref, prefsHtml, bindPrefs, prefsSummary});
 })();

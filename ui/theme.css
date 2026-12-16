@@ -30,6 +30,10 @@ button.danger:hover{background:rgba(255,84,104,.85);color:#fff}
 button:disabled{opacity:.4;cursor:not-allowed}
 button:disabled:hover{background:var(--accent);color:#1a1205}
 select,input[type=text],input[type=url]{background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:2px;padding:5px 8px;outline:none}
+/* 段位区间选择（只影响版本强度） */
+.rankpick{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px}
+.rankpick select{padding:4px 6px}
+.rankpick .warn{color:var(--warn, #f5a623)}
 select:focus,input[type=text]:focus,input[type=url]:focus{border-color:var(--accent)}
 select option,select optgroup{background:var(--panel-solid)}
 input[type=checkbox],input[type=range],input[type=radio]{accent-color:var(--accent)}

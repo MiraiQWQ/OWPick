@@ -24,7 +24,7 @@ const OCR_PATHS = {
   // CDN 上字库每种语言一个目录，langPath 只能给一个，所以不传，用 Tesseract 自己的默认（就是 jsdelivr 上的 4.0.0_best_int）
   cdn: {workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js', corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1', workerBlobURL: true},
 };
-let ocrWorker = null, mapSeq = 0;
+let ocrWorker = null, mapSeq = 0, OCR_PATHS_USED = null;   // OCR_PATHS_USED：本地 / CDN 实际用的哪套（读时间的识别器跟着用）
 /** 用一套地址开一个认字的 worker。字库下载失败时 Tesseract.js 5 的 createWorker 不会报错、会一直等，
     所以接上 errorHandler，出错就当失败，好换 CDN */
 async function makeOcr(paths){
@@ -39,11 +39,11 @@ function getOcr(){
   if(!ocrWorker) ocrWorker = (async()=>{
     try{
       if(!window.Tesseract) await loadScript(OCR_JS);
-      return await makeOcr(OCR_PATHS.local);
+      const w = await makeOcr(OCR_PATHS.local); OCR_PATHS_USED = OCR_PATHS.local; return w;
     }catch(e){
       console.warn('本地的文字识别组件没读到，改从 CDN 下载', e);
       if(!window.Tesseract) await loadScript(OCR_CDN);
-      return await makeOcr(OCR_PATHS.cdn);
+      const w = await makeOcr(OCR_PATHS.cdn); OCR_PATHS_USED = OCR_PATHS.cdn; return w;
     }
   })().catch(e=>{ ocrWorker = null; throw e; });
   return ocrWorker;
@@ -179,5 +179,71 @@ async function detectMap(img, force=false){
   toastMore('认出地图：' + m.cn);
 }
 
-OW.mapocr = {OCR_JS, OCR_CDN, OCR_PATHS, getOcr, mapStrip, mapStripFixed, MODE_WORDS, mapKey, fuzzyIn, matchMapText, MAP_TRIES, detectMap};
+/* ---------- 比赛时间（右上角“时间：x:xx”的橙色数字）：用来判断是不是刚开局 ----------
+   只取右边 80%～99.5%、高 0.5%～8% 那一块，橙色（红通道亮、蓝通道暗）的像素当成字；
+   数字在这一块里很小，而且是斜体，所以先找到橙色字所在的小块裁紧，放大到字高约 48 像素、往左斜切把斜体扶正，再认。
+   用单独一个只认英文、只许 0-9 和冒号的识别器（不和认地图的抢参数） */
+const CLOCK_SHEAR = 0.22;
+function clockStrip(img){
+  const W = img.width, Hh = img.height;
+  const x0 = Math.round(W*0.80), x1 = Math.round(W*0.995), y0 = Math.round(Hh*0.005), y1 = Math.round(Hh*0.08);
+  const w = x1-x0, h = y1-y0;
+  const c0 = newCanvas(w, h), g0 = c0.getContext('2d', {willReadFrequently:true});
+  g0.drawImage(img, x0, y0, w, h, 0, 0, w, h);
+  const p = g0.getImageData(0, 0, w, h).data, on = new Uint8Array(w*h);
+  for(let i=0;i<w*h;i++){ const r = p[i*4], gg = p[i*4+1], b = p[i*4+2]; on[i] = r > 170 && r - b > 80 && gg > 60 && gg < r ? 1 : 0; }
+  // 橙色像素最多的那几行 / 那几列就是数字（去掉零星的橙色噪点：每行 / 列至少 2 个）
+  const rows = new Uint16Array(h), cols = new Uint16Array(w);
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++) if(on[y*w+x]){ rows[y]++; cols[x]++; }
+  const span = (a, n) => { let lo = -1, hi = -1; for(let i=0;i<n;i++) if(a[i] >= 2){ if(lo < 0) lo = i; hi = i; } return [lo, hi]; };
+  const [ya, yb] = span(rows, h), [xa, xb] = span(cols, w);
+  if(ya < 0 || xa < 0 || yb - ya < 4) return null;
+  const bh = yb - ya + 1, bw = xb - xa + 1, k = 48 / bh, pad = 16;
+  const ow = Math.round(bw*k + bh*k*CLOCK_SHEAR) + pad*2, oh = Math.round(bh*k) + pad*2;
+  const m = newCanvas(bw, bh), mg = m.getContext('2d'), md = mg.createImageData(bw, bh);
+  for(let y=0;y<bh;y++) for(let x=0;x<bw;x++){ const v = on[(ya+y)*w + xa+x] ? 0 : 255, i = (y*bw+x)*4; md.data[i] = md.data[i+1] = md.data[i+2] = v; md.data[i+3] = 255; }
+  mg.putImageData(md, 0, 0);
+  const c = newCanvas(ow, oh), g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, ow, oh);
+  g.imageSmoothingQuality = 'high';
+  // 斜体往右上倾：越往下的行往右挪（x' = x + shear × y），上面相对往左，把字扶正
+  g.setTransform(1, 0, CLOCK_SHEAR, 1, pad, pad);
+  g.drawImage(m, 0, 0, bw, bh, 0, 0, bw*k, bh*k);
+  return c;
+}
+/** 认出的字里找“分:秒”，返回秒数；没有返回 null。冒号偶尔认丢：3～4 位纯数字按最后两位是秒算 */
+function parseClock(text){
+  const t = String(text||'').replace(/\s+/g, '');
+  let m = t.match(/(\d{1,2})[:：.;,](\d{2})(?!\d)/) || t.match(/^(\d{1,2})(\d{2})$/);
+  if(!m) return null;
+  const mm = +m[1], ss = +m[2];
+  return ss < 60 && mm < 60 ? mm*60 + ss : null;
+}
+let clockWorker = null, clockSeq = 0;
+function getClockOcr(){
+  if(!clockWorker) clockWorker = (async()=>{
+    await getOcr();   // 先确保 Tesseract 加载好了（本地 / CDN 哪个能用）
+    const paths = window.Tesseract && OCR_PATHS_USED || OCR_PATHS.local;
+    const w = await Tesseract.createWorker('eng', 1, paths);
+    await w.setParameters({tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789:'});
+    return w;
+  })().catch(e=>{ clockWorker = null; throw e; });
+  return clockWorker;
+}
+/** 读截图里的比赛时间（秒），读不出返回 null。期间来了新截图返回 undefined（结果作废） */
+async function readClock(img){
+  const seq = ++clockSeq;
+  try{
+    const strip = clockStrip(img); if(!strip) return null;
+    const ocr = await getClockOcr();
+    const text = (await ocr.recognize(strip)).data.text;
+    if(seq !== clockSeq) return undefined;
+    const sec = parseClock(text);
+    console.debug('比赛时间识别', JSON.stringify(text), '→', sec);
+    return sec;
+  }catch(e){ console.warn('比赛时间识别失败', e); return seq === clockSeq ? null : undefined; }
+}
+
+OW.mapocr = {OCR_JS, OCR_CDN, OCR_PATHS, getOcr, mapStrip, mapStripFixed, MODE_WORDS, mapKey, fuzzyIn, matchMapText, MAP_TRIES, detectMap,
+  clockStrip, parseClock, readClock};
 })();
