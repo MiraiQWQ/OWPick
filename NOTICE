@@ -1,0 +1,10 @@
+OWPick
+Copyright (c) 2026 MiraiQWQ
+
+The MIT license in the LICENSE file covers the OWPick source code only. It does not cover:
+
+- Overwatch game content (hero names, portraits, ability and perk text and
+  icons, map names), which belongs to Blizzard Entertainment;
+- statistics collected from Counterwatch (counterwatch.gg) and OverFast API;
+- t2s.json, which is derived from OpenCC (https://github.com/BYVoid/OpenCC)
+  dictionaries and is distributed under the Apache License 2.0.
