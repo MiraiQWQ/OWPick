@@ -13,8 +13,10 @@ const { pathToFileURL } = require('url');
 const ROOT = app.isPackaged ? path.join(process.resourcesPath, 'web') : path.join(__dirname, '..');
 const arg = k => (process.argv.find(a=>a.startsWith(`--${k}=`)) || '').slice(k.length + 3);
 const SELFTEST = !!(arg('selftest') || arg('uishots'));
-// 自测时用单独的数据目录，不动你真正的英雄记录和设置
+// 自测时用单独的数据目录，不动你真正的英雄记录和设置。
+// 平时固定用 %APPDATA%\owpick-desktop：打包成 OWPick.exe 后程序名变了，也还是读同一份记录、模板和设置
 if(SELFTEST) app.setPath('userData', path.join(arg('out') || app.getPath('temp'), 'owpick-selftest-data'));
+else app.setPath('userData', path.join(app.getPath('appData'), 'owpick-desktop'));
 const SCHEME = 'owpick';
 const HOME = `${SCHEME}://app/desktop/app.html`;
 
@@ -223,7 +225,9 @@ function applyAutoStart(){
   try{
     // 开发时（npx electron .）要把项目目录也传进去，不然开机启动的是空的 Electron
     const args = app.isPackaged ? ['--hidden'] : [path.resolve(__dirname), '--hidden'];
-    app.setLoginItemSettings({openAtLogin: !!settings.autoStart, path: process.execPath, args});
+    // 单文件版 OWPick.exe 每次运行会先解压到临时目录，execPath 指向那里；开机启动要指向用户放 OWPick.exe 的位置
+    const exe = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
+    app.setLoginItemSettings({openAtLogin: !!settings.autoStart, path: exe, args});
   }catch(e){ console.error('设置开机启动失败', e); }
 }
 

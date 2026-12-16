@@ -3,14 +3,67 @@
   "version": "1.0.0",
   "private": true,
   "description": "OWPick 桌面版：游戏里按住 Tab 再按 P 截图识别，叠加层显示推荐",
+  "author": "OWPick",
   "main": "main.js",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "dist": "electron-builder --win portable"
   },
   "devDependencies": {
-    "electron": "^45.7.0"
+    "electron": "^45.7.0",
+    "electron-builder": "^25.1.8"
   },
   "dependencies": {
     "uiohook-napi": "^1.5.5"
+  },
+  "build": {
+    "appId": "io.github.miraiqwq.owpick",
+    "productName": "OWPick",
+    "electronDist": "node_modules/electron/dist",
+    "npmRebuild": false,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "overlay-preload.js",
+      "overlay.html",
+      "icon.png",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/uiohook-napi/**"
+    ],
+    "extraResources": [
+      {
+        "from": "..",
+        "to": "web",
+        "filter": [
+          "desktop/app.html",
+          "core/**",
+          "ui/**",
+          "tpl/**",
+          "data.js",
+          "guides.js",
+          "perks.js",
+          "comps.js"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "icon.png"
+    },
+    "portable": {
+      "artifactName": "OWPick.exe"
+    }
   }
 }
