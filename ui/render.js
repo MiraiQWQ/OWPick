@@ -253,7 +253,7 @@ function histStatHtml(word='网页'){
   });
   return f.n
     ? `已记录 <b>${f.n}</b> 局${f.n < Hs.HIST_MIN ? `（满 ${Hs.HIST_MIN} 局才开始自动加英雄池）` : ''}。最近几局：${recent.join('；')}`
-    : `还没有记录：${word === '网页' ? '粘贴记分板截图' : '游戏里按 Tab+P 截图'}、${word}认出「我」那一行（或者你手动标「我」）后，就会开始记。`;
+    : `还没有记录：${word === '网页' ? '粘贴记分板截图' : '游戏里按 Tab+I 截图'}、${word}认出「我」那一行（或者你手动标「我」）后，就会开始记。`;
 }
 
 Object.assign(ui, {poolGridHtml, poolCountText, histStatHtml});

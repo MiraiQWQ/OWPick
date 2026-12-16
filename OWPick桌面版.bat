@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-rem OWPick 桌面版：双击启动。游戏里按住 Tab 再按 P 截图识别，推荐显示在游戏画面上
+rem OWPick 桌面版：双击启动。游戏里按住 Tab 再按 I 截图识别，推荐显示在游戏画面上
 cd /d "%~dp0desktop"
 if not exist "node_modules\electron\dist\electron.exe" (
   echo 第一次运行，正在安装桌面版需要的组件（大约 100 MB，只装一次）……

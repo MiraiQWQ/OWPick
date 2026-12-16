@@ -7,7 +7,7 @@
 [![数据每日更新](https://img.shields.io/github/actions/workflow/status/MiraiQWQ/OWPick/update-data.yml?label=克制数据)](https://github.com/MiraiQWQ/OWPick/actions/workflows/update-data.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-| 游戏里按 Tab+P，推荐直接显示在画面上 | 主界面：阵容、形势、推荐一目了然 |
+| 游戏里按 Tab+I，推荐直接显示在画面上 | 主界面：阵容、形势、推荐一目了然 |
 |---|---|
 | <img src="docs/images/overlay.png" width="320" alt="桌面版悬浮窗"> | <img src="docs/images/desktop-main.png" width="520" alt="桌面版主界面"> |
 
@@ -32,7 +32,7 @@
 
 1. 到 [Releases](https://github.com/MiraiQWQ/OWPick/releases/latest) 下载 `OWPick.exe`，双击就能用，不用安装。
 2. 游戏设成**无边框窗口**模式。
-3. 游戏里**按住 Tab，再按 P**，推荐会显示在画面左边的小框里；按住 Tab 再按 O 可以再看一眼。
+3. 游戏里**按住 Tab，再按 I**，推荐会显示在画面左边的小框里；按住 Tab 再按 K 可以再看一眼。
 
 更多用法（自动读截图文件夹、英雄池、我的标注、桌面版各项设置）见 **[使用说明](docs/使用说明.md)**；推荐分具体怎么算见 **[推荐算法](docs/推荐算法.md)**。
 

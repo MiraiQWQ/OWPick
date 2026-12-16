@@ -21,6 +21,7 @@ nav button .cnt{margin-left:auto;font:italic 700 12px var(--fh);opacity:.75}
 nav .grow{flex:1}
 nav .keyhint{margin:0 6px;padding:10px;font-size:12px;color:var(--muted);background:rgba(0,0,0,.25);border-left:3px solid var(--accent)}
 nav .keyhint b{color:var(--text)}
+nav .keyhint .adminWarn{display:inline-block;margin-top:6px;color:var(--warn)}
 nav .status{margin:8px 6px 0;font-size:11px;color:var(--muted);line-height:1.5}
 main{flex:1;min-width:0;overflow:auto;padding:20px 22px}
 .page{display:none;max-width:1500px;margin:0 auto}
@@ -95,7 +96,7 @@ table.games button{font-size:12px;padding:4px 12px}
   <button data-page="settings"><i class="ic">⚙</i>设置</button>
   <button data-page="help"><i class="ic">?</i>帮助</button>
   <span class="grow"></span>
-  <div class="keyhint">游戏里按住 <b>Tab</b> 再按 <b id="navKey">P</b>：截图识别，推荐显示在游戏画面上。<span id="navToggle"></span></div>
+  <div class="keyhint">游戏里按住 <b>Tab</b> 再按 <b id="navKey">I</b>：截图识别，推荐显示在游戏画面上。<span id="navToggle"></span></div>
   <div class="status"><span id="dataBadge">数据加载中…</span><br><span id="tplBadge"></span></div>
 </nav>
 
@@ -107,7 +108,7 @@ table.games button{font-size:12px;padding:4px 12px}
         <h2>最近一次截图 <span class="sub" id="shotSub"></span></h2>
         <div class="empty" id="shotEmpty">
           <div class="big">还没有截图</div>
-          游戏里按住 <kbd>Tab</kbd> 打开记分板，再按 <kbd id="emptyKey">P</kbd>，这里和游戏画面上就会显示推荐。<br>
+          游戏里按住 <kbd>Tab</kbd> 打开记分板，再按 <kbd id="emptyKey">I</kbd>，这里和游戏画面上就会显示推荐。<br>
           <span class="small">游戏要用「无边框窗口」模式，独占全屏时悬浮窗盖不到游戏上。</span>
           <div class="row" style="justify-content:center;margin-top:12px"><button id="btnCapture">现在截一张（截鼠标所在的屏幕）</button></div>
         </div>
@@ -215,6 +216,7 @@ table.games button{font-size:12px;padding:4px 12px}
         <div class="set"><div class="lbl">截图识别<small>打开记分板时按</small></div><div class="ctl"><select id="setHotkey"></select></div></div>
         <div class="set"><div class="lbl">显示 / 隐藏悬浮窗<small>再看一眼上次的推荐</small></div><div class="ctl"><select id="setToggle"></select></div></div>
         <p class="note" id="hookNote">「Tab+字母」= 按住 Tab 不放再按这个字母。程序只「听」按键，不拦截，游戏照样收到。</p>
+        <p class="note warn" id="adminNote" hidden></p>
       </section>
       <section class="card">
         <h2>悬浮窗</h2>
@@ -254,7 +256,7 @@ table.games button{font-size:12px;padding:4px 12px}
         <h2>怎么用</h2>
         <ol>
           <li>游戏设置 → 视频 → 显示模式选<b>「无边框窗口」</b>。独占「全屏」时，任何窗口都盖不到游戏上，悬浮窗就看不见。</li>
-          <li>进对局后，按住 <kbd>Tab</kbd> 打开记分板，不松手再按 <kbd class="keyP">P</kbd>。</li>
+          <li>进对局后，按住 <kbd>Tab</kbd> 打开记分板，不松手再按 <kbd class="keyP">I</kbd>。</li>
           <li>一两秒后游戏画面<span id="helpSide">左边</span>出现悬浮窗：该选谁、要不要换、重点针对谁、这局胜率粗估。</li>
           <li>悬浮窗说有头像没认准，或者想看完整理由：点托盘图标打开主界面「本局」页，点格子改正。改正过的头像会记住，下次就认得了。</li>
           <li>关掉主界面只是藏到托盘，后台照样能截图识别。右键托盘图标可以退出。</li>
@@ -265,7 +267,7 @@ table.games button{font-size:12px;padding:4px 12px}
         <h2>隐私和安全</h2>
         <ul>
           <li>只在你按快捷键时截一次屏幕，<b>不读游戏内存、不改游戏文件、不注入游戏</b>。</li>
-          <li>快捷键只「听」按键，不拦截：Tab 和 P 照样传给游戏。</li>
+          <li>快捷键只「听」按键，不拦截：Tab 和 I 照样传给游戏。</li>
           <li>截图只在这台电脑上识别，不上传。联网只用来更新克制数据、检查新英雄名单、第一次认地图时下载文字识别组件。</li>
           <li>对局记录、英雄池、学到的头像都存在这台电脑上。</li>
         </ul>
@@ -296,7 +298,7 @@ table.games button{font-size:12px;padding:4px 12px}
 <script src="../ui/mine.js"></script>
 <script>
 'use strict';
-/* 桌面版主界面。截图只来自 Tab+P（main.js 截好传进来），识别、推荐、记录都在 ../core/ 里，和网页版共用 */
+/* 桌面版主界面。截图只来自 Tab+I（main.js 截好传进来），识别、推荐、记录都在 ../core/ 里，和网页版共用 */
 const $ = s => document.querySelector(s);
 const {cfg, saveCfg, esc} = OW.util;
 const D = OW.data, H = D.H, V = OW.vision, Ss = OW.session, Hs = OW.history, R = OW.recommend, ui = OW.ui;
@@ -304,7 +306,7 @@ const desk = window.owDesk || null;   // 直接用浏览器打开这个页面（
 const toast = (msg, more) => { const t = ui.toast(msg, more); if(desk) desk.toast(t); };
 ui.card.keepOpen = '#heroCard, .ow-pop, nav, #btnMap';
 ui.slotButton = (team, i) => document.querySelectorAll('#'+team+'Slots .pick')[i];
-let deskSet = {hotkeyText:'Tab+P', toggleText:'Tab+O', pos:'left', scale:1, opacity:1, secs:20, detail:'full', autoStart:false, hotkeys:[]};
+let deskSet = {hotkeyText:'Tab+I', toggleText:'Tab+K', pos:'left', scale:1, opacity:1, secs:20, detail:'full', autoStart:false, hotkeys:[]};
 let shotTime = 0;
 
 /* ---------- 页面切换 ---------- */
@@ -331,11 +333,12 @@ function renderPage(){
 function renderNav(){
   const np = Hs.poolIds().length, ng = Hs.famStats().n;
   $('#navPool').textContent = np || ''; $('#navHist').textContent = ng || ''; $('#navMine').textContent = V.templates.length || '';
-  const k = deskSet.hotkeyText || 'Tab+P', tab = k.startsWith('Tab+'), key = tab ? k.slice(4) : k;
+  const k = deskSet.hotkeyText || 'Tab+I', tab = k.startsWith('Tab+'), key = tab ? k.slice(4) : k;
   $('#emptyKey').textContent = key;
   document.querySelectorAll('.keyP').forEach(e=>e.textContent = key);
   $('.keyhint').innerHTML = (tab ? `游戏里按住 <b>Tab</b> 再按 <b>${esc(key)}</b>` : `游戏里打开记分板，按 <b>${esc(key)}</b>`)
-    + '：截图识别，推荐显示在游戏画面上。' + (deskSet.toggleText ? `<br>按 <b>${esc(deskSet.toggleText)}</b> 显示 / 隐藏悬浮窗。` : '');
+    + '：截图识别，推荐显示在游戏画面上。' + (deskSet.toggleText ? `<br>按 <b>${esc(deskSet.toggleText)}</b> 显示 / 隐藏悬浮窗。` : '')
+    + (deskSet.isAdmin === false ? '<br><span class="adminWarn">⚠ 没用管理员身份启动，游戏里快捷键可能没反应：右键 OWPick 选「以管理员身份运行」。</span>' : '');
 }
 
 /* ---------- 本局 ---------- */
@@ -434,13 +437,15 @@ $('#gameTable').addEventListener('click', e=>{
 /* ---------- 设置 ---------- */
 const keyLabel = k => !k ? '不用' : k.startsWith('Tab+') ? `按住 Tab 再按 ${k.slice(4)}` : k;
 function renderSettings(){
-  const s = deskSet, keys = s.hotkeys && s.hotkeys.length ? s.hotkeys : ['Tab+P'];
+  const s = deskSet, keys = s.hotkeys && s.hotkeys.length ? s.hotkeys : ['Tab+I'];
   $('#setHotkey').innerHTML = keys.filter(k=>k !== s.toggleKey).map(k=>`<option value="${k}"${k===s.hotkey?' selected':''}>${esc(keyLabel(k))}</option>`).join('');
   $('#setToggle').innerHTML = ['', ...keys].filter(k=>k !== s.hotkey).map(k=>`<option value="${k}"${k===s.toggleKey?' selected':''}>${esc(keyLabel(k))}</option>`).join('');
   $('#hookNote').className = 'note' + (s.hookOk === false ? ' warn' : '');
   $('#hookNote').textContent = s.hookOk === false
     ? `这台电脑上没法“听”Tab 组合键，现在用的是 ${s.hotkeyText}${s.toggleText ? ' / ' + s.toggleText : ''}（只能用 F 键）。`
     : '「按住 Tab 再按」= Tab 不松手再按这个键。程序只「听」按键，不拦截，游戏照样收到。';
+  $('#adminNote').hidden = s.isAdmin !== false;
+  $('#adminNote').textContent = s.adminTip || '';
   document.querySelectorAll('#setPos button').forEach(b=>b.classList.toggle('on', b.dataset.v === s.pos));
   $('#btnResetSpot').hidden = !(s.spots && Object.keys(s.spots).length);
   $('#setScale').value = Math.round(s.scale*100); $('#valScale').textContent = Math.round(s.scale*100) + '%';
@@ -543,7 +548,7 @@ document.addEventListener('keydown', e=>{
 });
 
 /* ---------- 核心发来的事件 ---------- */
-let shotPending = false;   // 正在识别 Tab+P 截的图：识别完把结果标成 shot 推给悬浮窗
+let shotPending = false;   // 正在识别 Tab+I 截的图：识别完把结果标成 shot 推给悬浮窗
 OW.on('toast', t=>toast(t.msg, t.more));
 OW.on('data', d=>{ $('#dataBadge').textContent = d.text; renderPage(); push(); });
 OW.on('dataStatus', t=>{ $('#dataStatus').textContent = t; });
@@ -556,7 +561,7 @@ OW.on('lineup', ()=>{ if(page === 'game') renderGame(); else renderPage(); if(!s
 OW.on('shot', ()=>{ if(page === 'game') renderShot(); });
 OW.on('recognized', info=>{ toast(info.text.replace('网页会记住', '程序会记住')); if(shotPending){ shotPending = false; push(true); } });
 
-/* ---------- Tab+P 截的图 ---------- */
+/* ---------- Tab+I 截的图 ---------- */
 if(desk){
   desk.onShot(async bytes=>{
     shotPending = true;

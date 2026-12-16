@@ -158,7 +158,7 @@ async function loadBlob(blob){
     return true;
   }catch{ toast('这张图片打不开'); return false; }
 }
-/** 自动读到的图片（桌面版 Tab+P、网页的剪贴板 / 文件夹）：不是记分板的截图（比如普通游戏画面）不要覆盖当前阵容，也不弹校准。
+/** 自动读到的图片（桌面版 Tab+I、网页的剪贴板 / 文件夹）：不是记分板的截图（比如普通游戏画面）不要覆盖当前阵容，也不弹校准。
    返回 true = 认了；false = 打不开或没找到记分板 */
 async function takeImage(blob, name, quiet=false){
   let img;

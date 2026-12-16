@@ -81,7 +81,7 @@ function render(d){
   head.append(el('span', 'brand'));
   head.firstChild.append('OW', el('b', null, 'Pick'));
   const s = d.summary;
-  head.append(el('span', 'meta', s ? [s.mode + 'v' + s.mode, s.map].filter(Boolean).join(' · ') : '游戏里按住 ' + keyName(d.hotkey || 'Tab+P')));
+  head.append(el('span', 'meta', s ? [s.mode + 'v' + s.mode, s.map].filter(Boolean).join(' · ') : '游戏里按住 ' + keyName(d.hotkey || 'Tab+I')));
   if(s && s.win != null){
     const w = el('span', 'win ' + (s.win >= 56 ? 'pos' : s.win <= 44 ? 'neg' : ''), '我方 ' + s.win + '%');
     w.title = '粗略估计';
