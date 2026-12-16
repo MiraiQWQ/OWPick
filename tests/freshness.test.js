@@ -1,0 +1,210 @@
+/* 数据新旧和在线数据换地址：core/util.js 的 dataSources、core/data.js 的 dataAge / dataDay / badge / nextRun / localFresh / fetchFirst / loadRemoteData。
+   “几天前”按本机日期数，和时区有关：北京和纽约各开一个子进程（设 TZ）算一遍。
+   联网全部用假的 fetch，不真的联网。 */
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const {execFileSync} = require('node:child_process');
+const {load, plain} = require('./load.js');
+
+const H = (iso) => Date.parse(iso);
+/** 最小的一份假数据（useData 只要 heroes 和 matrix 是数组） */
+const fakeData = (extra) => Object.assign({version:1, heroes:[{id:'a', en:'A', cn:'甲', role:'tank', sub:'stalwart'}], matrix:[[null]]}, extra);
+/** 用假数据当“网页自带的 data.js”启动核心 */
+function boot(local, cfg){
+  const t = load({globals: local ? {OWPICK_DATA: local} : {}, cfg});
+  t.OW.data.initData();
+  return t;
+}
+/** 让上下文里的 Date.now() 固定在某个时刻（badge() 里用的是它） */
+const freezeNow = (t, iso) => { require('node:vm').runInContext(`Date.now = () => ${H(iso)};`, t.win); };
+
+/* ---------- 地址列表 ---------- */
+test('dataSources：空地址不拉、默认地址用一组（GitHub 打头）、自己填的只用那一个', () => {
+  const {OW} = load();
+  const U = OW.util;
+  assert.deepEqual(plain(U.dataSources('')), []);
+  const def = U.dataSources(U.DEFAULT_DATA_URL);
+  assert.equal(def.length, 4);
+  assert.equal(def[0].url, U.DEFAULT_DATA_URL);
+  assert.ok(def.slice(1).every(s => /jsdelivr\.net\/gh\/MiraiQWQ\/OWPick@main\/data\.json$/.test(s.url)), 'jsDelivr 节点都指向仓库里的 data.json');
+  // 大小写、首尾空格不同也算默认地址
+  assert.equal(U.dataSources('  ' + U.DEFAULT_DATA_URL.toUpperCase() + ' ').length, 4);
+  assert.deepEqual(plain(U.dataSources('https://example.com/my.json')), [{name:'自定义地址', url:'https://example.com/my.json'}]);
+});
+test('旧默认地址（raw.githubusercontent）启动时迁移成默认地址', () => {
+  const {OW} = load({cfg: {dataUrl: 'https://raw.githubusercontent.com/MiraiQWQ/OWPick/main/data.json'}});
+  assert.equal(OW.cfg.dataUrl, OW.util.DEFAULT_DATA_URL);
+});
+
+/* ---------- 生成时间、下一次定时任务、是不是最新一批 ---------- */
+test('dataTime：有 updatedAt 用它，没有就按 updated 那天 UTC 12:00 估，都没有是 NaN', () => {
+  const {OW} = load();
+  const D = OW.data;
+  assert.equal(D.dataTime({updated:'2026-12-15', updatedAt:'2026-12-15T15:04:00+00:00'}), H('2026-12-15T15:04:00Z'));
+  assert.equal(D.dataTime({updated:'2026-12-15'}), H('2026-12-15T12:00:00Z'));
+  assert.ok(Number.isNaN(D.dataTime({})));
+  assert.ok(Number.isNaN(D.dataTime(null)));
+  assert.equal(D.dataAge({}), null, '没有日期时几天前是 null');
+});
+test('nextRun：生成之后的下一个 UTC 20:17', () => {
+  const {OW} = load();
+  const D = OW.data;
+  assert.equal(D.nextRun(H('2026-12-15T15:04:00Z')), H('2026-12-15T20:17:00Z'));
+  assert.equal(D.nextRun(H('2026-12-15T20:17:00Z')), H('2026-12-16T20:17:00Z'), '正好在 20:17 生成的，下一次是第二天');
+  assert.equal(D.nextRun(H('2026-12-15T21:00:00Z')), H('2026-12-16T20:17:00Z'));
+});
+test('localFresh：自带数据还没到下一次定时任务就算最新；换成在线数据后不算', () => {
+  const local = fakeData({updated:'2026-12-15', updatedAt:'2026-12-15T15:04:00+00:00'});
+  const t = boot(local);
+  const D = t.OW.data;
+  assert.equal(D.localFresh(H('2026-12-15T19:00:00Z')), true);
+  assert.equal(D.localFresh(H('2026-12-15T21:00:00Z')), false);
+  D.useData(fakeData({updated:'2026-12-16'}), '在线');
+  assert.equal(D.localFresh(H('2026-12-15T19:00:00Z')), false, '当前用的已经不是自带 data.js');
+  // 没有自带数据
+  assert.equal(boot(null).OW.data.localFresh(H('2026-12-15T19:00:00Z')), false);
+});
+
+/* ---------- 几天前：北京、纽约各算一遍 ---------- */
+const LOAD = JSON.stringify(path.join(__dirname, 'load.js'));
+/** 在指定时区的子进程里算 dataAge / dataDay，返回 [{age, day}] */
+function inZone(tz, cases){
+  const code = `
+    const {load} = require(${LOAD});
+    const {OW} = load();
+    const out = ${JSON.stringify(cases)}.map(([d, now]) => ({age: OW.data.dataAge(d, Date.parse(now)), day: OW.data.dataDay(d)}));
+    process.stdout.write(JSON.stringify(out));`;
+  return JSON.parse(execFileSync(process.execPath, ['-e', code], {env: {...process.env, TZ: tz}}).toString());
+}
+test('dataAge / dataDay 按本机日期数：北京和纽约', () => {
+  const fresh = {updated:'2026-12-16', updatedAt:'2026-12-16T09:18:00+00:00'};   // 北京 12-16 17:18，纽约 12-16 04:18
+  const old = {updated:'2026-12-12'};                                           // 没有 updatedAt，按 12-12 12:00Z 估
+  const cases = [
+    [fresh, '2026-12-16T14:00:00Z'],   // 北京 12-16 22:00 / 纽约 12-16 09:00
+    [fresh, '2026-12-16T17:00:00Z'],   // 北京已经 12-17 01:00 / 纽约还是 12-16 12:00
+    [old,   '2026-12-16T14:00:00Z'],
+    [old,   '2026-12-15T14:00:00Z'],
+  ];
+  const bj = inZone('Asia/Shanghai', cases), ny = inZone('America/New_York', cases);
+  assert.deepEqual(bj.map(x => x.age), [0, 1, 4, 3]);
+  assert.deepEqual(ny.map(x => x.age), [0, 0, 4, 3]);
+  assert.equal(bj[0].day, '12-16');
+  assert.equal(ny[0].day, '12-16');
+  assert.equal(bj[2].day, '12-12');
+});
+
+/* ---------- 数据标签 ---------- */
+test('badge：今天 / 昨天 / N 天前，超过 3 天变黄，在线也失败了才加失败提示', async () => {
+  const t = boot(fakeData({updated:'2026-12-10', updatedAt:'2026-12-10T12:00:00Z'}));
+  const D = t.OW.data;
+  freezeNow(t, '2026-12-11T12:00:00Z');
+  assert.match(D.badge().text, /（昨天）/);
+  assert.equal(D.badge().old, false);
+  freezeNow(t, '2026-12-13T12:00:00Z');
+  assert.equal(D.badge().old, false, '正好 3 天不算旧');
+  freezeNow(t, '2026-12-14T12:00:00Z');
+  const b = D.badge();
+  assert.equal(b.old, true);
+  assert.match(b.text, /4 天前/);
+  assert.match(b.tip, /4 天没更新/);
+  assert.doesNotMatch(b.text, /获取失败/, '还没试过在线数据，不说失败');
+  // 在线全部失败
+  t.win.fetch = () => Promise.reject(new Error('断网'));
+  assert.equal(await D.loadRemoteData(), false);
+  assert.match(D.badge().text, /在线数据获取失败，正在用旧数据/);
+  assert.match(D.status, /在线数据获取失败/);
+});
+
+/* ---------- 换地址：fetchFirst ---------- */
+/** 假的 fetch：按地址决定怎么回。{status, body, delay, hang}；hang = 一直不回，直到被取消 */
+function fakeFetch(t, plan){
+  const calls = [];
+  t.win.fetch = (url, {signal} = {}) => {
+    const p = plan[url] || {status: 404};
+    const rec = {url, at: Date.now(), aborted: false};
+    calls.push(rec);
+    return new Promise((resolve, reject) => {
+      const abort = () => { rec.aborted = true; reject(Object.assign(new Error('aborted'), {name: 'AbortError'})); };
+      if(signal){ if(signal.aborted) return abort(); signal.addEventListener('abort', abort); }
+      if(p.hang) return;
+      setTimeout(() => resolve({ok: p.status === 200, status: p.status, json: async () => p.body}), p.delay || 0);
+    });
+  };
+  return calls;
+}
+const SRC = [{name:'GitHub', url:'g'}, {name:'甲', url:'j1'}, {name:'乙', url:'j2'}, {name:'丙', url:'j3'}];
+const good = fakeData({updated:'2026-12-16'});
+
+test('fetchFirst：第一个很快拿到就只发一个请求', async () => {
+  const t = load();
+  const calls = fakeFetch(t, {g: {status: 200, body: good}});
+  const r = await t.OW.data.fetchFirst(SRC, {wait: 200, ms: 1000});
+  assert.equal(r.src.name, 'GitHub');
+  assert.equal(calls.length, 1);
+});
+test('fetchFirst：第一个卡住，等够 wait 再试后面的，谁先到用谁，卡住的被取消', async () => {
+  const t = load();
+  const calls = fakeFetch(t, {g: {hang: true}, j1: {status: 200, body: good, delay: 60}, j2: {status: 200, body: good, delay: 5}, j3: {hang: true}});
+  const t0 = Date.now();
+  const r = await t.OW.data.fetchFirst(SRC, {wait: 80, ms: 2000});
+  assert.equal(r.src.name, '乙');
+  assert.ok(Date.now() - t0 >= 75, '先等第一个');
+  assert.equal(calls.find(c => c.url === 'g').aborted, true);
+  assert.equal(calls.find(c => c.url === 'j3').aborted, true);
+});
+test('fetchFirst：第一个直接失败就马上试后面的，不等满 wait', async () => {
+  const t = load();
+  fakeFetch(t, {g: {status: 404}, j1: {status: 200, body: good}});
+  const t0 = Date.now();
+  const r = await t.OW.data.fetchFirst(SRC, {wait: 1500, ms: 2000});
+  assert.equal(r.src.name, '甲');
+  assert.ok(Date.now() - t0 < 500);
+});
+test('fetchFirst：格式不对的不算，跳过它用后面格式对的', async () => {
+  const t = load();
+  fakeFetch(t, {g: {status: 200, body: {hello: 1}}, j1: {status: 503}, j2: {status: 200, body: good, delay: 20}});
+  const r = await t.OW.data.fetchFirst(SRC, {wait: 50, ms: 1000});
+  assert.equal(r.src.name, '乙');
+});
+test('fetchFirst：全部失败时报错，列出每个地址怎么失败的；超时写“连接超时”', async () => {
+  const t = load();
+  fakeFetch(t, {g: {hang: true}, j1: {status: 404}, j2: {status: 503}, j3: {status: 200, body: {}}});
+  await assert.rejects(t.OW.data.fetchFirst(SRC, {wait: 30, ms: 150}), e => {
+    for(const s of ['GitHub 连接超时', '甲 HTTP 404', '乙 HTTP 503', '丙 格式不对']) assert.ok(e.message.includes(s), e.message);
+    return true;
+  });
+  // 只有一个地址（自己填的）时，错误不带名字
+  const t2 = load();
+  fakeFetch(t2, {x: {status: 500}});
+  await assert.rejects(t2.OW.data.fetchFirst([{name:'自定义地址', url:'x'}], {ms: 200}), /^Error: HTTP 500$/);
+});
+
+/* ---------- loadRemoteData ---------- */
+test('loadRemoteData：拿到更新的就换上并写明来源；比本地旧的不替换', async () => {
+  const t = boot(fakeData({updated:'2026-12-15'}));
+  const D = t.OW.data, U = t.OW.util;
+  fakeFetch(t, {[U.DEFAULT_DATA_URL]: {status: 404}, [U.DATA_SOURCES[2].url]: {status: 200, body: fakeData({updated:'2026-12-16', updatedAt:'2026-12-16T09:18:00Z'})}});
+  assert.equal(await D.loadRemoteData(), true);
+  assert.equal(D.DATA.updated, '2026-12-16');
+  assert.match(D.status, /已更新：2026-12-1[67]（jsDelivr·Fastly）/);
+  assert.match(D.badgeText(), / · 在线$/);
+  // 再来一份更旧的：不替换
+  fakeFetch(t, {[U.DEFAULT_DATA_URL]: {status: 200, body: fakeData({updated:'2026-12-14'})}});
+  assert.equal(await D.loadRemoteData(), false);
+  assert.equal(D.DATA.updated, '2026-12-16');
+  assert.match(D.status, /本地数据更新，未替换（GitHub 上是/);
+});
+test('loadRemoteIfStale：自带数据是最新一批就不联网；自己填了地址照常拉', async () => {
+  const now = new Date().toISOString();   // 刚生成的自带数据
+  const t = boot(fakeData({updated: now.slice(0, 10), updatedAt: now}));
+  const calls = fakeFetch(t, {});
+  assert.equal(await t.OW.data.loadRemoteIfStale(), false);
+  assert.equal(calls.length, 0, '没有发请求');
+  assert.match(t.OW.data.status, /已是最新/);
+  const t2 = boot(fakeData({updated: now.slice(0, 10), updatedAt: now}), {dataUrl: 'https://example.com/my.json'});
+  const calls2 = fakeFetch(t2, {});
+  await t2.OW.data.loadRemoteIfStale();
+  assert.deepEqual(calls2.map(c => c.url), ['https://example.com/my.json']);
+});

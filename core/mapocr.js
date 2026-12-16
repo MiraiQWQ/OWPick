@@ -1,21 +1,50 @@
 /* OWPick 共用核心 · 截图认地图
    截图右上角写着“模式 | 地图名  时间：x:xx”（国服：“运载目标 | 皇家赛道”；英文：“PUSH | ESPERANÇA”）。
    把那一条裁出来、放大、转成白底黑字，交给 Tesseract.js 认字，再和地图名单（中文 + 英文）做模糊匹配。
-   Tesseract.js 第一次用时从 CDN 下载（程序 + 中英文字库，几 MB），浏览器会缓存，之后一两秒就出结果 */
+   Tesseract.js（5.1.1：程序 + 识别核心 + 中英文字库，共约 13 MB）随仓库放在 vendor/tesseract/ 里，第一次用时从自己的网站 / 桌面版自带的文件读，
+   不再连国外的 jsdelivr（国内经常连不上）；本地的读不到才退回 jsdelivr。字库读过一次会存进浏览器（IndexedDB），之后一两秒就出结果 */
 'use strict';
 (function(){
 const OW = window.OW;
-const {cfg, toastMore, loadScript, newCanvas} = OW.util;
+const {cfg, toastMore, loadScript, newCanvas, BASE} = OW.util;
 const D = OW.data;
 
-const OCR_JS = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+/* 本地那份的目录：网页版是 <网站>/vendor/tesseract/，桌面版页面在 desktop/ 里，所以用 BASE（core/ 的上一级）拼，别写相对路径 */
+const OCR_DIR = BASE + 'vendor/tesseract/';
+const OCR_JS = OCR_DIR + 'tesseract.min.js';
+/* 兜底用的 CDN（原来的地址） */
+const OCR_CDN = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+/* 两套地址：
+   corePath 给目录，worker 自己按浏览器支不支持 SIMD 挑 tesseract-core-simd-lstm.wasm.js 或 tesseract-core-lstm.wasm.js（只用 LSTM 引擎，OEM = 1）；
+   langPath 下面放 chi_sim.traineddata.gz、eng.traineddata.gz（4.0.0_best_int 那一版，和 CDN 默认的一样）。
+   本地的 worker 和页面同源，直接 new Worker(地址)（workerBlobURL:false）；默认是先建个 blob 再 importScripts，
+   桌面版的 owpick:// 自定义协议下不一定行，而且同源也用不着。CDN 的跨域，只能走 blob */
+const OCR_PATHS = {
+  local: {workerPath: OCR_DIR + 'worker.min.js', corePath: OCR_DIR, langPath: OCR_DIR, workerBlobURL: false},
+  // CDN 上字库每种语言一个目录，langPath 只能给一个，所以不传，用 Tesseract 自己的默认（就是 jsdelivr 上的 4.0.0_best_int）
+  cdn: {workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js', corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1', workerBlobURL: true},
+};
 let ocrWorker = null, mapSeq = 0;
+/** 用一套地址开一个认字的 worker。字库下载失败时 Tesseract.js 5 的 createWorker 不会报错、会一直等，
+    所以接上 errorHandler，出错就当失败，好换 CDN */
+async function makeOcr(paths){
+  let fail;
+  const failed = new Promise((_, rej)=>{ fail = rej; });
+  const opts = Object.assign({}, paths, {errorHandler: e=>fail(new Error(String(e)))});
+  const w = await Promise.race([Tesseract.createWorker(['chi_sim', 'eng'], 1, opts), failed]);
+  await w.setParameters({tessedit_pageseg_mode: '7', preserve_interword_spaces: '1'}); // 7 = 整张图当成一行字
+  return w;
+}
 function getOcr(){
   if(!ocrWorker) ocrWorker = (async()=>{
-    if(!window.Tesseract) await loadScript(OCR_JS);
-    const w = await Tesseract.createWorker(['chi_sim', 'eng'], 1);
-    await w.setParameters({tessedit_pageseg_mode: '7', preserve_interword_spaces: '1'}); // 7 = 整张图当成一行字
-    return w;
+    try{
+      if(!window.Tesseract) await loadScript(OCR_JS);
+      return await makeOcr(OCR_PATHS.local);
+    }catch(e){
+      console.warn('本地的文字识别组件没读到，改从 CDN 下载', e);
+      if(!window.Tesseract) await loadScript(OCR_CDN);
+      return await makeOcr(OCR_PATHS.cdn);
+    }
   })().catch(e=>{ ocrWorker = null; throw e; });
   return ocrWorker;
 }
@@ -150,5 +179,5 @@ async function detectMap(img, force=false){
   toastMore('认出地图：' + m.cn);
 }
 
-OW.mapocr = {OCR_JS, getOcr, mapStrip, mapStripFixed, MODE_WORDS, mapKey, fuzzyIn, matchMapText, MAP_TRIES, detectMap};
+OW.mapocr = {OCR_JS, OCR_CDN, OCR_PATHS, getOcr, mapStrip, mapStripFixed, MODE_WORDS, mapKey, fuzzyIn, matchMapText, MAP_TRIES, detectMap};
 })();

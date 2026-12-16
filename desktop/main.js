@@ -4,7 +4,12 @@
    - 游戏里按住 Tab（打开记分板）再按 I（可以在设置里改）：截下鼠标所在的那块屏幕，交给主界面识别
    - 主界面识别完把“该选谁”的摘要传回来，画在一个透明、置顶、鼠标点不到、录屏截不到的小窗口（悬浮窗）上
    - 托盘图标：打开主界面、立即截图、再看上次推荐、隐藏悬浮窗、调整悬浮窗位置、退出
-   只截屏、自己开窗口显示，不读游戏内存、不改游戏文件。游戏要用“无边框窗口”模式，独占全屏时任何窗口都盖不到游戏上 */
+   只截屏、自己开窗口显示，不读游戏内存、不改游戏文件。游戏要用“无边框窗口”模式，独占全屏时任何窗口都盖不到游戏上
+   发布形式：安装包 OWPick-Setup-版本号.exe（NSIS 安装向导，中文界面，可以自己选安装位置，默认 %LOCALAPPDATA%\Programs\owpick-desktop；
+     选的文件夹名里没有 owpick-desktop 时会自动在后面加一层，卸载不会误删别的文件。不用管理员就能装，建桌面和开始菜单快捷方式）。
+   程序本身的清单写了“需要管理员”（requireAdministrator），双击时 Windows 自己弹确认框。
+   有新版本时用 electron-updater 自动在后台下载，下好后提示“重启即可更新”（见下面“检查更新”）。
+   1.2.3 及以前是便携单文件 OWPick.exe（每次启动先解压到临时目录，很慢），现在不再发这种了 */
 const { app, BrowserWindow, Tray, Menu, desktopCapturer, screen, ipcMain, protocol, net, nativeImage, shell, globalShortcut, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -14,7 +19,7 @@ const ROOT = app.isPackaged ? path.join(process.resourcesPath, 'web') : path.joi
 const arg = k => (process.argv.find(a=>a.startsWith(`--${k}=`)) || '').slice(k.length + 3);
 const SELFTEST = !!(arg('selftest') || arg('uishots'));
 // 自测时用单独的数据目录，不动你真正的英雄记录和设置。
-// 平时固定用 %APPDATA%\owpick-desktop：打包成 OWPick.exe 后程序名变了，也还是读同一份记录、模板和设置
+// 平时固定用 %APPDATA%\owpick-desktop：打包后程序名变了、从便携版换成安装版，也还是读同一份记录、模板和设置（卸载时也不删）
 if(SELFTEST) app.setPath('userData', path.join(arg('out') || app.getPath('temp'), 'owpick-selftest-data'));
 else app.setPath('userData', path.join(app.getPath('appData'), 'owpick-desktop'));
 const SCHEME = 'owpick';
@@ -183,7 +188,8 @@ async function capture(){
    听不了（极少见）时退回系统快捷键，这时只能用 F 键：截图 F8、显示 / 隐藏 F9 */
 let hotkeyText = settings.hotkey, toggleText = settings.toggleKey, hookOk = false, hook = null;
 /* 必须用管理员身份启动：游戏以管理员身份运行时，普通权限的程序“听”不到游戏里的按键，快捷键就没反应。
-   查法是 net session（只有管理员才能成功）。不是管理员就弹窗说明，然后直接退出。
+   打包时清单里写了 requireAdministrator，双击时 Windows 会自己弹“是否允许”的确认框，点“是”就是管理员。
+   这里再查一遍当兜底（比如有人关了 UAC、用别的办法降权启动）：查法是 net session（只有管理员才能成功），不是管理员就弹窗说明，然后直接退出。
    自测（--selftest / --uishots）和开发时直接 electron . 运行不检查 */
 function isAdminSync(){
   if(process.platform !== 'win32') return true;
@@ -231,15 +237,19 @@ function applyHotkeys(){
 
 /* ---------- 开机自动启动 ---------- */
 /* 开机自动启动。打包版必须以管理员身份运行，而 Windows 的“登录项”只会用普通权限启动（会弹窗关掉），
-   所以改用任务计划程序：登录时以最高权限运行 OWPick.exe --hidden，不限运行时长、用电池也照常跑。
-   同时清掉旧版留下的登录项。开发时还是用登录项 */
+   所以改用任务计划程序：登录时以最高权限运行 OWPick.exe --hidden，不限运行时长、用电池也照常跑（用 -Force 覆盖同名任务）。
+   同时清掉旧版留下的登录项。开发时还是用登录项。
+   安装版的 OWPick.exe 在用户装的位置（默认 %LOCALAPPDATA%\Programs\owpick-desktop），自动更新会装回原位置，process.execPath 就是它。
+   从便携版换过来的老用户：启动时 settings.autoStart 为真会重新注册一次（见 whenReady 里），任务就自动改指向安装版了。
+   PORTABLE_EXECUTABLE_FILE 是以前便携单文件版才有的环境变量（它的 execPath 指向临时解压目录），安装版没有这个变量，留着只是兼容 */
 const TASK_NAME = 'OWPick';
 const psq = s => "'" + String(s).replace(/'/g, "''") + "'";
+const exePath = () => process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
 function applyAutoStart(){
   if(SELFTEST || !app.isPackaged && !process.defaultApp) return;
   if(app.isPackaged && process.platform === 'win32'){
-    try{ app.setLoginItemSettings({openAtLogin:false, path: process.env.PORTABLE_EXECUTABLE_FILE || process.execPath, args:['--hidden']}); }catch{}
-    const exe = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
+    try{ app.setLoginItemSettings({openAtLogin:false, path: exePath(), args:['--hidden']}); }catch{}
+    const exe = exePath();
     const ps = settings.autoStart ? [
       `$u = "$env:USERDOMAIN\\$env:USERNAME"`,
       `$a = New-ScheduledTaskAction -Execute ${psq(exe)} -Argument '--hidden'`,
@@ -255,9 +265,7 @@ function applyAutoStart(){
   try{
     // 开发时（npx electron .）要把项目目录也传进去，不然开机启动的是空的 Electron
     const args = app.isPackaged ? ['--hidden'] : [path.resolve(__dirname), '--hidden'];
-    // 单文件版 OWPick.exe 每次运行会先解压到临时目录，execPath 指向那里；开机启动要指向用户放 OWPick.exe 的位置
-    const exe = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
-    app.setLoginItemSettings({openAtLogin: !!settings.autoStart, path: exe, args});
+    app.setLoginItemSettings({openAtLogin: !!settings.autoStart, path: exePath(), args});
   }catch(e){ console.error('设置开机启动失败', e); }
 }
 
@@ -275,13 +283,25 @@ ipcMain.on('owpick:noboard', ()=>{ waiting = false; showOverlay({kind:'error', t
 ipcMain.on('overlay:size', (_e, h)=>placeOverlay(h));
 ipcMain.on('overlay:adjustDone', (_e, save)=>endAdjust(save !== false));
 /** 给主界面的设置（加上现在实际生效的快捷键） */
-const publicSettings = () => Object.assign({}, settings, {hotkeyText, toggleText, hookOk, update, updateState, hotkeys: HOTKEYS, adjusting, version: app.getVersion(), packaged: app.isPackaged});
+const publicSettings = () => Object.assign({}, settings, {hotkeyText, toggleText, hookOk, update, updateState, updateProgress, autoUpdate: !!updater, hotkeys: HOTKEYS, adjusting, version: app.getVersion(), packaged: app.isPackaged});
 /* ---------- 检查更新 ----------
-   启动后和之后每 6 小时问一次 GitHub 上最新的 Release，比当前版本新就在主界面左上角、设置页和托盘菜单提醒；
-   托盘气泡每个新版本只弹一次（记在 settings.notifiedVer）。自测时不查 */
+   启动 5 秒后和之后每 6 小时查一次 GitHub 上最新的 Release。
+   安装版：用 electron-updater（读 Release 里的 latest.yml），有新版就自动在后台下载安装包，
+     下好后主界面左上角、设置页、托盘菜单都提示“重启即可更新到 vX”，点了就关掉程序、静默装新版、装完自动重新打开；
+     不点也行，下次从托盘退出时会自动装上（autoInstallOnAppQuit）。
+   下载失败、下载 3 分钟没进度（国内连 GitHub 经常很慢）或者 electron-updater 查不了：退回老办法，用 GitHub API 只查不下，提示有新版本，点了打开下载页。
+   开发版（没打包）和自测时 electron-updater 不工作，直接用 GitHub API 只查不下；自测时也不自动查（--uishots 会手动调一次截图用）。
+   托盘气泡每个新版本只弹一次（记在 settings.notifiedVer：下好了记“版本号”，只能去下载页记“page:版本号”）。
+   updateState：'' 还没查 / checking 正在查 / latest 已是最新 / downloading 正在下载（进度在 updateProgress，0~100）/
+     downloaded 下好了等重启 / new 有新版但只能去下载页 / error 查不了 */
 const RELEASE_API = 'https://api.github.com/repos/MiraiQWQ/OWPick/releases/latest';
 const RELEASE_PAGE = 'https://github.com/MiraiQWQ/OWPick/releases/latest';
-let update = null, updateState = '';   // update = {version, url}；updateState = checking / latest / new / error
+let update = null, updateState = '', updateProgress = 0;   // update = {version, url}
+let updater = null;   // electron-updater 的 autoUpdater；开发版、自测时是 null
+/* 下载卡住检测：国内连 GitHub 下载常常卡在某个进度不动，electron-updater 自己不会超时，界面会一直显示“正在下载 3%”。
+   所以 3 分钟没有任何新进度就取消这次下载，改成提示“有新版本，去下载页”（6 小时后下一次检查会再试着自动下载） */
+const STALL_MS = 3 * 60e3;
+let lastMove = 0, stallTimer = null;
 const verNum = v => String(v || '').replace(/^v/i, '').split('.').map(n=>parseInt(n, 10) || 0);
 /** 版本 a 是否比 b 新（按 主.次.修订 比） */
 function newerVer(a, b){
@@ -289,26 +309,96 @@ function newerVer(a, b){
   for(let i=0;i<3;i++){ if((x[i]||0) !== (y[i]||0)) return (x[i]||0) > (y[i]||0); }
   return false;
 }
-async function checkUpdate(){
-  updateState = 'checking'; notifyMain();
+const releaseUrl = v => `https://github.com/MiraiQWQ/OWPick/releases/tag/v${v}`;
+/** 安装版才开 electron-updater；它的事件负责把状态改成 downloading / downloaded */
+function setupUpdater(){
+  if(!app.isPackaged || SELFTEST) return;
+  try{ updater = require('electron-updater').autoUpdater; }catch(e){ console.error('electron-updater 加载失败，只能用下载页更新', e.message); return; }
+  updater.autoDownload = true;          // 查到新版就自己在后台下载
+  updater.autoInstallOnAppQuit = true;  // 下好了没点重启，下次退出时也会装上
+  updater.on('error', e=>console.error('自动更新出错', e && e.message));   // 必须有人听 error，不然会直接抛出来；失败的处理在 checkUpdate 里
+  updater.on('update-available', info=>{
+    update = {version: info.version, url: releaseUrl(info.version)};
+    updateState = 'downloading'; updateProgress = 0; lastMove = Date.now(); notifyMain();
+  });
+  updater.on('download-progress', p=>{
+    lastMove = Date.now();   // 收到数据就算还在动
+    const n = Math.floor(p.percent || 0);
+    if(n !== updateProgress){ updateProgress = n; notifyMain(); }   // 每涨 1% 才通知一次主界面
+  });
+  updater.on('update-downloaded', info=>{
+    update = {version: info.version, url: releaseUrl(info.version)};
+    updateState = 'downloaded'; updateProgress = 100;
+    updateChanged();
+  });
+}
+/** 用 GitHub API 只查不下（开发版、自测、自动更新失败时用） */
+async function checkByApi(){
   try{
-    const r = await net.fetch(RELEASE_API, {headers:{'Accept':'application/vnd.github+json', 'User-Agent':'OWPick-desktop'}});
+    // 最多等 15 秒，连不上 GitHub 时别让“正在检查…”一直挂着
+    const r = await net.fetch(RELEASE_API, {headers:{'Accept':'application/vnd.github+json', 'User-Agent':'OWPick-desktop'}, signal: AbortSignal.timeout(15000)});
     if(!r.ok) throw new Error('HTTP ' + r.status);
     const j = await r.json();
     const v = String(j.tag_name || '').replace(/^v/i, '');
     update = v && newerVer(v, app.getVersion()) ? {version:v, url: /^https:\/\/github\.com\//.test(j.html_url || '') ? j.html_url : RELEASE_PAGE} : null;
     updateState = update ? 'new' : 'latest';
   }catch(e){ console.error('检查更新失败', e.message); updateState = 'error'; }
+}
+/** 状态变了：通知主界面、刷新托盘菜单，该弹气泡就弹（每个版本只弹一次） */
+function updateChanged(){
   notifyMain();
-  if(tray) trayMenu();
-  if(update && tray && settings.notifiedVer !== update.version){
-    settings.notifiedVer = update.version; saveSettings();
-    tray.displayBalloon({iconType:'info', title:`OWPick 有新版本 v${update.version}`, content:`你现在用的是 v${app.getVersion()}。点这里打开下载页，下载新的 OWPick.exe 替换旧的就行。`});
+  if(!tray) return;
+  trayMenu();
+  if(!update || !['downloaded', 'new'].includes(updateState)) return;
+  const key = (updateState === 'downloaded' ? '' : 'page:') + update.version;
+  if(settings.notifiedVer === key) return;
+  settings.notifiedVer = key; saveSettings();
+  if(updateState === 'downloaded') tray.displayBalloon({iconType:'info', title:`OWPick 新版本 v${update.version} 已下载好`, content:`点这里重启即可更新（你现在用的是 v${app.getVersion()}）。不点也行，下次退出 OWPick 时会自动装上。`});
+  else tray.displayBalloon({iconType:'info', title:`OWPick 有新版本 v${update.version}`, content:`你现在用的是 v${app.getVersion()}，自动下载没成功。点这里打开下载页，下载 OWPick-Setup 安装包装上就行（记录和设置都在）。`});
+}
+async function checkUpdate(){
+  // 已经在下载 / 下好了就不用再查
+  if(updateState === 'downloading' || updateState === 'downloaded') return {state: updateState, update};
+  updateState = 'checking'; notifyMain();
+  let viaApi = !updater;
+  if(updater){
+    try{
+      const r = await updater.checkForUpdates();
+      if(r && r.downloadPromise){
+        // 下载在后台进行（进度和下好都走上面的事件）；下载失败或卡住就退回下载页
+        let stalled = false;
+        lastMove = Date.now();
+        clearInterval(stallTimer);
+        stallTimer = setInterval(()=>{
+          if(updateState === 'downloading' && Date.now() - lastMove > STALL_MS && r.cancellationToken){
+            stalled = true; r.cancellationToken.cancel();   // 取消后 downloadPromise 会失败，走下面的 catch
+          }
+        }, 30e3);
+        r.downloadPromise.catch(e=>{
+          console.error(stalled ? '下载新版本卡住了（3 分钟没进度），改成提示去下载页' : '下载新版本失败，改成提示去下载页', e && e.message);
+          updateState = 'new'; updateProgress = 0;
+          updateChanged();
+        }).finally(()=>clearInterval(stallTimer));
+      }else if(r){ update = null; updateState = 'latest'; }
+      else viaApi = true;
+    }catch(e){ console.error('自动更新查不了，改用 GitHub API 查', e && e.message); viaApi = true; }
   }
+  if(viaApi) await checkByApi();
+  updateChanged();
   return {state: updateState, update};
+}
+/** 点“重启更新”：下好了就退出并静默安装，装完自动重新打开；没下好就打开下载页 */
+function installUpdate(){
+  if(updater && updateState === 'downloaded'){
+    quitting = true;
+    setImmediate(()=>updater.quitAndInstall(true, true));   // true, true = 静默安装、装完重新打开
+    return;
+  }
+  openUpdate();
 }
 const openUpdate = ()=>shell.openExternal(update ? update.url : RELEASE_PAGE);
 ipcMain.handle('desk:checkUpdate', ()=>checkUpdate());
+ipcMain.on('desk:installUpdate', ()=>installUpdate());
 function notifyMain(){ if(main) main.webContents.send('desk:settings', publicSettings()); }
 ipcMain.handle('desk:getSettings', ()=>publicSettings());
 ipcMain.handle('desk:setSettings', (_e, patch)=>{
@@ -337,7 +427,10 @@ ipcMain.on('desk:hide', ()=>hideOverlay());
 /* ---------- 托盘 ---------- */
 function trayMenu(){
   tray.setContextMenu(Menu.buildFromTemplate([
-    ...(update ? [{label:`有新版本 v${update.version}：打开下载页`, click: openUpdate}, {type:'separator'}] : []),
+    ...(!update ? []
+      : updateState === 'downloaded' ? [{label:`重启即可更新到 v${update.version}`, click: installUpdate}, {type:'separator'}]
+      : updateState === 'downloading' ? [{label:`正在下载新版本 v${update.version}（${updateProgress}%）`, enabled:false}, {type:'separator'}]
+      : [{label:`有新版本 v${update.version}：打开下载页`, click: openUpdate}, {type:'separator'}]),
     {label:'打开主界面', click: ()=>showMain()},
     {label:`立即截图识别（游戏里按 ${hotkeyText}）`, click: capture},
     {label:'再看一眼上次的推荐' + (toggleText ? `（${toggleText}）` : ''), enabled: !!lastSummary, click: showLast},
@@ -352,7 +445,7 @@ function createTray(){
   tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'icon.png')).resize({width:16, height:16}));
   tray.setToolTip(`OWPick：游戏里按住 Tab 再按 ${hotkeyText.replace('Tab+', '')}`);
   tray.on('click', ()=>showMain());
-  tray.on('balloon-click', ()=>{ if(update) openUpdate(); });
+  tray.on('balloon-click', ()=>{ if(update) installUpdate(); });   // 下好了就重启更新，没下好就打开下载页
   tray.on('right-click', ()=>{ trayMenu(); tray.popUpContextMenu(); });
   trayMenu();
 }
@@ -361,7 +454,7 @@ app.whenReady().then(()=>{
   if(app.isPackaged && !SELFTEST && !isAdminSync()){
     dialog.showMessageBoxSync({type:'warning', title:'OWPick', buttons:['知道了'], noLink:true,
       message:'请用管理员身份运行 OWPick',
-      detail:'游戏以管理员身份运行时，OWPick 没有管理员权限就听不到游戏里的按键，快捷键会没反应。\n\n请右键 OWPick.exe，选「以管理员身份运行」。'});
+      detail:'游戏以管理员身份运行时，OWPick 没有管理员权限就听不到游戏里的按键，快捷键会没反应。\n\n正常双击 OWPick 会弹出“是否允许”的确认框，点「是」就行。如果还是看到这个提示，请右键 OWPick 图标，选「以管理员身份运行」。'});
     app.quit(); return;
   }
   // owpick://app/xxx → 项目目录里的文件（只允许读项目目录里面的）
@@ -373,9 +466,11 @@ app.whenReady().then(()=>{
     return net.fetch(pathToFileURL(fp).toString());
   });
   createMain(); createOverlay(); createTray(); startHotkey();
+  // 每次启动都按当前 exe 的位置重新注册一次开机启动：从便携版换成安装版、换了安装位置，任务都会自动改过来
   if(settings.autoStart) applyAutoStart();
   screen.on('display-metrics-changed', ()=>{ if(overlay && overlay.isVisible()) placeOverlay(); });
-  if(SELFTEST) return;
+  if(SELFTEST) return;   // 自测不自动检查更新（--uishots 会自己调一次）
+  setupUpdater();
   setTimeout(checkUpdate, 5000); setInterval(checkUpdate, 6*3600*1000);
   if(process.argv.includes('--hidden')) return; // 开机自动启动：安安静静待在托盘里
   // 手动打开时直接显示主界面（以前只有第一次打开显示，之后缩在托盘里，不直观）
@@ -387,7 +482,8 @@ app.whenReady().then(()=>{
      把一张记分板截图当成 Tab+I 截的图传进去，等识别完把悬浮窗存成 overlay-result.png（详细）和 overlay-brief.png（精简）；
      再真的截一次当前屏幕（没有记分板，应该提示“没找到记分板”），存成 overlay-noboard.png，然后退出
    electron . --uishots=截图.png --out=输出目录
-     识别一张截图、检查一次更新后，把主界面每一页存成 app-<页名>.png，再存一张调整位置模式的悬浮窗 overlay-adjust.png */
+     识别一张截图、检查一次更新后，把主界面每一页存成 app-<页名>.png，再存一张调整位置模式的悬浮窗 overlay-adjust.png
+     再加 --fakeupd=downloading / downloaded / new：检查完更新后假装有新版本 v9.9.9 处在这个状态，用来看更新提示长什么样（不会真的下载或安装） */
 const snapOv = async (out, name) => { const img = await overlay.webContents.capturePage(); fs.writeFileSync(path.join(out, name), img.toPNG()); console.log('SELFTEST saved', path.join(out, name), JSON.stringify(overlay.getBounds())); };
 const waitShot = () => new Promise(res=>{ const f = (_e, m)=>{ if(m && m.shot){ ipcMain.removeListener('owpick:summary', f); res(m.summary); } }; ipcMain.on('owpick:summary', f); });
 if(arg('selftest')){
@@ -416,6 +512,12 @@ if(arg('uishots')){
     main.webContents.send('owpick:shot', fs.readFileSync(arg('uishots')));
     await waitShot();
     console.log('UISHOT update', JSON.stringify(await checkUpdate()));   // 截图里也能看到检查更新的结果
+    const fake = arg('fakeupd');
+    if(['downloading', 'downloaded', 'new'].includes(fake)){
+      update = {version:'9.9.9', url:RELEASE_PAGE}; updateState = fake; updateProgress = fake === 'downloading' ? 42 : 0;
+      notifyMain(); trayMenu();
+      console.log('UISHOT fake update', fake);
+    }
     await new Promise(r=>setTimeout(r, 2500));
     for(const page of ['game', 'pool', 'history', 'settings', 'help']){
       main.webContents.send('desk:page', page);

@@ -14,7 +14,7 @@ nav{flex:none;width:200px;display:flex;flex-direction:column;gap:4px;padding:16p
 nav h1{font:italic 800 30px/1 var(--fh);margin:4px 8px 4px;letter-spacing:1px;text-shadow:0 2px 0 rgba(0,0,0,.4)}
 nav h1 span{color:var(--accent)}
 nav .ver{margin:0 8px 14px;font-size:11px;color:var(--muted)}
-nav .upd{display:block;margin:-6px 8px 14px;padding:7px 9px;border-radius:4px;background:rgba(249,158,26,.18);border:1px solid rgba(249,158,26,.55);color:var(--accent);font-size:12px;font-weight:700;text-decoration:none;line-height:1.4}
+nav .upd{display:block;cursor:pointer;margin:-6px 8px 14px;padding:7px 9px;border-radius:4px;background:rgba(249,158,26,.18);border:1px solid rgba(249,158,26,.55);color:var(--accent);font-size:12px;font-weight:700;text-decoration:none;line-height:1.4}
 nav .upd:hover{background:rgba(249,158,26,.3)}
 nav .upd small{display:block;font-weight:400;color:var(--muted)}
 nav .upd[hidden]{display:none}
@@ -77,7 +77,7 @@ table.games button{font-size:12px;padding:4px 12px}
 .set .ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .set .ctl button{font-size:13px;padding:6px 14px}
 #lnkUpd{color:var(--accent);font-weight:700;font-size:13px}
-#lnkUpd[hidden]{display:none}
+#lnkUpd[hidden],#btnInstallUpd[hidden],#btnCheckUpd[hidden]{display:none}
 .set input[type=range]{width:180px}
 .set .val{font:italic 700 13px var(--fh);min-width:44px}
 .set input[type=url]{flex:1;min-width:200px}
@@ -246,7 +246,7 @@ table.games button{font-size:12px;padding:4px 12px}
       </section>
       <section class="card">
         <h2>启动与数据</h2>
-        <div class="set"><div class="lbl">版本<small>每次打开和之后每 6 小时自动检查一次</small></div><div class="ctl"><span class="note" id="verInfo"></span><button id="btnCheckUpd">检查更新</button><a id="lnkUpd" target="_blank" rel="noopener" hidden>打开下载页 →</a></div></div>
+        <div class="set"><div class="lbl">版本<small>每次打开和之后每 6 小时自动检查，有新版会在后台自动下载</small></div><div class="ctl"><span class="note" id="verInfo"></span><button id="btnInstallUpd" class="primary" hidden>重启并更新</button><button id="btnCheckUpd">检查更新</button><a id="lnkUpd" target="_blank" rel="noopener" hidden>打开下载页 →</a></div></div>
         <div class="set"><div class="lbl">开机自动启动<small>开机后在托盘里待命</small></div><div class="ctl"><label><input type="checkbox" id="setAutoStart"> 开机自动启动</label></div></div>
         <div class="set"><div class="lbl">克制数据</div><div class="ctl"><span class="note" id="dataInfo" style="flex-basis:100%"></span><input type="url" id="dataUrl" placeholder="https://…/data.json"><button id="btnFetchData">立即更新</button><span class="note" id="dataStatus"></span></div></div>
         <div class="set"><div class="lbl">新英雄名单</div><div class="ctl"><label><input type="checkbox" id="autoRoster"> 联网检查新英雄（OverFast API）</label></div></div>
@@ -338,10 +338,15 @@ function renderPage(){
   renderNav();
 }
 function renderNav(){
-  // 有新版本：左上角版本号下面提示，点了用浏览器打开下载页
-  const up = deskSet.update, nu = $('#navUpd');
+  // 有新版本：左上角版本号下面提示。下载中显示进度（点了去设置页）；下好了点一下重启更新；自动下载不了就点了打开下载页
+  const up = deskSet.update, st = deskSet.updateState, nu = $('#navUpd');
   nu.hidden = !up;
-  if(up){ nu.href = up.url; nu.innerHTML = `有新版本 v${esc(up.version)}<small>点这里下载，替换旧的 OWPick.exe</small>`; }
+  if(up){
+    const v = esc(up.version);
+    if(st === 'downloaded'){ nu.removeAttribute('href'); nu.innerHTML = `新版本 v${v} 已下载好<small>点这里重启即可更新</small>`; }
+    else if(st === 'downloading'){ nu.removeAttribute('href'); nu.innerHTML = `正在下载新版本 v${v}<small>已下载 ${+deskSet.updateProgress || 0}%，下好后点一下就能更新</small>`; }
+    else{ nu.href = up.url; nu.innerHTML = `有新版本 v${v}<small>点这里打开下载页，下载安装包装上就行</small>`; }
+  }
   const np = Hs.poolIds().length, ng = Hs.famStats().n;
   $('#navPool').textContent = np || ''; $('#navHist').textContent = ng || ''; $('#navMine').textContent = V.templates.length || '';
   const k = deskSet.hotkeyText || 'Tab+I', tab = k.startsWith('Tab+'), key = tab ? k.slice(4) : k;
@@ -461,11 +466,7 @@ function renderSettings(){
   document.querySelectorAll('#setSecs button').forEach(b=>b.classList.toggle('on', +b.dataset.v === s.secs));
   document.querySelectorAll('#setDetail button').forEach(b=>b.classList.toggle('on', b.dataset.v === s.detail));
   $('#setAutoStart').checked = !!s.autoStart;
-  const UPD_TXT = {checking:'正在检查…', latest:'已经是最新版', error:'检查失败（连不上 GitHub），过一会儿再试'};
-  $('#verInfo').textContent = `当前 v${s.version || ''}` + (s.update ? ` · 有新版本 v${s.update.version}` : UPD_TXT[s.updateState] ? ' · ' + UPD_TXT[s.updateState] : '');
-  $('#verInfo').className = 'note' + (s.update ? ' warn' : '');
-  $('#lnkUpd').hidden = !s.update; if(s.update) $('#lnkUpd').href = s.update.url;
-  $('#btnCheckUpd').disabled = s.updateState === 'checking';
+  renderUpd();
   $('#builtinOn').checked = V.useBuiltin();
   $('#dataUrl').value = cfg.dataUrl; $('#autoRoster').checked = cfg.autoRoster;
   $('#dataInfo').textContent = D.badgeText();
@@ -494,6 +495,27 @@ document.querySelectorAll('#setSecs button').forEach(b=>b.onclick = ()=>setDesk(
 document.querySelectorAll('#setDetail button').forEach(b=>b.onclick = ()=>setDesk({detail:b.dataset.v}));
 $('#setAutoStart').onchange = e=>setDesk({autoStart:e.target.checked});
 $('#btnCheckUpd').onclick = ()=>{ if(desk) desk.checkUpdate(); };
+$('#btnInstallUpd').onclick = ()=>{ if(desk) desk.installUpdate(); };
+// 左上角的更新提示：下好了点一下重启更新；下载中点了去设置页看进度；只能去下载页时 <a> 自己会打开链接
+$('#navUpd').onclick = e=>{
+  const st = deskSet.updateState;
+  if(st === 'downloaded'){ e.preventDefault(); if(desk) desk.installUpdate(); }
+  else if(st === 'downloading'){ e.preventDefault(); showPage('settings'); }
+};
+/** 设置页里“版本”这一行：当前版本、检查 / 下载状态、重启更新按钮、下载页链接 */
+function renderUpd(){
+  const s = deskSet, up = s.update, st = s.updateState;
+  const UPD_TXT = {checking:'正在检查…', latest:'已经是最新版', error:'检查失败（连不上 GitHub），过一会儿再试'};
+  $('#verInfo').textContent = `当前 v${s.version || ''}` + (!up ? (UPD_TXT[st] ? ' · ' + UPD_TXT[st] : '')
+    : st === 'downloaded' ? ` · 新版本 v${up.version} 已下载好，重启即可更新`
+    : st === 'downloading' ? ` · 正在后台下载新版本 v${up.version}（${+s.updateProgress || 0}%）`
+    : ` · 有新版本 v${up.version}` + (s.autoUpdate ? '（没能自动下载，可以去下载页手动下）' : ''));
+  $('#verInfo').className = 'note' + (up ? ' warn' : '');
+  $('#btnInstallUpd').hidden = !(up && st === 'downloaded');
+  $('#btnCheckUpd').hidden = st === 'downloaded';
+  $('#btnCheckUpd').disabled = st === 'checking' || st === 'downloading';
+  $('#lnkUpd').hidden = !up || st === 'downloaded' || st === 'downloading'; if(up) $('#lnkUpd').href = up.url;
+}
 $('#btnPreview2').onclick = $('#btnPreview').onclick = ()=>{ push(); desk && desk.preview(); };
 $('#btnHideOv').onclick = ()=>desk && desk.hideOverlay();
 $('#builtinOn').onchange = async e=>{ await V.setBuiltin(e.target.checked); renderPage(); };
@@ -564,8 +586,10 @@ document.addEventListener('keydown', e=>{
 /* ---------- 核心发来的事件 ---------- */
 let shotPending = false;   // 正在识别 Tab+I 截的图：识别完把结果标成 shot 推给悬浮窗
 OW.on('toast', t=>toast(t.msg, t.more));
-OW.on('data', d=>{ $('#dataBadge').textContent = d.text; renderPage(); push(); });
-OW.on('dataStatus', t=>{ $('#dataStatus').textContent = t; });
+/** 数据标签：日期、几天前；超过 3 天标黄（这次在线获取也失败了会写出来） */
+function paintBadge(){ const b = D.badge(), e = $('#dataBadge'); e.textContent = b.text; e.classList.toggle('old', b.old); e.title = b.tip; $('#dataInfo').textContent = b.text; }
+OW.on('data', ()=>{ paintBadge(); renderPage(); push(); });
+OW.on('dataStatus', t=>{ $('#dataStatus').textContent = t; paintBadge(); });
 OW.on('tpl', updateTplBadge);
 OW.on('map', ()=>{ renderMapBar(); renderRecs(); if(page === 'history') renderHistory(); push(); });
 OW.on('pool', ()=>{ renderPage(); push(); });
@@ -585,7 +609,14 @@ if(desk){
     if(page === 'game') renderShot();
   });
   desk.onPage(p=>showPage(p));
-  desk.onSettings(s=>{ deskSet = s; if(page === 'settings') renderSettings(); renderNav(); });
+  // 只是更新状态 / 下载进度变了（下载时每 1% 来一次）：只刷新更新提示，别整页重画设置（会冲掉正在输入的内容）
+  const UPD_KEYS = ['update', 'updateState', 'updateProgress'];
+  desk.onSettings(s=>{
+    const updOnly = Object.keys(s).every(k=>UPD_KEYS.includes(k) || JSON.stringify(s[k]) === JSON.stringify(deskSet[k]));
+    deskSet = s;
+    if(page === 'settings'){ if(updOnly) renderUpd(); else renderSettings(); }
+    renderNav();
+  });
 }
 
 /* ---------- 启动 ---------- */
@@ -596,6 +627,8 @@ if(desk){
   const r = await Ss.init({builtinIdle:false});
   if(r.oldTpl) setTimeout(()=>toast(`头像定位改进了：以前学的 ${r.oldTpl} 个模板位置可能偏一点，识别不准可以在设置里“只清旧版模板”`), 1500);
   renderPage();
+  // 主界面常驻托盘，一开就是好几天：每 6 小时再拉一次在线数据（顺便刷新标签上的“几天前”）
+  setInterval(()=>{ if(cfg.dataUrl) D.loadRemoteData(); else paintBadge(); }, 6 * 3600e3);
 })();
 
 /* 测试用（成员名和网页版一样） */

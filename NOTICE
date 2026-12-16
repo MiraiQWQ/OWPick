@@ -7,4 +7,18 @@ The MIT license in the LICENSE file covers the OWPick source code only. It does 
   icons, map names), which belongs to Blizzard Entertainment;
 - statistics collected from Counterwatch (counterwatch.gg) and OverFast API;
 - t2s.json, which is derived from OpenCC (https://github.com/BYVoid/OpenCC)
-  dictionaries and is distributed under the Apache License 2.0.
+  dictionaries and is distributed under the Apache License 2.0;
+- the files in vendor/tesseract/, which are redistributed unmodified from npm
+  and keep their own licenses:
+  - tesseract.min.js, worker.min.js: Tesseract.js 5.1.1
+    (https://github.com/naptha/tesseract.js), Apache License 2.0, see
+    vendor/tesseract/LICENSE; the third-party code bundled in them is listed in
+    tesseract.min.js.LICENSE.txt and worker.min.js.LICENSE.txt;
+  - tesseract-core-lstm.wasm.js, tesseract-core-simd-lstm.wasm.js:
+    Tesseract.js-core 5.1.1 (https://github.com/naptha/tesseract.js-core),
+    a WebAssembly build of Tesseract OCR (https://github.com/tesseract-ocr/tesseract),
+    Apache License 2.0;
+  - chi_sim.traineddata.gz, eng.traineddata.gz: language data from
+    @tesseract.js-data/chi_sim and @tesseract.js-data/eng 1.0.0
+    (4.0.0_best_int, https://github.com/naptha/tessdata), originally from
+    tesseract-ocr/tessdata, Apache License 2.0.

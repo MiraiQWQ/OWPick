@@ -407,8 +407,10 @@ function updateTplBadge(){
 
 /* ---------- 核心发来的事件 ---------- */
 OW.on('toast', t=>toast(t.msg, t.more));
-OW.on('data', d=>{ $('#dataBadge').textContent = d.text; renderAll(); });
-OW.on('dataStatus', t=>{ $('#dataStatus').textContent = t; });
+/** 数据标签：日期、几天前；超过 3 天标黄（这次在线获取也失败了会写出来） */
+function paintBadge(){ const b = D.badge(), e = $('#dataBadge'); e.textContent = b.text; e.classList.toggle('old', b.old); e.title = b.tip; }
+OW.on('data', ()=>{ paintBadge(); renderAll(); });
+OW.on('dataStatus', t=>{ $('#dataStatus').textContent = t; paintBadge(); });
 OW.on('tpl', updateTplBadge);
 OW.on('map', ()=>{ renderMapBar(); renderRecs(); });
 OW.on('pool', ()=>{ renderRecs(); renderPrefs(); if($('#poolModal').classList.contains('open')) renderPool(); renderSetPool(); });
@@ -769,7 +771,9 @@ document.addEventListener('keydown', e=>{
 (async function init(){
   // 版本号：读 desktop/package.json（和桌面版同一个版本号，只改那一处）；读不到就不显示
   fetch('desktop/package.json', {cache:'no-cache'}).then(r=>r.json()).then(p=>{ if(p && p.version){ $('#webVer').textContent = 'v' + p.version; document.title = `OWPick 阵容克制 v${p.version}`; } }).catch(()=>{});
-  const r = await Ss.init();
+  const r = await Ss.init({remote:false});
+  // 网页自带的 data.js 已经是最新一批就不再下载一遍 data.json，更旧才拉
+  if(cfg.dataUrl) D.loadRemoteIfStale();
   if(r.oldTpl) setTimeout(()=>toast(`头像定位改进了：以前学的 ${r.oldTpl} 个模板位置可能偏一点，识别不准可以在设置里“只清旧版模板”`), 1500);
   renderGuide();
   restoreWatch();

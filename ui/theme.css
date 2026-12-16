@@ -35,6 +35,9 @@ select option,select optgroup{background:var(--panel-solid)}
 input[type=checkbox],input[type=range],input[type=radio]{accent-color:var(--accent)}
 .badge{font:italic 600 12px var(--fh);color:var(--muted);background:rgba(255,255,255,.06);padding:3px 14px;letter-spacing:.3px;
   clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%)}
+/* 克制数据超过 3 天没更新：数据标签变黄（网页顶栏、桌面版左下角都用 #dataBadge） */
+#dataBadge.old{color:var(--warn)}
+.badge#dataBadge.old{background:rgba(255,194,61,.14)}
 .spacer{flex:1}
 kbd{display:inline-block;font:italic 700 12px var(--fh);background:rgba(255,255,255,.1);border-bottom:2px solid rgba(255,255,255,.25);padding:1px 7px;color:var(--text)}
 /* 切角面板 */

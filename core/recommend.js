@@ -284,6 +284,7 @@ function deskSummary(n=3){
     focus: focus && {cn:focus.cn, hits:focus.hits},
     check: state.ally.concat(state.enemy).filter(OW.session.needsCheck).length,
     famN: Hs.famStats().n,
+    dataAge: D.dataAge(),   // 克制数据是几天前的（悬浮窗超过 3 天提醒一句），没有日期为 null
   };
 }
 

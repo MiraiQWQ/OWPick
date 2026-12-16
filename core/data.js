@@ -4,7 +4,7 @@
 'use strict';
 (function(){
 const OW = window.OW;
-const {store, fetchT, cfg, emit, toast} = OW.util;
+const {store, fetchT, cfg, emit, toast, dataSources} = OW.util;
 
 /* ---------- 英雄与克制数据 ---------- */
 let DATA = null;
@@ -22,7 +22,45 @@ function useData(d, label){
   emit('data', {label, text: badgeText()});
   return true;
 }
-const badgeText = () => DATA && DATA.heroes.length ? `克制数据 ${DATA.updated||'?'} · ${HEROES.length} 名英雄 · ${dataLabel}` : '没有找到 data.js，请先运行 update_data.py';
+/* ---------- 数据有多旧 ----------
+   data.json 由 GitHub Actions 定时生成：定的是每天 UTC 20:17（北京时间次日 04:17），但 GitHub 的定时任务常常晚跑很久，
+   实际多在第二天 UTC 08:00 ~ 15:00（北京时间当天下午到晚上）才跑，updated 写的是实际跑的那天的 UTC 日期。
+   新数据带 updatedAt（完整时间，按它算最准）；旧数据没有，就按 updated 那天 UTC 中午估。
+   “几天前”按本机日期数，北京时间看 updated 那天生成的就是“今天” */
+const RUN_UTC = 'T12:00:00Z';
+const CRON_H = 20, CRON_M = 17;   // 定时任务的时间（UTC），新一批数据最早也要等到这个点之后才可能出来
+const OLD_DAYS = 3;        // 超过这么多天算旧数据：标签变黄、悬浮窗提醒
+/** 数据是什么时候生成的（毫秒时间戳），没有日期返回 NaN */
+function dataTime(d){
+  if(!d) return NaN;
+  const t = Date.parse(d.updatedAt || '');
+  if(!isNaN(t)) return t;
+  return /^\d{4}-\d\d-\d\d$/.test(d.updated || '') ? Date.parse(d.updated + RUN_UTC) : NaN;
+}
+const pad2 = n => String(n).padStart(2, '0');
+/** 生成日期（按本机时区），full = 带年份 */
+function dataDay(d, full){
+  const t = dataTime(d); if(isNaN(t)) return (d && d.updated) || '?';
+  const x = new Date(t), md = pad2(x.getMonth()+1) + '-' + pad2(x.getDate());
+  return full ? x.getFullYear() + '-' + md : md;
+}
+/** 数据是几天前生成的（按本机日期数，今天生成的算 0），没有日期返回 null */
+function dataAge(d=DATA, now=Date.now()){
+  const t = dataTime(d); if(isNaN(t)) return null;
+  const day = v => { const x = new Date(v); return Date.UTC(x.getFullYear(), x.getMonth(), x.getDate()); };
+  return Math.max(0, Math.round((day(now) - day(t)) / 864e5));
+}
+const ageText = a => a === 0 ? '今天' : a === 1 ? '昨天' : a + ' 天前';
+let lastFail = false;      // 最近一次在线获取是不是失败了
+/** 数据标签：{text, old: 超过 3 天（标黄）, tip: 鼠标悬停的说明} */
+function badge(){
+  if(!(DATA && DATA.heroes.length)) return {text:'没有找到 data.js，请先运行 update_data.py', old:false, tip:''};
+  const a = dataAge(), old = a != null && a > OLD_DAYS;
+  let text = `克制数据 ${dataDay(DATA)}${a != null ? '（'+ageText(a)+'）' : ''} · ${HEROES.length} 名英雄 · ${dataLabel}`;
+  if(old && lastFail) text += ' · 在线数据获取失败，正在用旧数据';
+  return {text, old, tip: old ? `克制数据已经 ${a} 天没更新了，推荐可能和现在的版本有出入` : ''};
+}
+const badgeText = () => badge().text;
 /* 在线数据是旧版本、没有某一项（搭档 / 6v6 克制表）时，退回本地 data.js 里的（按英雄 id 查，名单顺序不同也没关系） */
 function makeTable(d, key){
   if(Array.isArray(d[key])) return {m:d[key], idx:IDX};
@@ -109,24 +147,77 @@ function addRosterHero(h){
 }
 let dataStatus = '';
 const setStatus = t => { dataStatus = t; emit('dataStatus', t); };
+const FIRST_WAIT = 1500;   // 第一个地址等这么久没拿到，就同时试后面几个
+const FETCH_MS = 8000;     // 每个地址最多等这么久
+const okData = d => !!d && Array.isArray(d.heroes) && Array.isArray(d.matrix);
+const errText = e => e && e.name === 'AbortError' ? '连接超时' : (e && e.message) || '出错了';
+/** 从一组地址里拿数据：先试第一个，它 wait 毫秒还没拿到（或已经失败）就同时试剩下的，谁先拿到格式对的数据就用谁，其余的取消。
+   返回 {d: 数据, src: 用的哪个地址 {name, url}}；全部失败时抛错，错误信息列出每个地址怎么失败的 */
+function fetchFirst(list, {wait=FIRST_WAIT, ms=FETCH_MS}={}){
+  return new Promise((resolve, reject)=>{
+    const acs = [], errs = [];
+    let done = false, restOn = false, timer = null;
+    const finish = () => { done = true; clearTimeout(timer); acs.forEach(a=>a.abort()); };
+    const one = src => {
+      const ac = new AbortController(), t = setTimeout(()=>ac.abort(), ms);
+      acs.push(ac);
+      fetch(src.url, {cache:'no-cache', signal:ac.signal})
+        .then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
+        .then(d=>{
+          if(!okData(d)) throw new Error('格式不对');
+          if(!done){ finish(); resolve({d, src}); }
+        })
+        .catch(e=>{
+          if(done) return;
+          errs.push(src.name + ' ' + errText(e));
+          if(!restOn) startRest();       // 第一个直接失败了，不用等满 1.5 秒
+          if(errs.length >= list.length){ finish(); reject(new Error(list.length > 1 ? errs.join('；') : errText(e))); }
+        })
+        .finally(()=>clearTimeout(t));
+    };
+    const startRest = () => { if(restOn || done) return; restOn = true; clearTimeout(timer); list.slice(1).forEach(one); };
+    if(!list.length){ reject(new Error('没有地址')); return; }
+    one(list[0]);
+    if(list.length > 1) timer = setTimeout(startRest, wait); else restOn = true;
+  });
+}
 async function loadRemoteData(){
-  if(!cfg.dataUrl) return false;
+  const list = dataSources(cfg.dataUrl);
+  if(!list.length) return false;
   try{
-    const r = await fetchT(cfg.dataUrl, {cache:'no-cache'});
-    if(!r.ok) throw new Error('HTTP '+r.status);
-    const d = await r.json();
-    if(!d || !Array.isArray(d.heroes) || !Array.isArray(d.matrix)) throw new Error('格式不对');
-    if(DATA && DATA.heroes.length && (d.updated||'') < (DATA.updated||'')){ setStatus('本地数据更新，未替换'); return false; }
+    const {d, src} = await fetchFirst(list);
+    lastFail = false;
+    if(DATA && DATA.heroes.length && (d.updated||'') < (DATA.updated||'')){ setStatus(`本地数据更新，未替换（${src.name} 上是 ${dataDay(d, true)}）`); return false; }
     useData(d, '在线');
     store.set('owpick.remoteData', d);
-    setStatus('已更新：'+(d.updated||''));
+    setStatus(`已更新：${dataDay(d, true)}（${src.name}）`);
     return true;
   }catch(e){
-    setStatus('在线数据获取失败：'+(e.name==='AbortError'?'连接超时':e.message));
+    lastFail = true;
+    setStatus('在线数据获取失败：'+errText(e));
     const cached = store.get('owpick.remoteData', null);
     if(cached && (!window.OWPICK_DATA || (cached.updated||'') > (window.OWPICK_DATA.updated||''))) useData(cached, '在线缓存');
     return false;
   }
+}
+/** 生成时间 t 之后，下一次定时任务的时间（UTC 20:17）：在这之前不可能有新一批数据 */
+function nextRun(t){
+  const x = new Date(t);
+  let b = Date.UTC(x.getUTCFullYear(), x.getUTCMonth(), x.getUTCDate(), CRON_H, CRON_M);
+  if(b <= t) b += 864e5;
+  return b;
+}
+/** 网页版用：data.js 和 data.json 是同一次生成、一起放在 Pages 上的，
+   本地这份已经是最新一批（还没到下一次定时任务，最多约 1 天）就不再下载一遍 data.json；更旧或用户自己填了地址才拉 */
+function localFresh(now=Date.now()){
+  const L = window.OWPICK_DATA, t = dataTime(L);
+  return !!L && DATA === L && !isNaN(t) && now < nextRun(t);
+}
+function loadRemoteIfStale(){
+  const list = dataSources(cfg.dataUrl);
+  if(!list.length) return Promise.resolve(false);
+  if(list[0].url === OW.util.DEFAULT_DATA_URL && localFresh()){ lastFail = false; setStatus(`已是最新：${dataDay(DATA, true)}（网页自带）`); return Promise.resolve(false); }
+  return loadRemoteData();
 }
 async function checkRoster(){
   if(!cfg.autoRoster) return;
@@ -195,7 +286,8 @@ function footText(){
 }
 
 OW.data = {
-  get DATA(){ return DATA; }, HEROES, H, IDX, useData, initData, badgeText, get status(){ return dataStatus; },
+  get DATA(){ return DATA; }, HEROES, H, IDX, useData, initData, badge, badgeText, get status(){ return dataStatus; },
+  OLD_DAYS, dataTime, dataDay, dataAge, nextRun, fetchFirst, localFresh, loadRemoteIfStale,
   makeTable, tget, is6, has6, M, S, hasSyn, hasStats, heroStat, statMode,
   COMPS, STYLE_CN, STYLE_SHORT, SUB_STYLE, heroStyle, teamStyle, BEATS, beatenBy, styleEdge, DUOS, duoType, duo,
   addRosterHero, loadRemoteData, checkRoster,

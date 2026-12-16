@@ -1,0 +1,19 @@
+name: 自动测试
+
+# 推送和提 PR 时跑一遍 tests/ 里的测试：数据文件形状、经验表里的英雄 id、推荐算法。
+# 只用 Node 自带的 node:test，不用装依赖。
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: 跑测试
+        run: node --test "tests/*.test.js"

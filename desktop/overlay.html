@@ -166,6 +166,8 @@ function render(d){
     if(s.check) body.append(el('div', 'foot warn', `有 ${s.check} 个头像没认准，点托盘图标打开主界面改正`));
     else if(!s.me) body.append(el('div', 'foot', '没认出你是哪一行：在主界面点「我」标一下'));
     else if(s.famN < 5) body.append(el('div', 'foot', `已记下 ${s.famN} 局你用的英雄，满 5 局开始自动攒英雄池`));
+    // 克制数据太旧（超过 3 天没更新，多半是连不上网）时提醒一句
+    if(s.dataAge > 3) body.append(el('div', 'foot warn', `克制数据已经 ${s.dataAge} 天没更新了，推荐可能不准`));
   }
   done();
 }

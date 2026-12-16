@@ -664,6 +664,8 @@ def main():
     data = {
         "version": 1,
         "updated": datetime.date.today().isoformat(),
+        # 完整生成时间（UTC），网页 / 桌面版靠它算“几天前”、判断本地数据是不是最新一批（定时任务常晚跑，只有日期算不准）
+        "updatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
         "source": "Counterwatch 对局统计 + OverFast API 英雄名单",
         "heroes": heroes,
         "matrix": to_matrix(M, ids),

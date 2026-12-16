@@ -1,19 +1,20 @@
 {
   "name": "owpick-desktop",
-  "version": "1.2.3",
+  "version": "1.3.0",
   "private": true,
   "description": "OWPick 桌面版：游戏里按住 Tab 再按 I 截图识别，叠加层显示推荐",
   "author": "OWPick",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win portable"
+    "dist": "electron-builder --win nsis --x64 --publish never"
   },
   "devDependencies": {
     "electron": "^45.7.0",
     "electron-builder": "^25.1.8"
   },
   "dependencies": {
+    "electron-updater": "^6.3.9",
     "uiohook-napi": "^1.5.5"
   },
   "build": {
@@ -21,6 +22,10 @@
     "productName": "OWPick",
     "electronDist": "node_modules/electron/dist",
     "npmRebuild": false,
+    "electronLanguages": [
+      "zh-CN",
+      "en-US"
+    ],
     "directories": {
       "output": "release"
     },
@@ -48,23 +53,45 @@
           "guides.js",
           "perks.js",
           "comps.js",
-          "duos.js"
+          "duos.js",
+          "vendor/**"
         ]
       }
     ],
     "win": {
       "target": [
         {
-          "target": "portable",
+          "target": "nsis",
           "arch": [
             "x64"
           ]
         }
       ],
-      "icon": "icon.png"
+      "icon": "icon.png",
+      "requestedExecutionLevel": "requireAdministrator"
     },
-    "portable": {
-      "artifactName": "OWPick.exe"
-    }
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "installerLanguages": [
+        "zh_CN"
+      ],
+      "language": "2052",
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "OWPick",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "include": "installer.nsh",
+      "artifactName": "OWPick-Setup-${version}.exe"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "MiraiQWQ",
+        "repo": "OWPick"
+      }
+    ]
   }
 }

@@ -30,7 +30,7 @@
 
 **桌面版**（Windows，不用切出游戏）
 
-1. 到 [Releases](https://github.com/MiraiQWQ/OWPick/releases/latest) 下载 `OWPick.exe`，**右键选「以管理员身份运行」**，不用安装。
+1. 到 [Releases](https://github.com/MiraiQWQ/OWPick/releases/latest) 下载 `OWPick-Setup-版本号.exe`，双击安装（可以自己选安装位置）。以后双击 OWPick 时 Windows 会问「是否允许」，点「是」（要用管理员身份运行，原因见下面）。有新版本会自动在后台下载，点一下就更新。
 2. 游戏设成**无边框窗口**模式。
 3. 游戏里**按住 Tab，再按 I**，推荐会显示在画面左边的小框里；按住 Tab 再按 K 可以再看一眼。
 
@@ -45,13 +45,13 @@ OWPick 只截屏，在自己的窗口里显示结果，不读游戏内存，也�
 程序没有付费的数字签名，第一次打开会这样提示。点「更多信息 → 仍要运行」就行。
 
 **为什么一定要用管理员身份运行？**
-游戏以管理员身份运行时，没有管理员权限的程序听不到游戏里的按键，快捷键就没反应。所以 OWPick 不是用管理员身份打开的话，会弹窗提示然后直接关掉。右键 `OWPick.exe` 选「以管理员身份运行」就行；嫌每次右键麻烦，可以右键 →「属性」→「兼容性」，勾上「以管理员身份运行此程序」。
+游戏以管理员身份运行时，没有管理员权限的程序听不到游戏里的按键，快捷键就没反应。所以从 1.3.0 起，双击 OWPick 时 Windows 会自己弹出「是否允许」的确认框，点「是」就行。
 
 **为什么悬浮窗盖不到游戏上？**
 游戏要用无边框窗口模式。独占全屏时，任何窗口都盖不到游戏上面。
 
 **我的数据存在哪？会上传吗？**
-截图只在你自己电脑上识别，不上传。网页版的记录和标注存在当前浏览器里；桌面版存在 `%APPDATA%\owpick-desktop`，换新版不会丢。联网只用来下载克制数据、英雄名单和文字识别组件。
+截图只在你自己电脑上识别，不上传。网页版的记录和标注存在当前浏览器里；桌面版存在 `%APPDATA%\owpick-desktop`，换新版不会丢。联网只用来下载克制数据（连不上 GitHub 时自动改从 jsDelivr 下载）、英雄名单和新版本；认地图用的文字识别组件随程序自带，不用联网。
 
 **认错了怎么办？**
 点认错的格子，选对的英雄。程序会记住这个头像，下次就认得了。黄色框表示没把握，需要看一眼；绿色框不用管。
@@ -63,7 +63,7 @@ OWPick 只截屏，在自己的窗口里显示结果，不读游戏内存，也�
 - 技能、威能、补丁说明：[守望先锋国服官网](https://ow.blizzard.cn/heroes/)、暴雪官网
 - 繁简转换词典：[OpenCC](https://github.com/BYVoid/OpenCC)（Apache-2.0）
 - 截图认地图：[Tesseract.js](https://github.com/naptha/tesseract.js)（Apache-2.0）
-- 桌面版：[Electron](https://www.electronjs.org/)、[uiohook-napi](https://github.com/SnosMe/uiohook-napi)
+- 桌面版：[Electron](https://www.electronjs.org/)、[uiohook-napi](https://github.com/SnosMe/uiohook-napi)、[electron-updater](https://www.electron.build/auto-update)
 
 ## 免责声明
 

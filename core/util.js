@@ -38,6 +38,17 @@ const toastMore = msg => emit('toast', {msg, more:true});
 /* ---------- 配置（localStorage owpick.cfg，键名和字段都不能改，老用户的数据靠它） ---------- */
 // github.io 在国内比 raw.githubusercontent.com 好连；Pages 上的 data.js 本身也每天随仓库更新
 const DEFAULT_DATA_URL = 'https://miraiqwq.github.io/OWPick/data.json';
+/* 用默认地址时，实际按这一组轮流试（github.io 在国内时好时坏）：先试第一个，
+   它 1.5 秒还没回应（或已经失败）就同时再试后面几个 jsDelivr 节点，谁先拿到格式对的数据就用谁。
+   用户在设置里自己填了别的地址时，只用那一个 */
+const DATA_SOURCES = [
+  {name:'GitHub', url:DEFAULT_DATA_URL},
+  {name:'jsDelivr', url:'https://cdn.jsdelivr.net/gh/MiraiQWQ/OWPick@main/data.json'},
+  {name:'jsDelivr·Fastly', url:'https://fastly.jsdelivr.net/gh/MiraiQWQ/OWPick@main/data.json'},
+  {name:'jsDelivr·Gcore', url:'https://gcore.jsdelivr.net/gh/MiraiQWQ/OWPick@main/data.json'},
+];
+/** 按当前设置要试的地址：空 = 不拉在线数据；等于默认地址 = 上面那一组；别的 = 只用用户填的 */
+const dataSources = url => !url ? [] : url.trim().toLowerCase() === DEFAULT_DATA_URL.toLowerCase() ? DATA_SOURCES : [{name:'自定义地址', url}];
 const cfg = Object.assign({slots:5, rects:null, role:'all', dataUrl:DEFAULT_DATA_URL, autoRoster:true, excl:true, fill:true, map:'', mapOn:true, mapAuto:true, pool:[], poolNo:[], poolOnly:false, famOn:true, synOn:true, tierOn:true, styleOn:true, autoClip:true},store.get('owpick.cfg', {}));
 if(/raw\.githubusercontent\.com\/MiraiQWQ\/OWPick\//.test(cfg.dataUrl)) cfg.dataUrl = DEFAULT_DATA_URL; // 旧默认值迁移
 const saveCfg = () => store.set('owpick.cfg', cfg);
@@ -57,7 +68,7 @@ const BASE = (()=>{
   return s ? s.replace(/core\/util\.js(\?.*)?$/, '') : '';
 })();
 
-OW.util = {ROLE_CN, ROLE_ORDER, store, esc, on, off, emit, toast, toastMore, DEFAULT_DATA_URL, cfg, saveCfg, fetchT, loadScript, loadImg, newCanvas, fmt, BASE};
+OW.util = {ROLE_CN, ROLE_ORDER, store, esc, on, off, emit, toast, toastMore, DEFAULT_DATA_URL, DATA_SOURCES, dataSources, cfg, saveCfg, fetchT, loadScript, loadImg, newCanvas, fmt, BASE};
 OW.cfg = cfg;
 OW.on = on; OW.off = off; OW.emit = emit;
 })();
