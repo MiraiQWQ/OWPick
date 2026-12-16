@@ -64,6 +64,7 @@ function reasonChips(r, maxEach=99){
   }
   if(good.length) out.push('<span class="small muted">克制</span>' + good.map(p=>chip(p[0],'good',p[1])).join(''));
   if(bad.length) out.push('<span class="small muted">怕</span>' + bad.map(p=>chip(p[0],'bad',p[1])).join(''));
+  if(r.duo && r.duo.length && Math.abs(r.db) >= 0.5) out.push(`<span class="small muted" title="6v6 双坦搭配（duos.js 经验分），推荐分 ${fmt(r.db*R.DUO_W)}">双坦</span>` + r.duo.map(p=>chip(p[0], p[1]>0?'good':'bad', p[1])).join(''));
   if(sg.length) out.push(`<span class="small muted" title="同队时比各自平时多赢 / 少赢的百分点，推荐分合计 ${fmt(r.sy*R.SYN_W)}">搭档</span>` + sg.map(p=>chip(p[0], p[1]>0?'good':'bad', p[1], '%')).join(''));
   return out.join(' ') || '<span class="small muted">没有明显的克制、被克或搭配</span>';
 }
@@ -133,6 +134,8 @@ function swapHtml(p){
   const {mine, role, cur, best, diff} = p, poolOn = Hs.poolOn();
   let verdict;
   if(p.kind === 'nodata') verdict = `<div class="verdict">${esc(H[mine].cn)} 暂时没有克制数据，下面是同职业里推荐分最高的。</div>`;
+  else if(p.over && p.kind === 'go') verdict = `<div class="verdict go">队友已经有够多${ROLE_CN[role]}了，建议改玩 <b class="hname" data-hero="${best.h.id}">${esc(best.h.cn)}</b>（${ROLE_CN[best.h.role]}）</div>`;
+  else if(p.over) verdict = `<div class="verdict go">队友已经有够多${ROLE_CN[role]}了，建议换个缺人的职业${poolOn ? '（英雄池里没有合适的，可以取消「只看我的英雄池」）' : ''}</div>`;
   else if(p.kind === 'none') verdict = `<div class="verdict stay">${poolOn ? '英雄池里没有别的' + ROLE_CN[role] + '英雄可以换。' : '没有别的' + ROLE_CN[role] + '英雄可以换。'}</div>`;
   else if(p.kind === 'go') verdict = `<div class="verdict go">建议换成 <b class="hname" data-hero="${best.h.id}">${esc(best.h.cn)}</b>：推荐分比现在的 ${esc(H[mine].cn)} 高 <b class="pos">${diff.toFixed(1)}</b></div>`;
   else if(p.kind === 'close') verdict = `<div class="verdict stay">差别不大：${esc(H[mine].cn)} 和同职业最好的只差 ${diff.toFixed(1)} 分，按手感来就行</div>`;

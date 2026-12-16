@@ -47,6 +47,12 @@ body.adjust #adjust{display:block}
 .sc{font:700 14px/1 var(--fh)}
 .why{grid-column:2 / 4;color:var(--muted);font-size:12px}
 .why .g{color:var(--good)} .why .b{color:var(--bad)}
+.pk{color:var(--muted);font-size:12px}
+.pk b{color:var(--text);font-weight:700}
+.pk .r{font-size:11px}
+.swap .pk{margin-top:4px;padding-top:4px;border-top:1px solid var(--line)}
+.swap .pk b{color:#ffd28a}
+.pick .pk{grid-column:2 / 4}
 .tag{display:inline-block;font-size:11px;line-height:1;padding:2px 5px;border-radius:3px;margin-left:5px;vertical-align:2px;font-weight:400}
 .tag.tier{font:italic 800 11px/1 var(--fh);background:rgba(255,255,255,.12);color:var(--muted)}
 .tag.cur{background:rgba(249,158,26,.25);color:var(--accent)}
@@ -72,6 +78,27 @@ const $ = s => document.querySelector(s);
 function el(tag, cls, text){ const e = document.createElement(tag); if(cls) e.className = cls; if(text != null) e.textContent = text; return e; }
 const fmt = v => (v >= 0 ? '+' : '') + v.toFixed(1);
 const keyName = k => String(k||'').replace('Tab+', 'Tab 再按 ');
+
+/* 威能推荐一行：「威能 小 X · 大 Y」；why = 每级单独一行并带上理由（你在用的英雄，详细模式） */
+const TIER_SHORT = {minor:'小', major:'大'};
+function perkEl(pk, why){
+  const box = el('div', 'pk');
+  if(!why) box.append('威能 ');
+  ['minor', 'major'].forEach((t, i)=>{
+    const x = pk[t];
+    const line = why ? el('div') : box;
+    if(!why && i) line.append(' · ');
+    line.append((why ? TIER_SHORT[t] + '威能 ' : TIER_SHORT[t] + ' '));
+    if(!x) line.append('—');
+    else if(x.close) line.append('均可');
+    else{
+      line.append(el('b', null, x.cn));
+      if(why && x.why) line.append(el('span', 'r', '　' + x.why));
+    }
+    if(why) box.append(line);
+  });
+  return box;
+}
 
 function render(d){
   document.body.classList.toggle('right', d.pos === 'right');
@@ -101,6 +128,7 @@ function render(d){
   if(s.me && s.swap){
     const sw = el('div', 'swap ' + s.swap.kind);
     sw.append(el('div', 'you', '你现在：' + s.me.cn), el('div', 'v', s.swap.text));
+    if(s.me.perks) sw.append(perkEl(s.me.perks, full));
     body.append(sw);
   }
   // 建议选（精简只要名字和分数，详细再加理由）
@@ -119,8 +147,10 @@ function render(d){
       if(p.good.length){ why.append('克 '); why.append(el('span', 'g', p.good.join('、'))); }
       if(p.bad.length){ if(why.childNodes.length) why.append(' · '); why.append('怕 '); why.append(el('span', 'b', p.bad.join('、'))); }
       if(p.map){ if(why.childNodes.length) why.append(' · '); why.append('本图 ' + fmt(p.map) + '%'); }
+      if(p.duo){ if(why.childNodes.length) why.append(' · '); why.append('双坦 '); why.append(el('span', p.duo.v > 0 ? 'g' : 'b', p.duo.mates.join('、') + ' ' + fmt(p.duo.v))); }
       if(!why.childNodes.length) why.append('没有明显的克制关系');
       row.append(why);
+      if(p.perks && !p.cur) row.append(perkEl(p.perks, false));
     }
     body.append(row);
   });

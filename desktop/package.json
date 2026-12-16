@@ -47,7 +47,8 @@
           "data.js",
           "guides.js",
           "perks.js",
-          "comps.js"
+          "comps.js",
+          "duos.js"
         ]
       }
     ],

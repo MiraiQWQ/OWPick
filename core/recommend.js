@@ -21,9 +21,25 @@ function allyNeeds(){
   filled.forEach(s=>{ need[H[s.hero].role]--; });
   return need;
 }
+/** 这一局该在哪些职业里给你挑：按阵容判断，不是硬算全部职业。
+   - 标了自己：自己的职业还没被队友占满就在本职业里挑；队友已经把这个职业占满了（比如 6v6 已有两个坦克），就改到缺人的职业里挑
+   - 没标自己：只在还缺人的职业里挑；不缺人时看“职业”筛选
+   返回 {roles: 职业数组（null = 全部）, over: 你的职业已经被队友占满} */
+function pickRoles(mine, needs){
+  const needRoles = needs ? ROLE_ORDER.filter(r=>needs[r] > 0) : [];
+  if(mine){
+    const r = H[mine].role;
+    if(!needs || needs[r] > 0 || !needRoles.length) return {roles:[r], over:false};
+    return {roles:needRoles, over:true};
+  }
+  if(needRoles.length) return {roles:needRoles, over:false};
+  return {roles: cfg.role !== 'all' ? [cfg.role] : null, over:false};
+}
+const rolesCn = roles => roles ? roles.map(r=>ROLE_CN[r]).join(' / ') : '全部';
 const SYN_W = 1.5;     // 搭配加成（百分点）× 1.5 = 加进推荐分的分数
 const TIER_W = 1;      // 英雄胜率比 50% 高 / 低的百分点 × 1 = 加进推荐分的分数
 const STYLE_W = 2;     // 风格优势（-1 ~ 1）× 2 = 加进推荐分的分数
+const DUO_W = 1.5;     // 6v6 双坦搭配（duos.js，约 -3 ~ 3，和搭档一样按“多赢几个百分点”估）× 1.5 = 加进推荐分的分数
 const SWAP_MIN = 2;    // 同职业里最好的比现在的英雄高出这么多分，才建议换
 /** 对面坦克的克制分要乘的倍数：5v5 只有一个坦克，大家都要和它打交道，影响最大；6v6 有两个，稍微加一点 */
 const tankW = () => D.is6() ? 1.2 : 1.5;
@@ -38,6 +54,7 @@ function recCtx(){
     mates: state.ally.filter((s,i)=>i!==state.me).map(s=>s.hero).filter(x=>H[x]),
     useMap: mapActive(), useSyn: cfg.synOn && D.hasSyn(), useTier: cfg.tierOn && D.hasStats(), useFam: cfg.famOn,
     eStyle: cfg.styleOn ? teamStyle(enemies) : null,
+    useDuo: D.is6() && cfg.synOn,
   };
 }
 function evalHero(id, ctx){
@@ -48,7 +65,11 @@ function evalHero(id, ctx){
   const st = ctx.useTier ? heroStat(id) : null, tb = st ? st.wr - 50 : 0;
   const hs = ctx.eStyle && ctx.eStyle.main >= 0 ? heroStyle(id) : null, se = hs ? styleEdge(hs, ctx.eStyle.v) : 0;
   const fb = ctx.useFam ? Hs.famBonus(id) : 0;
-  return {h:H[id], score: counter + mb*MAP_W + sy*SYN_W + tb*TIER_W + se*STYLE_W + fb, counter, known, parts, mb, sy, syn, tb, se, st, fb, sm: hs ? ctx.eStyle.main : -1};
+  // 6v6 双坦：和队里已有的坦克配不配（duos.js）；队里已经两个坦克时取平均
+  const duo = [];
+  if(ctx.useDuo) for(const a of ctx.mates){ const v = D.duo(id, a); if(v!=null) duo.push([a, v]); }
+  const db = duo.length ? duo.reduce((s,p)=>s+p[1], 0)/duo.length : 0;
+  return {h:H[id], score: counter + mb*MAP_W + sy*SYN_W + tb*TIER_W + se*STYLE_W + fb + db*DUO_W, counter, known, parts, mb, sy, syn, tb, se, st, fb, duo, db, sm: hs ? ctx.eStyle.main : -1};
 }
 /** 推荐列表：按职业筛选（cfg.role）、排除队友（cfg.excl）、只看英雄池、缺的职业优先（cfg.fill）。
    返回 {ctx, enemies, mine, cands: 候选英雄, rows: 排好序的 evalHero 结果, needs, lack: ['坦克 1', …]} */
@@ -99,24 +120,32 @@ function swapPlan(ctx){
   const mine = myHero();
   if(!mine || !ctx.enemies.length) return null;
   const role = H[mine].role, taken = new Set(ctx.mates);
+  // 队友已经把你这个职业占满了（比如 6v6 已有两个坦克）：改到缺人的职业里挑
+  const {roles, over} = pickRoles(mine, cfg.fill ? allyNeeds() : null);
   const cur = evalHero(mine, ctx);
-  const alts = HEROES.filter(h=>h.role===role && h.id!==mine && !taken.has(h.id) && (!Hs.poolOn() || Hs.inPool(h.id)))
+  const alts = HEROES.filter(h=>roles.includes(h.role) && h.id!==mine && !taken.has(h.id) && (!Hs.poolOn() || Hs.inPool(h.id)))
     .map(h=>evalHero(h.id, ctx)).filter(r=>r.known>0).sort((a,b)=>b.score-a.score).slice(0,3);
   const best = alts[0], diff = best ? best.score - cur.score : 0;
-  const kind = !cur.known ? 'nodata' : !best ? 'none' : diff >= SWAP_MIN ? 'go' : diff > 0 ? 'close' : 'stay';
-  return {mine, role, cur, alts, best, diff, kind,
-    sub: `同职业（${ROLE_CN[role]}）里比一比` + useMapText() + (Hs.poolOn() ? ' · 只看英雄池' : '') + (ctx.useSyn && ctx.mates.length ? ' · 含队友搭配' : '')};
+  const kind = over ? (best ? 'go' : 'none') : !cur.known ? 'nodata' : !best ? 'none' : diff >= SWAP_MIN ? 'go' : diff > 0 ? 'close' : 'stay';
+  return {mine, role, cur, alts, best, diff, kind, over, roles,
+    sub: (over ? `队友${ROLE_CN[role]}已满，在缺人的职业（${rolesCn(roles)}）里比一比` : `同职业（${ROLE_CN[role]}）里比一比`) + useMapText() + (Hs.poolOn() ? ' · 只看英雄池' : '') + (ctx.useSyn && ctx.mates.length ? ' · 含队友搭配' : '')};
 }
 
 /* ---------- 这局形势：双方阵容对比，粗略估计胜率 ----------
    参考 Counterwatch 的做法：克制、搭配、地图、版本强度、风格各算一个“我方多赢几个百分点”，加起来，
    阵容没认全时往 50% 拉，最后限制在 10%~90%，免得看起来太绝对 */
-const MATCH_K = {counter:2, syn:0.5, style:3};
+const MATCH_K = {counter:2, syn:0.5, style:3, duo:1};
 const avg = a => a.length ? a.reduce((s,x)=>s+x, 0)/a.length : 0;
 function teamSynSum(ids){
   let s = 0;
   for(let i=0;i<ids.length;i++) for(let j=i+1;j<ids.length;j++){ const v = S(ids[i], ids[j]); if(v!=null) s += v; }
   return s;
+}
+/** 一队里坦克两两的双坦搭配平均（只在 6v6 有意义），没有两个坦克返回 0 */
+function teamDuo(ids){
+  const t = ids.filter(id=>H[id].role === 'tank'); let s = 0, n = 0;
+  for(let i=0;i<t.length;i++) for(let j=i+1;j<t.length;j++){ const v = D.duo(t[i], t[j]); if(v!=null){ s += v; n++; } }
+  return n ? s/n : 0;
 }
 function matchup(){
   const state = st8();
@@ -125,7 +154,13 @@ function matchup(){
   let cs = 0, cw = 0;
   for(const a of A) for(const e of E){ const v = M(a, e); if(v!=null){ const w = roleW(a)*roleW(e); cs += v*w; cw += w; } }
   const parts = [['克制', cw ? cs/cw*MATCH_K.counter : 0, '我方每个人对敌方每个人的克制分平均（坦克的对位加权）']];
-  if(cfg.synOn && D.hasSyn()) parts.push(['搭配', (teamSynSum(A) - teamSynSum(E))*MATCH_K.syn, '队内两两搭档加成的合计，我方减敌方']);
+  // 搭配是队内两两相加：6 人有 15 对、5 人 10 对，按对数折算成 5 人的量级，6v6 不会被放大
+  const pairK = 10 / (state.ally.length*(state.ally.length-1)/2);
+  if(cfg.synOn && D.hasSyn()) parts.push(['搭配', (teamSynSum(A) - teamSynSum(E))*pairK*MATCH_K.syn, '队内两两搭档加成的合计（按 5 人队的对数折算），我方减敌方']);
+  if(cfg.synOn && D.is6()){
+    const da = teamDuo(A), de = teamDuo(E);
+    if(da || de) parts.push(['双坦', (da - de)*MATCH_K.duo, '双方两个坦克配不配（duos.js 经验分），我方减敌方']);
+  }
   if(mapActive()) parts.push(['地图', avg(A.map(mapBonus)) - avg(E.map(mapBonus)), `双方英雄在${curMap().cn}的胜率加成平均，我方减敌方`]);
   if(cfg.tierOn && D.hasStats()){
     const wr = ids => avg(ids.map(heroStat).filter(Boolean).map(s=>s.wr - 50));
@@ -191,16 +226,23 @@ function perkPlan(id){
   });
 }
 const TIER_CN = {minor:'2 级 · 小威能', major:'3 级 · 大威能'};
+/** 悬浮窗用的威能精简版：{minor, major}，每级 {cn: 推荐的威能（差不多时为空）, close: 两个都行, why: 主要理由}；
+   没有威能数据、或者两级都没有明确推荐（算不出 / 两个都行）时返回 null，悬浮窗就不占这一行 */
+function perkBrief(id){
+  const plan = perkPlan(id); if(!plan || !plan.some(t=>t.best && !t.close)) return null;
+  const out = {};
+  for(const t of plan) out[t.tier] = !t.best ? null : t.close ? {cn:'', close:true, why:''} : {cn:t.best.cn, close:false, why:t.best.why[0] || t.best.note || ''};
+  return out;
+}
 
-/** 桌面版悬浮窗要显示的内容：选什么（优先英雄池里的）、要不要换、重点针对谁、胜率。
+/** 桌面版悬浮窗要显示的内容：选什么（优先英雄池里的）、要不要换、重点针对谁、胜率、威能推荐（你在用的英雄和推荐的英雄）。
    n = 推荐几个（悬浮窗精简 3 个、详细 3 个加理由，主界面可以多要几个） */
 function deskSummary(n=3){
   const state = st8();
   const ctx = recCtx(), mine = myHero(), taken = new Set(ctx.mates);
   const needs = allyNeeds();
-  const needRoles = needs ? ROLE_ORDER.filter(r=>needs[r] > 0) : [];
-  const role = mine ? H[mine].role : needRoles.length === 1 ? needRoles[0] : cfg.role !== 'all' ? cfg.role : 'all';
-  const base = HEROES.filter(h=>(role==='all' || h.role===role) && !taken.has(h.id));
+  const {roles, over} = pickRoles(mine, needs);
+  const base = HEROES.filter(h=>(!roles || roles.includes(h.role)) && !taken.has(h.id));
   const mineIds = base.filter(h=>Hs.inPool(h.id));
   const usePool = mineIds.length >= 2;   // 英雄池里这个位置至少有 2 个才只在池里挑，不然推荐太单调
   const rows = (usePool ? mineIds : base).map(h=>evalHero(h.id, ctx)).filter(r=>r.known>0).sort((a,b)=>b.score-a.score);
@@ -211,13 +253,16 @@ function deskSummary(n=3){
       games: Hs.famStats().games[r.h.id] || 0, pool: Hs.inPool(r.h.id),
       good: names(r.parts.filter(p=>p[1]>=2).sort((a,b)=>b[1]-a[1]).slice(0,2)),
       bad: names(r.parts.filter(p=>p[1]<=-2).sort((a,b)=>a[1]-b[1]).slice(0,1)),
-      map: r.mb ? +r.mb.toFixed(1) : 0};
+      map: r.mb ? +r.mb.toFixed(1) : 0,
+      duo: r.duo.length && Math.abs(r.db) >= 0.5 ? {mates: r.duo.map(p=>H[p[0]].cn), v: +r.db.toFixed(1)} : null,
+      perks: perkBrief(r.h.id)};
   });
   let swap = null;
   if(mine && ctx.enemies.length){
     const cur = evalHero(mine, ctx), best = rows.find(r=>r.h.id !== mine);
     const d = best ? best.score - cur.score : 0;
-    swap = !cur.known ? {kind:'stay', text:`${H[mine].cn} 暂时没有克制数据`}
+    swap = over ? {kind:'go', text: best ? `队友已经有够多${ROLE_CN[H[mine].role]}了，建议改玩 ${best.h.cn}` : `队友已经有够多${ROLE_CN[H[mine].role]}了，建议换个缺人的职业`}
+      : !cur.known ? {kind:'stay', text:`${H[mine].cn} 暂时没有克制数据`}
       : best && d >= SWAP_MIN ? {kind:'go', text:`建议换成 ${best.h.cn}（+${d.toFixed(1)}）`}
       : best && d > 0 ? {kind:'stay', text:`${H[mine].cn} 和最好的只差 ${d.toFixed(1)} 分，按手感来`}
       : {kind:'stay', text:`不用换，${H[mine].cn} 就是最合适的`};
@@ -234,8 +279,8 @@ function deskSummary(n=3){
   return {
     mode: cfg.slots, map: curMap() ? curMap().cn : '', win: m ? Math.round(m.win) : null,
     enemies: ctx.enemies.map(e=>({cn:H[e].cn, role:H[e].role})),
-    me: mine ? {cn:H[mine].cn, role:H[mine].role} : null,
-    roleCn: role === 'all' ? '全部' : ROLE_CN[role], usePool, picks, swap,
+    me: mine ? {cn:H[mine].cn, role:H[mine].role, perks: perkBrief(mine)} : null,
+    roleCn: rolesCn(roles), usePool, picks, swap,
     focus: focus && {cn:focus.cn, hits:focus.hits},
     check: state.ally.concat(state.enemy).filter(OW.session.needsCheck).length,
     famN: Hs.famStats().n,
@@ -243,8 +288,8 @@ function deskSummary(n=3){
 }
 
 OW.recommend = {
-  SYN_W, TIER_W, STYLE_W, SWAP_MIN, MATCH_K, PERK_CLOSE, TIER_CN, PERK_RULES, PERK_TRAITS,
+  SYN_W, TIER_W, STYLE_W, DUO_W, SWAP_MIN, MATCH_K, PERK_CLOSE, TIER_CN, PERK_RULES, PERK_TRAITS,
   allyNeeds, tankW, roleW, myHero, recCtx, evalHero, recList, recSubText, useMapText, threats, swapPlan,
-  teamSynSum, matchup, styleName, hasTrait, perkCond, perkPlan, deskSummary,
+  teamSynSum, teamDuo, matchup, styleName, hasTrait, perkCond, perkPlan, perkBrief, deskSummary,
 };
 })();

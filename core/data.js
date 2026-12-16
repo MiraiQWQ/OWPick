@@ -1,5 +1,5 @@
 /* OWPick 共用核心 · 英雄与克制数据、地图、阵容风格、版本强度
-   数据来源：data.js（window.OWPICK_DATA）/ 在线 data.json、comps.js（OWPICK_COMPS）、guides.js、perks.js。
+   数据来源：data.js（window.OWPICK_DATA）/ 在线 data.json、comps.js（OWPICK_COMPS）、duos.js（OWPICK_DUOS）、guides.js、perks.js。
    H / HEROES / IDX 一直是同一个对象（换数据时原地清空再填），别的模块可以放心先拿到引用 */
 'use strict';
 (function(){
@@ -51,7 +51,9 @@ function M(a, b){
 }
 /* 搭档协同：两个英雄在同一队时，比各自平时多赢的百分点（Counterwatch 搭档统计，已扣掉英雄本身强弱；同队不到 200 场的组合没有） */
 let SYN = null;
-const S = (a, b) => tget(SYN, a, b);
+// 6v6 下坦克 + 坦克不用这份：5v5 一队只有一个坦克，这种组合样本极少、分数不可信（双坦搭配看 duo()）
+const bothTank = (a, b) => H[a] && H[b] && H[a].role === 'tank' && H[b].role === 'tank';
+const S = (a, b) => is6() && bothTank(a, b) ? null : tget(SYN, a, b);
 const hasSyn = () => !!SYN;
 /* 英雄强度：Counterwatch 梯队榜，{wr 胜率（已按场次向 50% 收缩）, pr 出场率 %, t 梯队 S~F, n 场次}；6v6 没有就用 5v5 的 */
 let STATS = null;
@@ -83,6 +85,23 @@ const BEATS = [1, 2, 0];
 const beatenBy = i => (i+2)%3;
 /** 风格 a 对风格 b 的优势，-1 ~ 1 */
 function styleEdge(a, b){ let s = 0; for(let i=0;i<3;i++) s += a[i]*(b[BEATS[i]] - b[beatenBy(i)]); return s; }
+
+/* ---------- 6v6 双坦搭配（duos.js 里的经验分） ---------- */
+const DUOS = window.OWPICK_DUOS || {type:{}, pairs:[]};
+const DUO_PAIR = {};
+for(const [a, b, v] of DUOS.pairs || []){ DUO_PAIR[a+'|'+b] = v; DUO_PAIR[b+'|'+a] = v; }
+const duoType = id => (DUOS.type || {})[id] || (H[id]?.sub === 'stalwart' ? 'main' : 'off');
+const mainStyle = id => { const v = heroStyle(id); if(!v) return -1; const m = Math.max(...v); return v.filter(x=>x===m).length > 1 ? -1 : v.indexOf(m); };
+/** 两个坦克同队配不配（推荐分，约 -3 ~ +3）；不是两个坦克返回 null */
+function duo(a, b){
+  if(a === b || !bothTank(a, b)) return null;
+  if(DUO_PAIR[a+'|'+b] != null) return DUO_PAIR[a+'|'+b];
+  const ta = duoType(a), tb = duoType(b);
+  let v = ta !== tb ? 1 : ta === 'main' ? -1 : -0.5;
+  const sa = mainStyle(a), sb = mainStyle(b);
+  if(sa >= 0 && sb >= 0) v += sa === sb ? 0.5 : -0.5;
+  return v;
+}
 function addRosterHero(h){
   if(H[h.id]) return false;
   const nh = {id:h.id, en:h.en, cn:h.cn, role:h.role, sub:h.sub, new:true, nodata:true};
@@ -178,7 +197,7 @@ function footText(){
 OW.data = {
   get DATA(){ return DATA; }, HEROES, H, IDX, useData, initData, badgeText, get status(){ return dataStatus; },
   makeTable, tget, is6, has6, M, S, hasSyn, hasStats, heroStat, statMode,
-  COMPS, STYLE_CN, STYLE_SHORT, SUB_STYLE, heroStyle, teamStyle, BEATS, beatenBy, styleEdge,
+  COMPS, STYLE_CN, STYLE_SHORT, SUB_STYLE, heroStyle, teamStyle, BEATS, beatenBy, styleEdge, DUOS, duoType, duo,
   addRosterHero, loadRemoteData, checkRoster,
   MAP_W, MODE_CN, ARCH_CN, SUB_CN, mapList, curMap, mapActive, mapBonus, setMap, mapHint,
   GUIDES, RECENT_DAYS, heroInfo, heroPatches, patchMode, modePatches, daysAgo, patchDir, heroPerks, footText,
