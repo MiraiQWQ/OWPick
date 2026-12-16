@@ -25,7 +25,7 @@
 **网页版**（不用安装，手机、电脑都能看）
 
 1. 打开 https://miraiqwq.github.io/OWPick/ （推荐 Chrome 或 Edge）。
-2. 游戏里按住 Tab，截图（PrintScreen 或 Win+Shift+S）。
+2. 游戏里按住 Tab，截图（PrintScreen 或 Win+Shift+S）。截图前要先按一下游戏里呼出鼠标光标的键，不然会弹出 Windows 的菜单。
 3. 切回网页，会自动读剪贴板里的截图，几秒内给出推荐。第一次浏览器会问能不能读剪贴板，点「允许」。
 
 **桌面版**（Windows，不用切出游戏）
