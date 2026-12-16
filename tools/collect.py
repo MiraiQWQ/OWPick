@@ -1,7 +1,7 @@
 """Collect more Tab-scoreboard frames for one hero from YouTube POV videos (for heroes with few samples).
 
-python -I tools/collect.py HERO "search words" [--videos 4] [--per 2] [--skip ID,ID]
-  -> work/more/HERO/<video>_<t>.png + .json (url, t, title, n, boxes, self row) and a review sheet
+python -I tools/collect.py HERO "search words" [--videos 4] [--per 2] [--skip ID,ID] [--out DIR]
+  -> work/more/HERO/ (or DIR/HERO/)<video>_<t>.png + .json (url, t, title, n, boxes, self row) and a review sheet
      work/more/HERO/review.jpg: per frame the player's own row (highlighted) next to the hero name panel.
 
 Only still frames are written (owshot.py reads the stream with ffmpeg). The player's own row is the
@@ -49,7 +49,7 @@ def self_row(a, boxes):
 def frames_for(vid, dur, title, hero, d, per, url=None):
     url = url or f"https://www.youtube.com/watch?v={vid}"
     scan = os.path.join(d, "_scan_" + vid)
-    r = sh([os.path.join(HERE, "owshot.py"), "scan", url, "--end", str(int(dur) - 5), "--every", "4", "--out", scan, "--jobs", "16"])
+    r = sh([os.path.join(HERE, "owshot.py"), "scan", url, "--end", str(int(dur) - 5), "--every", "4", "--out", scan, "--jobs", "16"], timeout=4 * 3600)  # multi-hour VODs; resumes from saved thumbs
     if r.returncode:
         return f"{vid}: scan failed {r.stderr[-200:]}"
     cands = []
@@ -157,7 +157,7 @@ def main():
     nv = int(sys.argv[sys.argv.index("--videos") + 1]) if "--videos" in sys.argv else 4
     per = int(sys.argv[sys.argv.index("--per") + 1]) if "--per" in sys.argv else 2
     skip = set(sys.argv[sys.argv.index("--skip") + 1].split(",")) if "--skip" in sys.argv else set()
-    d = os.path.join(OUT, hero)
+    d = os.path.join(sys.argv[sys.argv.index("--out") + 1] if "--out" in sys.argv else OUT, hero)
     os.makedirs(d, exist_ok=True)
     key = re.sub(r"[^a-z0-9]", "", hero.split("-")[0].lower())
     vids = [v for v in search(q, 15) if v[0] not in skip and 240 <= v[1] <= 3600

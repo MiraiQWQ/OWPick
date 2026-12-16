@@ -2,7 +2,7 @@
 
 python -I tools/addshots.py DIR [LABELS.json]
   DIR          frames + prelabel.json from tools/prelabel.py
-  LABELS.json  reviewer answers {slot key: hero id | "?" | "_unknown" | "covered"} for the unsure slots
+  LABELS.json  reviewer answers {slot key: hero id | "?" | "_unknown" | "covered" | "dead"} for the unsure slots
                (default DIR/labels_sonnet.json)
 Sure slots keep the model's answer. A dead portrait gets the reviewer's hero (or None) with dead=True.
 "?" leaves the hero empty (not used for training). Frames where every slot is empty are skipped.
@@ -31,6 +31,8 @@ def main():
                 s = {"hero": None, "dead": bool(x["dead"]), "ult": False}
                 if ans == "covered":
                     s["covered"] = True
+                elif ans == "dead":  # reviewer saw a dead marker (skull / X / countdown) the model missed
+                    s["dead"] = True
                 elif ans not in ("?", None):
                     s["hero"] = ans
                 rec[team].append(s)

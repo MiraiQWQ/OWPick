@@ -101,16 +101,43 @@ def cmd_scan(a):
         times.append(round(t, 2))
         t += a.every
 
+    # Long VODs: the stream URL expires or gets refused after a while. Then every frame fails, so after a run of
+    # failures fetch a fresh URL (at most every 60 s); if that keeps failing, stop and keep what was scanned.
+    import threading
+    st = {"u": u, "fails": 0, "renewed": time.time(), "gave_up": False}
+    lock = threading.Lock()
+
     def one(i_t):
         i, tt = i_t
         f = os.path.join(tdir, f"t_{i:05d}.jpg")
-        if os.path.exists(f):
+        if os.path.exists(f) or st["gave_up"]:
             return
-        for _ in range(3):
-            r = run(["ffmpeg", "-v", "error", "-y", "-ss", f"{tt:.2f}", *inp(u), "-frames:v", "1",
-                     "-vf", "scale=384:-2", "-q:v", "4", "-update", "1", f], timeout=120)
-            if r.returncode == 0 and os.path.exists(f):
-                return
+        for _ in range(2):
+            try:
+                r = run(["ffmpeg", "-v", "error", "-y", "-ss", f"{tt:.2f}", *inp(st["u"]), "-frames:v", "1",
+                         "-vf", "scale=384:-2", "-q:v", "4", "-update", "1", f], timeout=60)
+                ok = r.returncode == 0 and os.path.exists(f)
+            except subprocess.TimeoutExpired:
+                ok = False
+            with lock:
+                if ok:
+                    st["fails"] = 0
+                    return
+                st["fails"] += 1
+                if st["fails"] >= 40 and time.time() - st["renewed"] > 60:
+                    if st["fails"] >= 400:
+                        st["gave_up"] = True
+                        print(f"scan: stream keeps failing, stopping at t={tt:.0f}s", file=sys.stderr)
+                        return
+                    try:
+                        os.remove(os.path.join(CACHE, hashlib.sha1((a.url + "lo").encode()).hexdigest()[:16] + ".json"))
+                    except OSError:
+                        pass
+                    try:
+                        st["u"] = resolve(a.url, "lo")[0]
+                    except SystemExit:
+                        pass
+                    st["renewed"] = time.time()
 
     with ThreadPoolExecutor(a.jobs) as ex:
         list(ex.map(one, enumerate(times)))
@@ -188,6 +215,7 @@ def main():
     s.add_argument("--box", default="0,0,0.5,1"); s.add_argument("--scale", type=float, default=2)
     s.set_defaults(f=cmd_crop)
     a = p.parse_args()
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # titles with emoji / ‹ broke the GBK console
     a.f(a)
 
 
