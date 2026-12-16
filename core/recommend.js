@@ -22,14 +22,15 @@ function allyNeeds(){
   return need;
 }
 /** 这一局该在哪些职业里给你挑：按阵容判断，不是硬算全部职业。
-   - 标了自己：自己的职业还没被队友占满就在本职业里挑；队友已经把这个职业占满了（比如 6v6 已有两个坦克），就改到缺人的职业里挑
+   - 标了自己、5v5：固定职责（排位锁职业），只在本职业里挑，不管队友认成了什么
+   - 标了自己、6v6：自己的职业还没被队友占满就在本职业里挑；队友已经把这个职业占满了（比如已有两个坦克），就改到缺人的职业里挑
    - 没标自己：只在还缺人的职业里挑；不缺人时看“职业”筛选
-   返回 {roles: 职业数组（null = 全部）, over: 你的职业已经被队友占满} */
+   返回 {roles: 职业数组（null = 全部）, over: 你的职业已经被队友占满（只有 6v6 会是 true）} */
 function pickRoles(mine, needs){
   const needRoles = needs ? ROLE_ORDER.filter(r=>needs[r] > 0) : [];
   if(mine){
     const r = H[mine].role;
-    if(!needs || needs[r] > 0 || !needRoles.length) return {roles:[r], over:false};
+    if(!D.is6() || !needs || needs[r] > 0 || !needRoles.length) return {roles:[r], over:false};
     return {roles:needRoles, over:true};
   }
   if(needRoles.length) return {roles:needRoles, over:false};
@@ -84,7 +85,9 @@ function recList(){
   const rows = cands.map(h=>evalHero(h.id, ctx)).filter(r=>r.known>0);
   // 考虑队友：缺的职业优先，已满员的职业靠后，同一档内按推荐分排序
   const needs = cfg.fill ? allyNeeds() : null;
-  const tier = h => !needs ? 0 : needs[h.role] > 0 ? 0 : needs[h.role] === 0 ? 1 : 2;
+  // 5v5 标了自己：固定职责，自己的职业永远排最前面（不因为队友认成同职业就往后排）
+  const myRole = mine && !D.is6() ? H[mine].role : '';
+  const tier = h => myRole ? (h.role === myRole ? 0 : 1) : !needs ? 0 : needs[h.role] > 0 ? 0 : needs[h.role] === 0 ? 1 : 2;
   rows.sort((a,b)=>tier(a.h)-tier(b.h) || b.score-a.score);
   const lack = needs ? ROLE_ORDER.filter(r=>needs[r]>0).map(r=>`${ROLE_CN[r]} ${needs[r]}`) : [];
   return {ctx, enemies, mine, cands, rows, needs, lack};
@@ -120,7 +123,7 @@ function swapPlan(ctx){
   const mine = myHero();
   if(!mine || !ctx.enemies.length) return null;
   const role = H[mine].role, taken = new Set(ctx.mates);
-  // 队友已经把你这个职业占满了（比如 6v6 已有两个坦克）：改到缺人的职业里挑
+  // 6v6 队友已经把你这个职业占满了（比如已有两个坦克）：改到缺人的职业里挑；5v5 固定职责，只比同职业
   const {roles, over} = pickRoles(mine, cfg.fill ? allyNeeds() : null);
   const cur = evalHero(mine, ctx);
   const alts = HEROES.filter(h=>roles.includes(h.role) && h.id!==mine && !taken.has(h.id) && (!Hs.poolOn() || Hs.inPool(h.id)))

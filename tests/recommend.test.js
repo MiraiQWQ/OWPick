@@ -90,6 +90,24 @@ test('pickRoles 6v6：队友已有两个坦克、自己标的也是坦克 → �
   assert.ok(s.picks.every(p => p.role !== 'tank'));
 });
 
+test('pickRoles 5v5：固定职责，队友看起来占满了自己的职业也不改推别的职业', () => {
+  const {R, setLineup} = setup({data: {counter: ALL_VS_D4}});
+  // 我是 d3，队友认出两个输出（比如认错了一个）：5v5 也只在输出里比
+  setLineup({ally: ['d3', 't1', 'd1', 'd2', 's1'], enemy: ['d4'], me: 0});
+  const sw = R.swapPlan(R.recCtx());
+  assert.equal(sw.over, false);
+  eq(sw.roles, ['damage']);
+  assert.ok(sw.alts.every(r => r.h.role === 'damage'), '备选只能是输出');
+  assert.notEqual(sw.kind === 'go' && /已满/.test(sw.sub), true);
+  const s = R.deskSummary(3);
+  assert.equal(s.roleCn, '输出');
+  assert.ok(s.picks.every(p => p.role === 'damage'));
+  assert.ok(!s.swap || !/够多/.test(s.swap.text), '不该提示“队友已经有够多输出了”');
+  const rows = R.recList().rows;
+  const firstOther = rows.findIndex(r => r.h.role !== 'damage');
+  assert.ok(firstOther < 0 || rows.slice(firstOther).every(r => r.h.role !== 'damage'), '推荐列表里输出排在最前面');
+});
+
 test('pickRoles：自己的职业还缺人 → 只在本职业里挑', () => {
   const {R, setLineup} = setup({data: {counter: ALL_VS_D4}});
   setLineup({ally: ['t1', 'd1', 'd2', 's1'], enemy: ['d4'], me: 0});
