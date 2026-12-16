@@ -21,7 +21,6 @@ nav button .cnt{margin-left:auto;font:italic 700 12px var(--fh);opacity:.75}
 nav .grow{flex:1}
 nav .keyhint{margin:0 6px;padding:10px;font-size:12px;color:var(--muted);background:rgba(0,0,0,.25);border-left:3px solid var(--accent)}
 nav .keyhint b{color:var(--text)}
-nav .keyhint .adminWarn{display:inline-block;margin-top:6px;color:var(--warn)}
 nav .status{margin:8px 6px 0;font-size:11px;color:var(--muted);line-height:1.5}
 main{flex:1;min-width:0;overflow:auto;padding:20px 22px}
 .page{display:none;max-width:1500px;margin:0 auto}
@@ -216,7 +215,6 @@ table.games button{font-size:12px;padding:4px 12px}
         <div class="set"><div class="lbl">截图识别<small>打开记分板时按</small></div><div class="ctl"><select id="setHotkey"></select></div></div>
         <div class="set"><div class="lbl">显示 / 隐藏悬浮窗<small>再看一眼上次的推荐</small></div><div class="ctl"><select id="setToggle"></select></div></div>
         <p class="note" id="hookNote">「Tab+字母」= 按住 Tab 不放再按这个字母。程序只「听」按键，不拦截，游戏照样收到。</p>
-        <p class="note warn" id="adminNote" hidden></p>
       </section>
       <section class="card">
         <h2>悬浮窗</h2>
@@ -226,7 +224,7 @@ table.games button{font-size:12px;padding:4px 12px}
         <div class="set"><div class="lbl">大小</div><div class="ctl"><input type="range" id="setScale" min="70" max="160" step="5"><span class="val" id="valScale"></span></div></div>
         <div class="set"><div class="lbl">不透明度</div><div class="ctl"><input type="range" id="setOpacity" min="40" max="100" step="5"><span class="val" id="valOpacity"></span></div></div>
         <div class="set"><div class="lbl">显示多久</div><div class="ctl"><div class="seg" id="setSecs"><button data-v="10">10 秒</button><button data-v="20">20 秒</button><button data-v="40">40 秒</button><button data-v="0">一直显示</button></div></div></div>
-        <div class="set"><div class="lbl">显示内容<small>精简：地图、胜率、前 3 推荐、换人提示</small></div><div class="ctl"><div class="seg" id="setDetail"><button data-v="brief">精简</button><button data-v="full">详细</button></div></div></div>
+        <div class="set"><div class="lbl">显示内容<small>精简：地图、胜率、前 3 推荐、换人提示和你的威能；详细再加理由</small></div><div class="ctl"><div class="seg" id="setDetail"><button data-v="brief">精简</button><button data-v="full">详细</button></div></div></div>
         <div class="set"><div class="lbl"></div><div class="ctl"><button id="btnPreview2">预览悬浮窗</button><button id="btnHideOv">隐藏悬浮窗</button><button id="btnResetSpot" hidden>忘掉自定义位置</button></div></div>
         <p class="note">「一直显示」时，悬浮窗一直留在屏幕上，每次截图自动刷新；按「显示 / 隐藏」快捷键收起来。悬浮窗鼠标点不到、不抢游戏焦点，录屏和截图里也看不到它。</p>
       </section>
@@ -338,8 +336,7 @@ function renderNav(){
   $('#emptyKey').textContent = key;
   document.querySelectorAll('.keyP').forEach(e=>e.textContent = key);
   $('.keyhint').innerHTML = (tab ? `游戏里按住 <b>Tab</b> 再按 <b>${esc(key)}</b>` : `游戏里打开记分板，按 <b>${esc(key)}</b>`)
-    + '：截图识别，推荐显示在游戏画面上。' + (deskSet.toggleText ? `<br>按 <b>${esc(deskSet.toggleText)}</b> 显示 / 隐藏悬浮窗。` : '')
-    + (deskSet.isAdmin === false ? '<br><span class="adminWarn">⚠ 没用管理员身份启动，游戏里快捷键可能没反应：右键 OWPick 选「以管理员身份运行」。</span>' : '');
+    + '：截图识别，推荐显示在游戏画面上。' + (deskSet.toggleText ? `<br>按 <b>${esc(deskSet.toggleText)}</b> 显示 / 隐藏悬浮窗。` : '');
 }
 
 /* ---------- 本局 ---------- */
@@ -445,8 +442,6 @@ function renderSettings(){
   $('#hookNote').textContent = s.hookOk === false
     ? `这台电脑上没法“听”Tab 组合键，现在用的是 ${s.hotkeyText}${s.toggleText ? ' / ' + s.toggleText : ''}（只能用 F 键）。`
     : '「按住 Tab 再按」= Tab 不松手再按这个键。程序只「听」按键，不拦截，游戏照样收到。';
-  $('#adminNote').hidden = s.isAdmin !== false;
-  $('#adminNote').textContent = s.adminTip || '';
   document.querySelectorAll('#setPos button').forEach(b=>b.classList.toggle('on', b.dataset.v === s.pos));
   $('#btnResetSpot').hidden = !(s.spots && Object.keys(s.spots).length);
   $('#setScale').value = Math.round(s.scale*100); $('#valScale').textContent = Math.round(s.scale*100) + '%';

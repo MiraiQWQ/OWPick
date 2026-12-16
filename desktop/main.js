@@ -5,7 +5,7 @@
    - 主界面识别完把“该选谁”的摘要传回来，画在一个透明、置顶、鼠标点不到、录屏截不到的小窗口（悬浮窗）上
    - 托盘图标：打开主界面、立即截图、再看上次推荐、隐藏悬浮窗、调整悬浮窗位置、退出
    只截屏、自己开窗口显示，不读游戏内存、不改游戏文件。游戏要用“无边框窗口”模式，独占全屏时任何窗口都盖不到游戏上 */
-const { app, BrowserWindow, Tray, Menu, desktopCapturer, screen, ipcMain, protocol, net, nativeImage, shell, globalShortcut } = require('electron');
+const { app, BrowserWindow, Tray, Menu, desktopCapturer, screen, ipcMain, protocol, net, nativeImage, shell, globalShortcut, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -24,7 +24,7 @@ const HOME = `${SCHEME}://app/desktop/app.html`;
    pos      悬浮窗位置：left / right / custom（custom 时按显示器记在 spots 里：{显示器 id: {x, y}}，相对显示器工作区左上角）
    scale    悬浮窗大小（0.7 ~ 1.6）   opacity 不透明度（0.4 ~ 1）
    secs     显示多久（秒，0 = 一直显示，到下次截图或按显示 / 隐藏快捷键）
-   detail   brief = 精简（地图、胜率、前 3 推荐、换人提示）；full = 详细（再加理由、重点针对、待确认头像数）
+   detail   brief = 精简（地图、胜率、前 3 推荐、换人提示、你的威能）；full = 详细（再加理由、推荐英雄的威能、重点针对、待确认头像数）
    hotkey   截图识别快捷键      toggleKey 显示 / 隐藏悬浮窗快捷键（'' = 不用）
    autoStart 开机自动启动 */
 const SET_FILE = path.join(app.getPath('userData'), 'desktop-settings.json');
@@ -32,7 +32,10 @@ const DEFAULTS = {pos:'left', spots:{}, scale:1, opacity:1, secs:20, detail:'ful
 const settings = Object.assign({}, DEFAULTS, readJson(SET_FILE));
 function readJson(f){ try{ return JSON.parse(fs.readFileSync(f, 'utf8')); }catch{ return {}; } }
 function saveSettings(){ try{ fs.mkdirSync(path.dirname(SET_FILE), {recursive:true}); fs.writeFileSync(SET_FILE, JSON.stringify(settings, null, 1)); }catch{} }
-const HOTKEYS = ['Tab+I', 'Tab+K', 'Tab+P', 'Tab+O', 'Tab+L', 'F7', 'F8', 'F9', 'F10', 'F11'];
+const HOTKEYS = ['Tab+I', 'Tab+K', 'F7', 'F8', 'F9', 'F10', 'F11'];
+// 旧版设置里可能存着已经去掉的键（Tab+P / Tab+O / Tab+L）：换回默认，两个键不能撞
+if(!HOTKEYS.includes(settings.hotkey)) settings.hotkey = HOTKEYS.find(k=>k !== settings.toggleKey && k === DEFAULTS.hotkey) || HOTKEYS.find(k=>k !== settings.toggleKey);
+if(settings.toggleKey !== '' && !HOTKEYS.includes(settings.toggleKey)) settings.toggleKey = DEFAULTS.toggleKey !== settings.hotkey ? DEFAULTS.toggleKey : '';
 const clamp = (v, a, b, d) => Number.isFinite(+v) ? Math.min(b, Math.max(a, +v)) : d;
 
 /* 只开一个：再双击时把主界面拿出来 */
@@ -179,17 +182,12 @@ async function capture(){
    用 uiohook 只“听”键盘，不拦截：Tab 和 I 照样传给游戏。支持“按住 Tab 再按某个字母”和单独的 F7~F11。
    听不了（极少见）时退回系统快捷键，这时只能用 F 键：截图 F8、显示 / 隐藏 F9 */
 let hotkeyText = settings.hotkey, toggleText = settings.toggleKey, hookOk = false, hook = null;
-/* 有没有用管理员身份启动：游戏以管理员身份运行时，普通权限的程序“听”不到游戏里的按键，快捷键就没反应。
-   null = 还没查完；查法是 net session（只有管理员才能成功） */
-let isAdmin = null;
-const ADMIN_TIP = '没用管理员身份启动：游戏以管理员身份运行时，快捷键在游戏里可能没反应。关掉 OWPick，右键它选「以管理员身份运行」。';
-function checkAdmin(){
-  if(process.platform !== 'win32'){ isAdmin = true; return; }
-  require('child_process').execFile('net', ['session'], {windowsHide:true, timeout:5000}, err=>{
-    isAdmin = !err;
-    notifyMain();
-    if(!isAdmin && !SELFTEST && tray) tray.displayBalloon({iconType:'warning', title:'OWPick：建议用管理员身份运行', content:ADMIN_TIP});
-  });
+/* 必须用管理员身份启动：游戏以管理员身份运行时，普通权限的程序“听”不到游戏里的按键，快捷键就没反应。
+   查法是 net session（只有管理员才能成功）。不是管理员就弹窗说明，然后直接退出。
+   自测（--selftest / --uishots）和开发时直接 electron . 运行不检查 */
+function isAdminSync(){
+  if(process.platform !== 'win32') return true;
+  try{ require('child_process').execFileSync('net', ['session'], {windowsHide:true, timeout:5000, stdio:'ignore'}); return true; }catch{ return false; }
 }
 function parseKey(s){
   const m = /^(Tab\+)?([A-Z]|F\d{1,2})$/.exec(String(s||''));
@@ -232,8 +230,28 @@ function applyHotkeys(){
 }
 
 /* ---------- 开机自动启动 ---------- */
+/* 开机自动启动。打包版必须以管理员身份运行，而 Windows 的“登录项”只会用普通权限启动（会弹窗关掉），
+   所以改用任务计划程序：登录时以最高权限运行 OWPick.exe --hidden，不限运行时长、用电池也照常跑。
+   同时清掉旧版留下的登录项。开发时还是用登录项 */
+const TASK_NAME = 'OWPick';
+const psq = s => "'" + String(s).replace(/'/g, "''") + "'";
 function applyAutoStart(){
   if(SELFTEST || !app.isPackaged && !process.defaultApp) return;
+  if(app.isPackaged && process.platform === 'win32'){
+    try{ app.setLoginItemSettings({openAtLogin:false, path: process.env.PORTABLE_EXECUTABLE_FILE || process.execPath, args:['--hidden']}); }catch{}
+    const exe = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
+    const ps = settings.autoStart ? [
+      `$u = "$env:USERDOMAIN\\$env:USERNAME"`,
+      `$a = New-ScheduledTaskAction -Execute ${psq(exe)} -Argument '--hidden'`,
+      `$t = New-ScheduledTaskTrigger -AtLogOn -User $u`,
+      `$p = New-ScheduledTaskPrincipal -UserId $u -LogonType Interactive -RunLevel Highest`,
+      `$s = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries`,
+      `Register-ScheduledTask -TaskName ${psq(TASK_NAME)} -Action $a -Trigger $t -Principal $p -Settings $s -Force | Out-Null`,
+    ].join('; ') : `Unregister-ScheduledTask -TaskName ${psq(TASK_NAME)} -Confirm:$false -ErrorAction SilentlyContinue`;
+    require('child_process').execFile('powershell', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', ps], {windowsHide:true, timeout:20000},
+      err=>{ if(err) console.error('设置开机启动失败', err.message); });
+    return;
+  }
   try{
     // 开发时（npx electron .）要把项目目录也传进去，不然开机启动的是空的 Electron
     const args = app.isPackaged ? ['--hidden'] : [path.resolve(__dirname), '--hidden'];
@@ -257,7 +275,7 @@ ipcMain.on('owpick:noboard', ()=>{ waiting = false; showOverlay({kind:'error', t
 ipcMain.on('overlay:size', (_e, h)=>placeOverlay(h));
 ipcMain.on('overlay:adjustDone', (_e, save)=>endAdjust(save !== false));
 /** 给主界面的设置（加上现在实际生效的快捷键） */
-const publicSettings = () => Object.assign({}, settings, {hotkeyText, toggleText, hookOk, isAdmin, adminTip: ADMIN_TIP, hotkeys: HOTKEYS, adjusting, version: app.getVersion(), packaged: app.isPackaged});
+const publicSettings = () => Object.assign({}, settings, {hotkeyText, toggleText, hookOk, hotkeys: HOTKEYS, adjusting, version: app.getVersion(), packaged: app.isPackaged});
 function notifyMain(){ if(main) main.webContents.send('desk:settings', publicSettings()); }
 ipcMain.handle('desk:getSettings', ()=>publicSettings());
 ipcMain.handle('desk:setSettings', (_e, patch)=>{
@@ -305,6 +323,12 @@ function createTray(){
 }
 
 app.whenReady().then(()=>{
+  if(app.isPackaged && !SELFTEST && !isAdminSync()){
+    dialog.showMessageBoxSync({type:'warning', title:'OWPick', buttons:['知道了'], noLink:true,
+      message:'请用管理员身份运行 OWPick',
+      detail:'游戏以管理员身份运行时，OWPick 没有管理员权限就听不到游戏里的按键，快捷键会没反应。\n\n请右键 OWPick.exe，选「以管理员身份运行」。'});
+    app.quit(); return;
+  }
   // owpick://app/xxx → 项目目录里的文件（只允许读项目目录里面的）
   protocol.handle(SCHEME, req=>{
     let p = decodeURIComponent(new URL(req.url).pathname);
@@ -313,7 +337,7 @@ app.whenReady().then(()=>{
     if(!fp.startsWith(ROOT + path.sep)) return new Response('Forbidden', {status:403});
     return net.fetch(pathToFileURL(fp).toString());
   });
-  createMain(); createOverlay(); createTray(); startHotkey(); checkAdmin();
+  createMain(); createOverlay(); createTray(); startHotkey();
   if(settings.autoStart) applyAutoStart();
   screen.on('display-metrics-changed', ()=>{ if(overlay && overlay.isVisible()) placeOverlay(); });
   if(SELFTEST) return;
