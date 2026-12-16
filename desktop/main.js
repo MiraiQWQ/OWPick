@@ -285,7 +285,7 @@ ipcMain.on('overlay:adjustDone', (_e, save)=>endAdjust(save !== false));
 /** 给主界面的设置（加上现在实际生效的快捷键） */
 const publicSettings = () => Object.assign({}, settings, {hotkeyText, toggleText, hookOk, update, updateState, updateProgress, autoUpdate: !!updater, hotkeys: HOTKEYS, adjusting, version: app.getVersion(), packaged: app.isPackaged});
 /* ---------- 检查更新 ----------
-   启动 5 秒后和之后每 6 小时查一次 GitHub 上最新的 Release。
+   启动 5 秒后和之后每小时查一次 GitHub 上最新的 Release（主界面常驻托盘，一开就是好几天，查得勤一点新版才能早点装上）。
    安装版：用 electron-updater（读 Release 里的 latest.yml），有新版就自动在后台下载安装包，
      下好后主界面左上角、设置页、托盘菜单都提示“重启即可更新到 vX”，点了就关掉程序、静默装新版、装完自动重新打开；
      不点也行，下次从托盘退出时会自动装上（autoInstallOnAppQuit）。
@@ -296,10 +296,11 @@ const publicSettings = () => Object.assign({}, settings, {hotkeyText, toggleText
      downloaded 下好了等重启 / new 有新版但只能去下载页 / error 查不了 */
 const RELEASE_API = 'https://api.github.com/repos/MiraiQWQ/OWPick/releases/latest';
 const RELEASE_PAGE = 'https://github.com/MiraiQWQ/OWPick/releases/latest';
+const UPDATE_EVERY = 3600e3;   // 每小时查一次新版本（GitHub 不登录每小时能查 60 次，绰绰有余）
 let update = null, updateState = '', updateProgress = 0;   // update = {version, url}
 let updater = null;   // electron-updater 的 autoUpdater；开发版、自测时是 null
 /* 下载卡住检测：国内连 GitHub 下载常常卡在某个进度不动，electron-updater 自己不会超时，界面会一直显示“正在下载 3%”。
-   所以 3 分钟没有任何新进度就取消这次下载，改成提示“有新版本，去下载页”（6 小时后下一次检查会再试着自动下载） */
+   所以 3 分钟没有任何新进度就取消这次下载，改成提示“有新版本，去下载页”（1 小时后下一次检查会再试着自动下载） */
 const STALL_MS = 3 * 60e3;
 let lastMove = 0, stallTimer = null;
 const verNum = v => String(v || '').replace(/^v/i, '').split('.').map(n=>parseInt(n, 10) || 0);
@@ -471,7 +472,7 @@ app.whenReady().then(()=>{
   screen.on('display-metrics-changed', ()=>{ if(overlay && overlay.isVisible()) placeOverlay(); });
   if(SELFTEST) return;   // 自测不自动检查更新（--uishots 会自己调一次）
   setupUpdater();
-  setTimeout(checkUpdate, 5000); setInterval(checkUpdate, 6*3600*1000);
+  setTimeout(checkUpdate, 5000); setInterval(checkUpdate, UPDATE_EVERY);
   if(process.argv.includes('--hidden')) return; // 开机自动启动：安安静静待在托盘里
   // 手动打开时直接显示主界面（以前只有第一次打开显示，之后缩在托盘里，不直观）
   if(!settings.welcomed){ settings.welcomed = true; saveSettings(); }
