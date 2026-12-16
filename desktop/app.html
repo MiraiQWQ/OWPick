@@ -572,7 +572,7 @@ if(desk){
 
 /* ---------- 启动 ---------- */
 (async function init(){
-  if(desk){ try{ deskSet = await desk.getSettings(); }catch{} $('#ver').textContent = '桌面版 ' + (deskSet.version || ''); }
+  if(desk){ try{ deskSet = await desk.getSettings(); }catch{} $('#ver').textContent = '桌面版 v' + (deskSet.version || ''); if(deskSet.version) document.title = `OWPick 阵容克制 v${deskSet.version}`; }
   // 桌面版没有“手动框头像”，也没有这个开关：旧版主界面里关掉过的话，这里重新打开，免得一直用旧的手动框
   if(cfg.autoLoc === false){ cfg.autoLoc = true; saveCfg(); }
   const r = await Ss.init({builtinIdle:false});

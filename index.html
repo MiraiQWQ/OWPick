@@ -13,6 +13,8 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
   background:linear-gradient(90deg,rgba(6,14,28,.96),rgba(16,32,56,.94));border-bottom:2px solid var(--accent);box-shadow:0 4px 20px rgba(0,0,0,.35);backdrop-filter:blur(6px)}
 header h1{font:italic 800 28px/1 var(--fh);margin:0 6px 0 0;letter-spacing:1px;text-shadow:0 2px 0 rgba(0,0,0,.4)}
 header h1 span{color:var(--accent)}
+header .ver{margin-left:-10px;align-self:flex-end;font:600 12px/1 var(--fh);color:var(--muted)}
+header .ver:empty{display:none}
 header button,header .btn{background:rgba(255,255,255,.1)}
 header .primary{background:var(--accent)}
 a.btn{display:inline-block;text-decoration:none;color:inherit;padding:7px 18px;font-weight:600;font-style:italic;background:var(--panel2);
@@ -116,6 +118,7 @@ label.pref .small{display:block;line-height:1.4}
 <body>
 <header>
   <h1>OW<span>Pick</span></h1>
+  <span class="ver" id="webVer" title="当前版本（和桌面版同一个版本号）"></span>
   <span class="badge" id="dataBadge">数据加载中…</span>
   <span class="badge" id="tplBadge"></span>
   <span class="spacer"></span>
@@ -764,6 +767,8 @@ document.addEventListener('keydown', e=>{
 
 /* ---------- 启动 ---------- */
 (async function init(){
+  // 版本号：读 desktop/package.json（和桌面版同一个版本号，只改那一处）；读不到就不显示
+  fetch('desktop/package.json', {cache:'no-cache'}).then(r=>r.json()).then(p=>{ if(p && p.version){ $('#webVer').textContent = 'v' + p.version; document.title = `OWPick 阵容克制 v${p.version}`; } }).catch(()=>{});
   const r = await Ss.init();
   if(r.oldTpl) setTimeout(()=>toast(`头像定位改进了：以前学的 ${r.oldTpl} 个模板位置可能偏一点，识别不准可以在设置里“只清旧版模板”`), 1500);
   renderGuide();

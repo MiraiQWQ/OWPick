@@ -342,8 +342,9 @@ app.whenReady().then(()=>{
   screen.on('display-metrics-changed', ()=>{ if(overlay && overlay.isVisible()) placeOverlay(); });
   if(SELFTEST) return;
   if(process.argv.includes('--hidden')) return; // 开机自动启动：安安静静待在托盘里
-  if(!settings.welcomed || process.argv.includes('--show')){ settings.welcomed = true; saveSettings(); main.once('ready-to-show', ()=>showMain()); }
-  else tray.displayBalloon({iconType:'info', title:'OWPick 在后台运行', content:`游戏里按住 Tab 打开记分板，再按 ${hotkeyText.replace('Tab+', '')}，推荐会显示在游戏画面上。点托盘图标打开主界面。`});
+  // 手动打开时直接显示主界面（以前只有第一次打开显示，之后缩在托盘里，不直观）
+  if(!settings.welcomed){ settings.welcomed = true; saveSettings(); }
+  main.once('ready-to-show', ()=>showMain());
 });
 /* ---------- 自测（开发用）----------
    electron . --selftest=截图.png --out=输出目录
