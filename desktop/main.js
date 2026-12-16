@@ -519,6 +519,7 @@ if(arg('uishots')){
       console.log('UISHOT fake update', fake);
     }
     await new Promise(r=>setTimeout(r, 2500));
+    await main.webContents.insertCSS('#owToast{display:none!important}');   // 截图时不要“识别完成…”那条提示挡住画面（README 截图也用这个）
     for(const page of ['game', 'pool', 'history', 'settings', 'help']){
       main.webContents.send('desk:page', page);
       await new Promise(r=>setTimeout(r, 900));
