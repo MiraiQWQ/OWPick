@@ -15,10 +15,12 @@ contextBridge.exposeInMainWorld('owDesk', {
   setSettings: patch => ipcRenderer.invoke('desk:setSettings', patch),
   onSettings: cb => ipcRenderer.on('desk:settings', (_e, s) => cb(s)),
   /** 立即检查更新，返回 {state, update: {version, url} | null}。
-     state：checking / latest / downloading（后台下载中）/ downloaded（下好了，重启即可更新）/ new（只能去下载页）/ error */
+     state：checking / latest / available（有新版，点了就能下载并更新）/ downloading（下载中）/ downloaded（下好了，正在重启安装）/ new（只能去下载页）/ error */
   checkUpdate: () => ipcRenderer.invoke('desk:checkUpdate'),
-  /** 重启并安装已下好的新版本（没下好时打开下载页） */
+  /** 下载并更新：下好后自动重启装好（只能去下载页时打开下载页） */
   installUpdate: () => ipcRenderer.send('desk:installUpdate'),
+  /** 打开 Release 下载页（手动下载安装包） */
+  openUpdate: () => ipcRenderer.send('desk:openUpdate'),
   /** 托盘菜单要求切到某一页 */
   onPage: cb => ipcRenderer.on('desk:page', (_e, p) => cb(p)),
   /** 立即截图 / 预览悬浮窗 / 调整悬浮窗位置 / 隐藏悬浮窗 */

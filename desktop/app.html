@@ -246,7 +246,7 @@ table.games button{font-size:12px;padding:4px 12px}
       </section>
       <section class="card">
         <h2>启动与数据</h2>
-        <div class="set"><div class="lbl">版本<small>每次打开和之后每小时自动检查，有新版会在后台自动下载</small></div><div class="ctl"><span class="note" id="verInfo"></span><button id="btnInstallUpd" class="primary" hidden>重启并更新</button><button id="btnCheckUpd">检查更新</button><a id="lnkUpd" target="_blank" rel="noopener" hidden>打开下载页 →</a></div></div>
+        <div class="set"><div class="lbl">版本<small>每次打开和之后每小时自动检查，有新版只提示，点「下载并更新」才下载</small></div><div class="ctl"><span class="note" id="verInfo"></span><button id="btnInstallUpd" class="primary" hidden>下载并更新</button><button id="btnCheckUpd">检查更新</button><a id="lnkUpd" target="_blank" rel="noopener" hidden>打开下载页 →</a></div></div>
         <div class="set"><div class="lbl">开机自动启动<small>开机后在托盘里待命</small></div><div class="ctl"><label><input type="checkbox" id="setAutoStart"> 开机自动启动</label></div></div>
         <div class="set"><div class="lbl">克制数据</div><div class="ctl"><span class="note" id="dataInfo" style="flex-basis:100%"></span><input type="url" id="dataUrl" placeholder="https://…/data.json"><button id="btnFetchData">立即更新</button><span class="note" id="dataStatus"></span></div></div>
         <div class="set"><div class="lbl">新英雄名单</div><div class="ctl"><label><input type="checkbox" id="autoRoster"> 联网检查新英雄（OverFast API）</label></div></div>
@@ -338,13 +338,14 @@ function renderPage(){
   renderNav();
 }
 function renderNav(){
-  // 有新版本：左上角版本号下面提示。下载中显示进度（点了去设置页）；下好了点一下重启更新；自动下载不了就点了打开下载页
+  // 有新版本：左上角版本号下面提示。点了下载并更新；下载中显示进度（点了去设置页）；下好了正在重启安装；只能手动更新时点了打开下载页
   const up = deskSet.update, st = deskSet.updateState, nu = $('#navUpd');
   nu.hidden = !up;
   if(up){
     const v = esc(up.version);
-    if(st === 'downloaded'){ nu.removeAttribute('href'); nu.innerHTML = `新版本 v${v} 已下载好<small>点这里重启即可更新</small>`; }
-    else if(st === 'downloading'){ nu.removeAttribute('href'); nu.innerHTML = `正在下载新版本 v${v}<small>已下载 ${+deskSet.updateProgress || 0}%，下好后点一下就能更新</small>`; }
+    if(st === 'available'){ nu.removeAttribute('href'); nu.innerHTML = `有新版本 v${v}<small>${deskSet.updateErr ? esc(deskSet.updateErr) + '，点这里再试一次' : '点这里下载并更新，下好后自动重启'}</small>`; }
+    else if(st === 'downloaded'){ nu.removeAttribute('href'); nu.innerHTML = `新版本 v${v} 已下载好<small>正在重启安装…</small>`; }
+    else if(st === 'downloading'){ nu.removeAttribute('href'); nu.innerHTML = `正在下载新版本 v${v}<small>已下载 ${+deskSet.updateProgress || 0}%，下好后自动重启装好</small>`; }
     else{ nu.href = up.url; nu.innerHTML = `有新版本 v${v}<small>点这里打开下载页，下载安装包装上就行</small>`; }
   }
   const np = Hs.poolIds().length, ng = Hs.famStats().n;
@@ -496,24 +497,26 @@ document.querySelectorAll('#setDetail button').forEach(b=>b.onclick = ()=>setDes
 $('#setAutoStart').onchange = e=>setDesk({autoStart:e.target.checked});
 $('#btnCheckUpd').onclick = ()=>{ if(desk) desk.checkUpdate(); };
 $('#btnInstallUpd').onclick = ()=>{ if(desk) desk.installUpdate(); };
-// 左上角的更新提示：下好了点一下重启更新；下载中点了去设置页看进度；只能去下载页时 <a> 自己会打开链接
+// 左上角的更新提示：有新版点一下下载并更新；下载中点了去设置页看进度；只能去下载页时 <a> 自己会打开链接
 $('#navUpd').onclick = e=>{
   const st = deskSet.updateState;
-  if(st === 'downloaded'){ e.preventDefault(); if(desk) desk.installUpdate(); }
-  else if(st === 'downloading'){ e.preventDefault(); showPage('settings'); }
+  if(st === 'available'){ e.preventDefault(); if(desk) desk.installUpdate(); }
+  else if(st === 'downloading' || st === 'downloaded'){ e.preventDefault(); showPage('settings'); }
 };
-/** 设置页里“版本”这一行：当前版本、检查 / 下载状态、重启更新按钮、下载页链接 */
+/** 设置页里“版本”这一行：当前版本、检查 / 下载状态、下载并更新按钮、下载页链接 */
 function renderUpd(){
   const s = deskSet, up = s.update, st = s.updateState;
   const UPD_TXT = {checking:'正在检查…', latest:'已经是最新版', error:'检查失败（连不上 GitHub），过一会儿再试'};
   $('#verInfo').textContent = `当前 v${s.version || ''}` + (!up ? (UPD_TXT[st] ? ' · ' + UPD_TXT[st] : '')
-    : st === 'downloaded' ? ` · 新版本 v${up.version} 已下载好，重启即可更新`
-    : st === 'downloading' ? ` · 正在后台下载新版本 v${up.version}（${+s.updateProgress || 0}%）`
-    : ` · 有新版本 v${up.version}` + (s.autoUpdate ? '（没能自动下载，可以去下载页手动下）' : ''));
+    : st === 'downloaded' ? ` · 新版本 v${up.version} 已下载好，正在重启安装…`
+    : st === 'downloading' ? ` · 正在下载新版本 v${up.version}（${+s.updateProgress || 0}%），下好后自动重启装好`
+    : st === 'available' ? ` · 有新版本 v${up.version}` + (s.updateErr ? `（${s.updateErr}，可以再试一次，或者去下载页手动下）` : '')
+    : ` · 有新版本 v${up.version}（去下载页下载安装包装上就行）`);
   $('#verInfo').className = 'note' + (up ? ' warn' : '');
-  $('#btnInstallUpd').hidden = !(up && st === 'downloaded');
-  $('#btnCheckUpd').hidden = st === 'downloaded';
-  $('#btnCheckUpd').disabled = st === 'checking' || st === 'downloading';
+  $('#btnInstallUpd').hidden = !(up && st === 'available');
+  $('#btnInstallUpd').textContent = s.updateErr ? '再试一次' : '下载并更新';
+  $('#btnCheckUpd').hidden = st === 'downloaded' || st === 'downloading' || st === 'available';
+  $('#btnCheckUpd').disabled = st === 'checking';
   $('#lnkUpd').hidden = !up || st === 'downloaded' || st === 'downloading'; if(up) $('#lnkUpd').href = up.url;
 }
 $('#btnPreview2').onclick = $('#btnPreview').onclick = ()=>{ push(); desk && desk.preview(); };
@@ -610,7 +613,7 @@ if(desk){
   });
   desk.onPage(p=>showPage(p));
   // 只是更新状态 / 下载进度变了（下载时每 1% 来一次）：只刷新更新提示，别整页重画设置（会冲掉正在输入的内容）
-  const UPD_KEYS = ['update', 'updateState', 'updateProgress'];
+  const UPD_KEYS = ['update', 'updateState', 'updateProgress', 'updateErr'];
   desk.onSettings(s=>{
     const updOnly = Object.keys(s).every(k=>UPD_KEYS.includes(k) || JSON.stringify(s[k]) === JSON.stringify(deskSet[k]));
     deskSet = s;

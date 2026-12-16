@@ -1,6 +1,6 @@
 {
   "name": "owpick-desktop",
-  "version": "1.3.1",
+  "version": "1.3.2",
   "private": true,
   "description": "OWPick 桌面版：游戏里按住 Tab 再按 I 截图识别，叠加层显示推荐",
   "author": "OWPick",

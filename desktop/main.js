@@ -8,7 +8,7 @@
    发布形式：安装包 OWPick-Setup-版本号.exe（NSIS 安装向导，中文界面，可以自己选安装位置，默认 %LOCALAPPDATA%\Programs\owpick-desktop；
      选的文件夹名里没有 owpick-desktop 时会自动在后面加一层，卸载不会误删别的文件。不用管理员就能装，建桌面和开始菜单快捷方式）。
    程序本身的清单写了“需要管理员”（requireAdministrator），双击时 Windows 自己弹确认框。
-   有新版本时用 electron-updater 自动在后台下载，下好后提示“重启即可更新”（见下面“检查更新”）。
+   有新版本时只提示，用户点「下载并更新」才用 electron-updater 下载，下好后自动重启装好（见下面“检查更新”）。
    1.2.3 及以前是便携单文件 OWPick.exe（每次启动先解压到临时目录，很慢），现在不再发这种了 */
 const { app, BrowserWindow, Tray, Menu, desktopCapturer, screen, ipcMain, protocol, net, nativeImage, shell, globalShortcut, dialog } = require('electron');
 const path = require('path');
@@ -283,24 +283,24 @@ ipcMain.on('owpick:noboard', ()=>{ waiting = false; showOverlay({kind:'error', t
 ipcMain.on('overlay:size', (_e, h)=>placeOverlay(h));
 ipcMain.on('overlay:adjustDone', (_e, save)=>endAdjust(save !== false));
 /** 给主界面的设置（加上现在实际生效的快捷键） */
-const publicSettings = () => Object.assign({}, settings, {hotkeyText, toggleText, hookOk, update, updateState, updateProgress, autoUpdate: !!updater, hotkeys: HOTKEYS, adjusting, version: app.getVersion(), packaged: app.isPackaged});
+const publicSettings = () => Object.assign({}, settings, {hotkeyText, toggleText, hookOk, update, updateState, updateProgress, updateErr, autoUpdate: !!updater, hotkeys: HOTKEYS, adjusting, version: app.getVersion(), packaged: app.isPackaged});
 /* ---------- 检查更新 ----------
-   启动 5 秒后和之后每小时查一次 GitHub 上最新的 Release（主界面常驻托盘，一开就是好几天，查得勤一点新版才能早点装上）。
-   安装版：用 electron-updater（读 Release 里的 latest.yml），有新版就自动在后台下载安装包，
-     下好后主界面左上角、设置页、托盘菜单都提示“重启即可更新到 vX”，点了就关掉程序、静默装新版、装完自动重新打开；
-     不点也行，下次从托盘退出时会自动装上（autoInstallOnAppQuit）。
-   下载失败、下载 3 分钟没进度（国内连 GitHub 经常很慢）或者 electron-updater 查不了：退回老办法，用 GitHub API 只查不下，提示有新版本，点了打开下载页。
-   开发版（没打包）和自测时 electron-updater 不工作，直接用 GitHub API 只查不下；自测时也不自动查（--uishots 会手动调一次截图用）。
-   托盘气泡每个新版本只弹一次（记在 settings.notifiedVer：下好了记“版本号”，只能去下载页记“page:版本号”）。
-   updateState：'' 还没查 / checking 正在查 / latest 已是最新 / downloading 正在下载（进度在 updateProgress，0~100）/
-     downloaded 下好了等重启 / new 有新版但只能去下载页 / error 查不了 */
+   启动 5 秒后和之后每小时查一次 GitHub 上最新的 Release（主界面常驻托盘，一开就是好几天，查得勤一点新版才能早点知道）。
+   只查不下：查到新版只提示（主界面左上角、设置页、托盘菜单，托盘气泡每个版本弹一次），不会自己下载。
+   安装版：用 electron-updater（读 Release 里的 latest.yml）查；用户点「下载并更新」才开始下载安装包，
+     显示进度，下好后自动关掉程序、静默装新版、装完自动重新打开。
+   下载失败、下载 3 分钟没进度（国内连 GitHub 经常很慢）：回到“有新版本”，可以再点一次，或者打开下载页手动下。
+   electron-updater 查不了，或者开发版（没打包）、自测时：用 GitHub API 只查，点了打开下载页；自测时也不自动查（--uishots 会手动调一次截图用）。
+   updateState：'' 还没查 / checking 正在查 / latest 已是最新 / available 有新版、点了就能下载并更新 /
+     downloading 正在下载（进度在 updateProgress，0~100）/ downloaded 下好了正在重启安装 / new 有新版但只能去下载页 / error 查不了
+   updateErr：上次下载没成功（界面提示“可以再试一次或去下载页”） */
 const RELEASE_API = 'https://api.github.com/repos/MiraiQWQ/OWPick/releases/latest';
 const RELEASE_PAGE = 'https://github.com/MiraiQWQ/OWPick/releases/latest';
 const UPDATE_EVERY = 3600e3;   // 每小时查一次新版本（GitHub 不登录每小时能查 60 次，绰绰有余）
-let update = null, updateState = '', updateProgress = 0;   // update = {version, url}
+let update = null, updateState = '', updateProgress = 0, updateErr = '';   // update = {version, url}
 let updater = null;   // electron-updater 的 autoUpdater；开发版、自测时是 null
 /* 下载卡住检测：国内连 GitHub 下载常常卡在某个进度不动，electron-updater 自己不会超时，界面会一直显示“正在下载 3%”。
-   所以 3 分钟没有任何新进度就取消这次下载，改成提示“有新版本，去下载页”（1 小时后下一次检查会再试着自动下载） */
+   所以 3 分钟没有任何新进度就取消这次下载，回到“有新版本”，让用户再点一次或者去下载页 */
 const STALL_MS = 3 * 60e3;
 let lastMove = 0, stallTimer = null;
 const verNum = v => String(v || '').replace(/^v/i, '').split('.').map(n=>parseInt(n, 10) || 0);
@@ -311,29 +311,20 @@ function newerVer(a, b){
   return false;
 }
 const releaseUrl = v => `https://github.com/MiraiQWQ/OWPick/releases/tag/v${v}`;
-/** 安装版才开 electron-updater；它的事件负责把状态改成 downloading / downloaded */
+/** 安装版才开 electron-updater；只查不下，下载由 downloadAndInstall() 开始，进度走这里的事件 */
 function setupUpdater(){
   if(!app.isPackaged || SELFTEST) return;
   try{ updater = require('electron-updater').autoUpdater; }catch(e){ console.error('electron-updater 加载失败，只能用下载页更新', e.message); return; }
-  updater.autoDownload = true;          // 查到新版就自己在后台下载
-  updater.autoInstallOnAppQuit = true;  // 下好了没点重启，下次退出时也会装上
-  updater.on('error', e=>console.error('自动更新出错', e && e.message));   // 必须有人听 error，不然会直接抛出来；失败的处理在 checkUpdate 里
-  updater.on('update-available', info=>{
-    update = {version: info.version, url: releaseUrl(info.version)};
-    updateState = 'downloading'; updateProgress = 0; lastMove = Date.now(); notifyMain();
-  });
+  updater.autoDownload = false;         // 查到新版不自己下载，等用户点「下载并更新」
+  updater.autoInstallOnAppQuit = true;  // 万一下好了没能马上重启安装，下次退出时也会装上
+  updater.on('error', e=>console.error('自动更新出错', e && e.message));   // 必须有人听 error，不然会直接抛出来；失败的处理在 checkUpdate / downloadAndInstall 里
   updater.on('download-progress', p=>{
     lastMove = Date.now();   // 收到数据就算还在动
     const n = Math.floor(p.percent || 0);
-    if(n !== updateProgress){ updateProgress = n; notifyMain(); }   // 每涨 1% 才通知一次主界面
-  });
-  updater.on('update-downloaded', info=>{
-    update = {version: info.version, url: releaseUrl(info.version)};
-    updateState = 'downloaded'; updateProgress = 100;
-    updateChanged();
+    if(n !== updateProgress){ updateProgress = n; notifyMain(); if(tray) trayMenu(); }   // 每涨 1% 才通知一次主界面
   });
 }
-/** 用 GitHub API 只查不下（开发版、自测、自动更新失败时用） */
+/** 用 GitHub API 只查不下（开发版、自测、electron-updater 查不了时用） */
 async function checkByApi(){
   try{
     // 最多等 15 秒，连不上 GitHub 时别让“正在检查…”一直挂着
@@ -345,42 +336,30 @@ async function checkByApi(){
     updateState = update ? 'new' : 'latest';
   }catch(e){ console.error('检查更新失败', e.message); updateState = 'error'; }
 }
-/** 状态变了：通知主界面、刷新托盘菜单，该弹气泡就弹（每个版本只弹一次） */
+/** 状态变了：通知主界面、刷新托盘菜单；查到新版时弹一次托盘气泡（每个版本只弹一次，记在 settings.notifiedVer） */
 function updateChanged(){
   notifyMain();
   if(!tray) return;
   trayMenu();
-  if(!update || !['downloaded', 'new'].includes(updateState)) return;
-  const key = (updateState === 'downloaded' ? '' : 'page:') + update.version;
-  if(settings.notifiedVer === key) return;
-  settings.notifiedVer = key; saveSettings();
-  if(updateState === 'downloaded') tray.displayBalloon({iconType:'info', title:`OWPick 新版本 v${update.version} 已下载好`, content:`点这里重启即可更新（你现在用的是 v${app.getVersion()}）。不点也行，下次退出 OWPick 时会自动装上。`});
-  else tray.displayBalloon({iconType:'info', title:`OWPick 有新版本 v${update.version}`, content:`你现在用的是 v${app.getVersion()}，自动下载没成功。点这里打开下载页，下载 OWPick-Setup 安装包装上就行（记录和设置都在）。`});
+  if(!update || !['available', 'new'].includes(updateState)) return;
+  if(settings.notifiedVer === update.version || settings.notifiedVer === 'page:' + update.version) return;
+  settings.notifiedVer = update.version; saveSettings();
+  tray.displayBalloon({iconType:'info', title:`OWPick 有新版本 v${update.version}`,
+    content: updateState === 'available'
+      ? `你现在用的是 v${app.getVersion()}。点这里下载并更新，下好后会自动重启装好（记录和设置都在）。`
+      : `你现在用的是 v${app.getVersion()}。点这里打开下载页，下载 OWPick-Setup 安装包装上就行（记录和设置都在）。`});
 }
 async function checkUpdate(){
-  // 已经在下载 / 下好了就不用再查
+  // 正在下载 / 下好了正在装就不用再查
   if(updateState === 'downloading' || updateState === 'downloaded') return {state: updateState, update};
   updateState = 'checking'; notifyMain();
   let viaApi = !updater;
   if(updater){
     try{
       const r = await updater.checkForUpdates();
-      if(r && r.downloadPromise){
-        // 下载在后台进行（进度和下好都走上面的事件）；下载失败或卡住就退回下载页
-        let stalled = false;
-        lastMove = Date.now();
-        clearInterval(stallTimer);
-        stallTimer = setInterval(()=>{
-          if(updateState === 'downloading' && Date.now() - lastMove > STALL_MS && r.cancellationToken){
-            stalled = true; r.cancellationToken.cancel();   // 取消后 downloadPromise 会失败，走下面的 catch
-          }
-        }, 30e3);
-        r.downloadPromise.catch(e=>{
-          console.error(stalled ? '下载新版本卡住了（3 分钟没进度），改成提示去下载页' : '下载新版本失败，改成提示去下载页', e && e.message);
-          updateState = 'new'; updateProgress = 0;
-          updateChanged();
-        }).finally(()=>clearInterval(stallTimer));
-      }else if(r){ update = null; updateState = 'latest'; }
+      const v = r && r.updateInfo && r.updateInfo.version;
+      if(r && r.cancellationToken && v){ update = {version: v, url: releaseUrl(v)}; updateState = 'available'; }   // 有新版（只有新版才带 cancellationToken）
+      else if(r){ update = null; updateState = 'latest'; updateErr = ''; }
       else viaApi = true;
     }catch(e){ console.error('自动更新查不了，改用 GitHub API 查', e && e.message); viaApi = true; }
   }
@@ -388,18 +367,42 @@ async function checkUpdate(){
   updateChanged();
   return {state: updateState, update};
 }
-/** 点“重启更新”：下好了就退出并静默安装，装完自动重新打开；没下好就打开下载页 */
-function installUpdate(){
-  if(updater && updateState === 'downloaded'){
+/** 点「下载并更新」：下载安装包（显示进度），下好后自动退出并静默安装，装完重新打开。
+   下载失败或 3 分钟没进度：回到 available，提示可以再试一次或去下载页 */
+async function downloadAndInstall(){
+  if(!updater || updateState !== 'available') return;
+  const {CancellationToken} = require('electron-updater');
+  const token = new CancellationToken();
+  let stalled = false;
+  updateState = 'downloading'; updateProgress = 0; updateErr = ''; lastMove = Date.now(); updateChanged();
+  clearInterval(stallTimer);
+  stallTimer = setInterval(()=>{
+    if(updateState === 'downloading' && Date.now() - lastMove > STALL_MS){ stalled = true; token.cancel(); }   // 取消后 downloadUpdate 会失败，走下面的 catch
+  }, 30e3);
+  try{
+    await updater.downloadUpdate(token);
+    clearInterval(stallTimer);
+    updateState = 'downloaded'; updateProgress = 100; updateChanged();
     quitting = true;
-    setImmediate(()=>updater.quitAndInstall(true, true));   // true, true = 静默安装、装完重新打开
-    return;
+    setTimeout(()=>updater.quitAndInstall(true, true), 1500);   // 让界面先显示“下好了，正在重启安装”；true, true = 静默安装、装完重新打开
+  }catch(e){
+    clearInterval(stallTimer);
+    console.error(stalled ? '下载新版本卡住了（3 分钟没进度）' : '下载新版本失败', e && e.message);
+    updateState = 'available'; updateProgress = 0;
+    updateErr = stalled ? '下载卡住了（3 分钟没进度）' : '下载没成功';
+    updateChanged();
   }
+}
+/** 点了更新提示：能自动更新就开始下载并更新；已经在下 / 下好了不用管；只能去下载页就打开下载页 */
+function installUpdate(){
+  if(updater && updateState === 'available') return void downloadAndInstall();
+  if(updateState === 'downloading' || updateState === 'downloaded') return;
   openUpdate();
 }
 const openUpdate = ()=>shell.openExternal(update ? update.url : RELEASE_PAGE);
 ipcMain.handle('desk:checkUpdate', ()=>checkUpdate());
 ipcMain.on('desk:installUpdate', ()=>installUpdate());
+ipcMain.on('desk:openUpdate', ()=>openUpdate());
 function notifyMain(){ if(main) main.webContents.send('desk:settings', publicSettings()); }
 ipcMain.handle('desk:getSettings', ()=>publicSettings());
 ipcMain.handle('desk:setSettings', (_e, patch)=>{
@@ -429,8 +432,9 @@ ipcMain.on('desk:hide', ()=>hideOverlay());
 function trayMenu(){
   tray.setContextMenu(Menu.buildFromTemplate([
     ...(!update ? []
-      : updateState === 'downloaded' ? [{label:`重启即可更新到 v${update.version}`, click: installUpdate}, {type:'separator'}]
+      : updateState === 'downloaded' ? [{label:`新版本 v${update.version} 已下载好，正在重启安装…`, enabled:false}, {type:'separator'}]
       : updateState === 'downloading' ? [{label:`正在下载新版本 v${update.version}（${updateProgress}%）`, enabled:false}, {type:'separator'}]
+      : updateState === 'available' ? [{label:`有新版本 v${update.version}：下载并更新`, click: installUpdate}, {label:'打开下载页（手动下载）', click: openUpdate}, {type:'separator'}]
       : [{label:`有新版本 v${update.version}：打开下载页`, click: openUpdate}, {type:'separator'}]),
     {label:'打开主界面', click: ()=>showMain()},
     {label:`立即截图识别（游戏里按 ${hotkeyText}）`, click: capture},
@@ -446,7 +450,7 @@ function createTray(){
   tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'icon.png')).resize({width:16, height:16}));
   tray.setToolTip(`OWPick：游戏里按住 Tab 再按 ${hotkeyText.replace('Tab+', '')}`);
   tray.on('click', ()=>showMain());
-  tray.on('balloon-click', ()=>{ if(update) installUpdate(); });   // 下好了就重启更新，没下好就打开下载页
+  tray.on('balloon-click', ()=>{ if(update) installUpdate(); });   // 能自动更新就开始下载并更新，不能就打开下载页
   tray.on('right-click', ()=>{ trayMenu(); tray.popUpContextMenu(); });
   trayMenu();
 }
@@ -514,7 +518,7 @@ if(arg('uishots')){
     await waitShot();
     console.log('UISHOT update', JSON.stringify(await checkUpdate()));   // 截图里也能看到检查更新的结果
     const fake = arg('fakeupd');
-    if(['downloading', 'downloaded', 'new'].includes(fake)){
+    if(['available', 'downloading', 'downloaded', 'new'].includes(fake)){
       update = {version:'9.9.9', url:RELEASE_PAGE}; updateState = fake; updateProgress = fake === 'downloading' ? 42 : 0;
       notifyMain(); trayMenu();
       console.log('UISHOT fake update', fake);
