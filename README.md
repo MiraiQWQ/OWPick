@@ -5,7 +5,7 @@
 [![在线使用](https://img.shields.io/badge/在线使用-网页版-f99e1a)](https://miraiqwq.github.io/OWPick/)
 [![下载桌面版](https://img.shields.io/github/v/release/MiraiQWQ/OWPick?label=下载桌面版&color=2a7fff)](https://github.com/MiraiQWQ/OWPick/releases/latest)
 [![数据每日更新](https://img.shields.io/github/actions/workflow/status/MiraiQWQ/OWPick/update-data.yml?label=克制数据)](https://github.com/MiraiQWQ/OWPick/actions/workflows/update-data.yml)
-[![MIT](https://img.shields.io/github/license/MiraiQWQ/OWPick)](LICENSE)
+[![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 | 游戏里按 Tab+P，推荐直接显示在画面上 | 主界面：阵容、形势、推荐一目了然 |
 |---|---|
