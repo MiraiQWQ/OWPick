@@ -275,7 +275,40 @@ ipcMain.on('owpick:noboard', ()=>{ waiting = false; showOverlay({kind:'error', t
 ipcMain.on('overlay:size', (_e, h)=>placeOverlay(h));
 ipcMain.on('overlay:adjustDone', (_e, save)=>endAdjust(save !== false));
 /** 给主界面的设置（加上现在实际生效的快捷键） */
-const publicSettings = () => Object.assign({}, settings, {hotkeyText, toggleText, hookOk, hotkeys: HOTKEYS, adjusting, version: app.getVersion(), packaged: app.isPackaged});
+const publicSettings = () => Object.assign({}, settings, {hotkeyText, toggleText, hookOk, update, updateState, hotkeys: HOTKEYS, adjusting, version: app.getVersion(), packaged: app.isPackaged});
+/* ---------- 检查更新 ----------
+   启动后和之后每 6 小时问一次 GitHub 上最新的 Release，比当前版本新就在主界面左上角、设置页和托盘菜单提醒；
+   托盘气泡每个新版本只弹一次（记在 settings.notifiedVer）。自测时不查 */
+const RELEASE_API = 'https://api.github.com/repos/MiraiQWQ/OWPick/releases/latest';
+const RELEASE_PAGE = 'https://github.com/MiraiQWQ/OWPick/releases/latest';
+let update = null, updateState = '';   // update = {version, url}；updateState = checking / latest / new / error
+const verNum = v => String(v || '').replace(/^v/i, '').split('.').map(n=>parseInt(n, 10) || 0);
+/** 版本 a 是否比 b 新（按 主.次.修订 比） */
+function newerVer(a, b){
+  const x = verNum(a), y = verNum(b);
+  for(let i=0;i<3;i++){ if((x[i]||0) !== (y[i]||0)) return (x[i]||0) > (y[i]||0); }
+  return false;
+}
+async function checkUpdate(){
+  updateState = 'checking'; notifyMain();
+  try{
+    const r = await net.fetch(RELEASE_API, {headers:{'Accept':'application/vnd.github+json', 'User-Agent':'OWPick-desktop'}});
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    const v = String(j.tag_name || '').replace(/^v/i, '');
+    update = v && newerVer(v, app.getVersion()) ? {version:v, url: /^https:\/\/github\.com\//.test(j.html_url || '') ? j.html_url : RELEASE_PAGE} : null;
+    updateState = update ? 'new' : 'latest';
+  }catch(e){ console.error('检查更新失败', e.message); updateState = 'error'; }
+  notifyMain();
+  if(tray) trayMenu();
+  if(update && tray && settings.notifiedVer !== update.version){
+    settings.notifiedVer = update.version; saveSettings();
+    tray.displayBalloon({iconType:'info', title:`OWPick 有新版本 v${update.version}`, content:`你现在用的是 v${app.getVersion()}。点这里打开下载页，下载新的 OWPick.exe 替换旧的就行。`});
+  }
+  return {state: updateState, update};
+}
+const openUpdate = ()=>shell.openExternal(update ? update.url : RELEASE_PAGE);
+ipcMain.handle('desk:checkUpdate', ()=>checkUpdate());
 function notifyMain(){ if(main) main.webContents.send('desk:settings', publicSettings()); }
 ipcMain.handle('desk:getSettings', ()=>publicSettings());
 ipcMain.handle('desk:setSettings', (_e, patch)=>{
@@ -304,6 +337,7 @@ ipcMain.on('desk:hide', ()=>hideOverlay());
 /* ---------- 托盘 ---------- */
 function trayMenu(){
   tray.setContextMenu(Menu.buildFromTemplate([
+    ...(update ? [{label:`有新版本 v${update.version}：打开下载页`, click: openUpdate}, {type:'separator'}] : []),
     {label:'打开主界面', click: ()=>showMain()},
     {label:`立即截图识别（游戏里按 ${hotkeyText}）`, click: capture},
     {label:'再看一眼上次的推荐' + (toggleText ? `（${toggleText}）` : ''), enabled: !!lastSummary, click: showLast},
@@ -318,6 +352,7 @@ function createTray(){
   tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'icon.png')).resize({width:16, height:16}));
   tray.setToolTip(`OWPick：游戏里按住 Tab 再按 ${hotkeyText.replace('Tab+', '')}`);
   tray.on('click', ()=>showMain());
+  tray.on('balloon-click', ()=>{ if(update) openUpdate(); });
   tray.on('right-click', ()=>{ trayMenu(); tray.popUpContextMenu(); });
   trayMenu();
 }
@@ -341,6 +376,7 @@ app.whenReady().then(()=>{
   if(settings.autoStart) applyAutoStart();
   screen.on('display-metrics-changed', ()=>{ if(overlay && overlay.isVisible()) placeOverlay(); });
   if(SELFTEST) return;
+  setTimeout(checkUpdate, 5000); setInterval(checkUpdate, 6*3600*1000);
   if(process.argv.includes('--hidden')) return; // 开机自动启动：安安静静待在托盘里
   // 手动打开时直接显示主界面（以前只有第一次打开显示，之后缩在托盘里，不直观）
   if(!settings.welcomed){ settings.welcomed = true; saveSettings(); }
@@ -351,7 +387,7 @@ app.whenReady().then(()=>{
      把一张记分板截图当成 Tab+I 截的图传进去，等识别完把悬浮窗存成 overlay-result.png（详细）和 overlay-brief.png（精简）；
      再真的截一次当前屏幕（没有记分板，应该提示“没找到记分板”），存成 overlay-noboard.png，然后退出
    electron . --uishots=截图.png --out=输出目录
-     识别一张截图后，把主界面每一页存成 app-<页名>.png，再存一张调整位置模式的悬浮窗 overlay-adjust.png */
+     识别一张截图、检查一次更新后，把主界面每一页存成 app-<页名>.png，再存一张调整位置模式的悬浮窗 overlay-adjust.png */
 const snapOv = async (out, name) => { const img = await overlay.webContents.capturePage(); fs.writeFileSync(path.join(out, name), img.toPNG()); console.log('SELFTEST saved', path.join(out, name), JSON.stringify(overlay.getBounds())); };
 const waitShot = () => new Promise(res=>{ const f = (_e, m)=>{ if(m && m.shot){ ipcMain.removeListener('owpick:summary', f); res(m.summary); } }; ipcMain.on('owpick:summary', f); });
 if(arg('selftest')){
@@ -379,6 +415,7 @@ if(arg('uishots')){
     overlayDisplay = screen.getPrimaryDisplay();
     main.webContents.send('owpick:shot', fs.readFileSync(arg('uishots')));
     await waitShot();
+    console.log('UISHOT update', JSON.stringify(await checkUpdate()));   // 截图里也能看到检查更新的结果
     await new Promise(r=>setTimeout(r, 2500));
     for(const page of ['game', 'pool', 'history', 'settings', 'help']){
       main.webContents.send('desk:page', page);

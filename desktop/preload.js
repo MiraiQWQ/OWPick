@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld('owDesk', {
   getSettings: () => ipcRenderer.invoke('desk:getSettings'),
   setSettings: patch => ipcRenderer.invoke('desk:setSettings', patch),
   onSettings: cb => ipcRenderer.on('desk:settings', (_e, s) => cb(s)),
+  /** 立即检查更新，返回 {state: latest / new / error, update: {version, url} | null} */
+  checkUpdate: () => ipcRenderer.invoke('desk:checkUpdate'),
   /** 托盘菜单要求切到某一页 */
   onPage: cb => ipcRenderer.on('desk:page', (_e, p) => cb(p)),
   /** 立即截图 / 预览悬浮窗 / 调整悬浮窗位置 / 隐藏悬浮窗 */

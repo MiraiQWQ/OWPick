@@ -14,6 +14,10 @@ nav{flex:none;width:200px;display:flex;flex-direction:column;gap:4px;padding:16p
 nav h1{font:italic 800 30px/1 var(--fh);margin:4px 8px 4px;letter-spacing:1px;text-shadow:0 2px 0 rgba(0,0,0,.4)}
 nav h1 span{color:var(--accent)}
 nav .ver{margin:0 8px 14px;font-size:11px;color:var(--muted)}
+nav .upd{display:block;margin:-6px 8px 14px;padding:7px 9px;border-radius:4px;background:rgba(249,158,26,.18);border:1px solid rgba(249,158,26,.55);color:var(--accent);font-size:12px;font-weight:700;text-decoration:none;line-height:1.4}
+nav .upd:hover{background:rgba(249,158,26,.3)}
+nav .upd small{display:block;font-weight:400;color:var(--muted)}
+nav .upd[hidden]{display:none}
 nav button{display:flex;align-items:center;gap:10px;text-align:left;width:100%;padding:10px 16px;font-size:15px;background:transparent;clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%)}
 nav button .ic{width:18px;text-align:center;font-style:normal;opacity:.8}
 nav button.on{background:var(--accent);color:#1a1205;font-weight:800}
@@ -72,6 +76,8 @@ table.games button{font-size:12px;padding:4px 12px}
 .set>.lbl small{display:block;font-weight:400;color:var(--muted);font-size:12px}
 .set .ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .set .ctl button{font-size:13px;padding:6px 14px}
+#lnkUpd{color:var(--accent);font-weight:700;font-size:13px}
+#lnkUpd[hidden]{display:none}
 .set input[type=range]{width:180px}
 .set .val{font:italic 700 13px var(--fh);min-width:44px}
 .set input[type=url]{flex:1;min-width:200px}
@@ -88,6 +94,7 @@ table.games button{font-size:12px;padding:4px 12px}
 <nav>
   <h1>OW<span>Pick</span></h1>
   <div class="ver" id="ver">桌面版</div>
+  <a class="upd" id="navUpd" target="_blank" rel="noopener" hidden></a>
   <button data-page="game" class="on"><i class="ic">◆</i>本局</button>
   <button data-page="pool"><i class="ic">★</i>英雄池<span class="cnt" id="navPool"></span></button>
   <button data-page="history"><i class="ic">≡</i>对局记录<span class="cnt" id="navHist"></span></button>
@@ -239,6 +246,7 @@ table.games button{font-size:12px;padding:4px 12px}
       </section>
       <section class="card">
         <h2>启动与数据</h2>
+        <div class="set"><div class="lbl">版本<small>每次打开和之后每 6 小时自动检查一次</small></div><div class="ctl"><span class="note" id="verInfo"></span><button id="btnCheckUpd">检查更新</button><a id="lnkUpd" target="_blank" rel="noopener" hidden>打开下载页 →</a></div></div>
         <div class="set"><div class="lbl">开机自动启动<small>开机后在托盘里待命</small></div><div class="ctl"><label><input type="checkbox" id="setAutoStart"> 开机自动启动</label></div></div>
         <div class="set"><div class="lbl">克制数据</div><div class="ctl"><span class="note" id="dataInfo" style="flex-basis:100%"></span><input type="url" id="dataUrl" placeholder="https://…/data.json"><button id="btnFetchData">立即更新</button><span class="note" id="dataStatus"></span></div></div>
         <div class="set"><div class="lbl">新英雄名单</div><div class="ctl"><label><input type="checkbox" id="autoRoster"> 联网检查新英雄（OverFast API）</label></div></div>
@@ -330,6 +338,10 @@ function renderPage(){
   renderNav();
 }
 function renderNav(){
+  // 有新版本：左上角版本号下面提示，点了用浏览器打开下载页
+  const up = deskSet.update, nu = $('#navUpd');
+  nu.hidden = !up;
+  if(up){ nu.href = up.url; nu.innerHTML = `有新版本 v${esc(up.version)}<small>点这里下载，替换旧的 OWPick.exe</small>`; }
   const np = Hs.poolIds().length, ng = Hs.famStats().n;
   $('#navPool').textContent = np || ''; $('#navHist').textContent = ng || ''; $('#navMine').textContent = V.templates.length || '';
   const k = deskSet.hotkeyText || 'Tab+I', tab = k.startsWith('Tab+'), key = tab ? k.slice(4) : k;
@@ -449,6 +461,11 @@ function renderSettings(){
   document.querySelectorAll('#setSecs button').forEach(b=>b.classList.toggle('on', +b.dataset.v === s.secs));
   document.querySelectorAll('#setDetail button').forEach(b=>b.classList.toggle('on', b.dataset.v === s.detail));
   $('#setAutoStart').checked = !!s.autoStart;
+  const UPD_TXT = {checking:'正在检查…', latest:'已经是最新版', error:'检查失败（连不上 GitHub），过一会儿再试'};
+  $('#verInfo').textContent = `当前 v${s.version || ''}` + (s.update ? ` · 有新版本 v${s.update.version}` : UPD_TXT[s.updateState] ? ' · ' + UPD_TXT[s.updateState] : '');
+  $('#verInfo').className = 'note' + (s.update ? ' warn' : '');
+  $('#lnkUpd').hidden = !s.update; if(s.update) $('#lnkUpd').href = s.update.url;
+  $('#btnCheckUpd').disabled = s.updateState === 'checking';
   $('#builtinOn').checked = V.useBuiltin();
   $('#dataUrl').value = cfg.dataUrl; $('#autoRoster').checked = cfg.autoRoster;
   $('#dataInfo').textContent = D.badgeText();
@@ -476,6 +493,7 @@ $('#setOpacity').onchange = e=>setDesk({opacity:e.target.value/100});
 document.querySelectorAll('#setSecs button').forEach(b=>b.onclick = ()=>setDesk({secs:+b.dataset.v}));
 document.querySelectorAll('#setDetail button').forEach(b=>b.onclick = ()=>setDesk({detail:b.dataset.v}));
 $('#setAutoStart').onchange = e=>setDesk({autoStart:e.target.checked});
+$('#btnCheckUpd').onclick = ()=>{ if(desk) desk.checkUpdate(); };
 $('#btnPreview2').onclick = $('#btnPreview').onclick = ()=>{ push(); desk && desk.preview(); };
 $('#btnHideOv').onclick = ()=>desk && desk.hideOverlay();
 $('#builtinOn').onchange = async e=>{ await V.setBuiltin(e.target.checked); renderPage(); };
