@@ -4,5 +4,5 @@ train_shots/
 work/
 tools/_cache/
 desktop/node_modules/
-desktop/release/
+desktop/release*/
 desktop/dist/
