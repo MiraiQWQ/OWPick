@@ -306,7 +306,7 @@ function tplMatrix(){
     hi[i] = idx[t.hero];
   });
   real.forEach((t,i)=>{ cm.set(cornerFeat(t.feat), i*CL); chi[i] = idx[t.hero]; }); // 四个角：猜阵亡头像用
-  return tplCache = {m, hi, heroes, n:list.length, cm, chi, cn:real.length, dead: idx[DEAD] ?? -1, unknown: idx[UNKNOWN] ?? -1};
+  return tplCache = {m, hi, heroes, n:list.length, own:templates.length, cm, chi, cn:real.length, dead: idx[DEAD] ?? -1, unknown: idx[UNKNOWN] ?? -1};
 }
 const clearCache = () => { tplCache = null; };
 const near = document.createElement('canvas');
@@ -325,7 +325,8 @@ function matchBox(box, img=curSrc()){
   const nctx = near.getContext('2d', {willReadFrequently:true}); nctx.imageSmoothingQuality = 'high';
   nctx.drawImage(src, box[0]-m, box[1]-m, bw+2*m, bh+2*m, 0,0, near.width, near.height);
   const tctx = tmp.getContext('2d', {willReadFrequently:true}); tctx.imageSmoothingQuality = 'high';
-  const L = FS*FS*3, M = T.m, best = new Float32Array(T.heroes.length).fill(-9);
+  const L = FS*FS*3, M = T.m, best = new Float32Array(T.heroes.length).fill(-9), own = new Uint8Array(T.heroes.length); // own：这个英雄的最高分来自用户自己的标注
+  const bb = new Float32Array(T.heroes.length).fill(-9); // 只算内置模板的分数：用户标注和内置模型打架时用
   for(let oy=-3;oy<=3;oy++) for(let ox=-3;ox<=3;ox++){
     let c = thumb;
     if(ox||oy){ tctx.clearRect(0,0,TS,TS); tctx.drawImage(near, (m+ox*step)*k, (m+oy*step)*k, bw*k, bh*k, 0,0,TS,TS); c = tmp; }
@@ -333,14 +334,23 @@ function matchBox(box, img=curSrc()){
     for(let i=0, o=0; i<T.n; i++, o+=L){
       let s = 0;
       for(let k=0; k<L; k++) s += q[k]*M[o+k];
-      const h = T.hi[i]; if(s > best[h]) best[h] = s;
+      const h = T.hi[i]; if(s > best[h]){ best[h] = s; own[h] = i < T.own ? 1 : 0; }
+      if(i >= T.own && s > bb[h]) bb[h] = s;
     }
   }
   let hero='', score=-1, second=-1;
   best.forEach((v,h)=>{ if(h===T.dead || h===T.unknown) return; if(v>score){ second=score; score=v; hero=T.heroes[h]; } else if(v>second) second=v; });
   if(T.dead >= 0 && best[T.dead] > score + DEAD_MARGIN) return {thumb, hero:'', score:null, dead:true, guess: deadGuess(thumb, T)};
   if(T.unknown >= 0 && best[T.unknown] > score && best[T.unknown] >= UNKNOWN_MIN) return {thumb, hero:'', score:null, dead:false, unknown:true};
-  return {thumb, hero, score: hero ? score : null, second, dead:false};
+  const mine = !!hero && !!own[T.heroes.indexOf(hero)];
+  // 靠用户标注认出来的，但内置模型很有把握是另一个英雄：多半是以前点错了，不标绿，请用户确认
+  let conflict = '';
+  if(mine){
+    let bh = -1, b1 = -1, b2 = -1;
+    bb.forEach((v,h)=>{ if(h===T.dead || h===T.unknown) return; if(v > b1){ b2 = b1; b1 = v; bh = h; } else if(v > b2) b2 = v; });
+    if(bh >= 0 && T.heroes[bh] !== hero && isSure({score:b1, second:b2})) conflict = T.heroes[bh];
+  }
+  return {thumb, hero, score: hero ? score : null, second, dead:false, mine, conflict};
 }
 /** 阵亡头像猜是谁：只比四个角，返回最像的英雄（不够像返回空） */
 function deadGuess(thumb, T){
@@ -354,13 +364,14 @@ function deadGuess(thumb, T){
   return h >= 0 && best[h] >= DEAD_GUESS_MIN ? T.heroes[h] : '';
 }
 /** 有把握：相似度很高，或者够高而且明显比第二像的英雄高 */
-const isSure = r => !r.dead && r.score != null && (r.score >= TH_HI || (r.score >= TH_MID && r.score - r.second >= LEAD));
+const isSure = r => !r.dead && !r.conflict && r.score != null && (r.score >= TH_HI || (r.score >= TH_MID && r.score - r.second >= LEAD));
 
 /* ---------- 模板（边用边学） ---------- */
 async function loadTemplates(list){
   const out = [];
   for(const t of list){
-    try{ const img = await loadImg(t.url); const c = newCanvas(TS); c.getContext('2d').drawImage(img,0,0,TS,TS); out.push({hero:t.hero, url:t.url, v:t.v, feat:feature(c)}); }catch{}
+    if(typeof t.url !== 'string' || !t.url.startsWith('data:image/')) continue; // 只收图片数据，别的不进页面
+    try{ const img = await loadImg(t.url); const c = newCanvas(TS); c.getContext('2d').drawImage(img,0,0,TS,TS); out.push({hero:t.hero, url:t.url, v:t.v, at:t.at, feat:feature(c)}); }catch{}
   }
   return out;
 }
@@ -392,7 +403,7 @@ function loadBuiltin(){
 }
 function saveTemplates(){
   tplCache = null;
-  const ok = store.set('owpick.templates', templates.map(t=>({hero:t.hero, url:t.url, v:t.v})));
+  const ok = store.set('owpick.templates', templates.map(t=>({hero:t.hero, url:t.url, v:t.v, at:t.at})));
   if(!ok) toast('浏览器存储空间不够，模板没能保存，建议先导出备份');
   emit('tpl');
   return ok;
@@ -412,7 +423,7 @@ function learn(hero, thumb){
   if(looksUnknown(feat)) return false; // “?”头像不当成任何英雄来学
   if(useBuiltin() && builtin.some(t=>t.hero===hero && dot(t.feat, feat) > 0.97)) return false; // 内置里已经有
   if(same.length >= 12) templates.splice(templates.indexOf(same[0]), 1);
-  templates.push({hero, url:thumb.toDataURL('image/png'), feat, v:LOC_VER});
+  templates.push({hero, url:thumb.toDataURL('image/png'), feat, v:LOC_VER, at:Date.now()});
   return true;
 }
 /** 设置页 / 顶栏要显示的模板统计 */
@@ -427,7 +438,7 @@ const builtinText = () => {
     ready:`${s.builtin} 个，覆盖 ${s.builtinHeroes} 名英雄，含阵亡头像判断。`, idle:''}[s.builtinState];
 };
 /* 导出 / 导入 / 清空 */
-const exportJson = () => JSON.stringify({app:'OWPick', version:1, cfg:{slots:cfg.slots, rects:cfg.rects}, templates:templates.map(t=>({hero:t.hero,url:t.url,v:t.v}))});
+const exportJson = () => JSON.stringify({app:'OWPick', version:1, cfg:{slots:cfg.slots, rects:cfg.rects}, templates:templates.map(t=>({hero:t.hero,url:t.url,v:t.v,at:t.at}))});
 /** 导入模板文件（已经 JSON.parse 过）：返回新加的个数；不是 OWPick 模板文件就抛错 */
 async function importData(d){
   if(d.app!=='OWPick' || !Array.isArray(d.templates)) throw new Error('不是有效的 OWPick 模板文件');
@@ -438,6 +449,30 @@ async function importData(d){
 }
 function wipeOld(){ const n = templates.filter(t=>!t.v).length; templates = templates.filter(t=>t.v); saveTemplates(); return n; }
 function wipeAll(){ templates = []; saveTemplates(); }
+/* ---------- 我的标注（管理页用） ---------- */
+/** 删掉一个自己学的头像（按 url 找，界面重画后下标会变） */
+function removeTemplate(url){ const i = templates.findIndex(t=>t.url===url); if(i < 0) return false; templates.splice(i, 1); saveTemplates(); return true; }
+/** 删掉某个英雄的全部标注，返回删了几个 */
+function removeHero(hero){ const n = templates.length; templates = templates.filter(t=>t.hero!==hero); saveTemplates(); return n - templates.length; }
+/** 可能点错的标注：内置模型很有把握地认成了别的英雄（和识别时标绿的规则一样）。返回 {url: 内置认成的英雄} */
+const doubtCache = new Map();
+function doubtful(){
+  const out = {};
+  if(builtinState !== 'ready' || !builtin.length) return out;
+  for(const t of templates){
+    if(isPseudo(t.hero)) continue;
+    const key = t.url + '|' + t.hero;
+    if(!doubtCache.has(key)){
+      const best = {};
+      for(const b of builtin){ if(isPseudo(b.hero)) continue; const s = dot(t.feat, b.feat); if(!(s <= best[b.hero])) best[b.hero] = s; }
+      const it = Object.entries(best).sort((a,b)=>b[1]-a[1]);
+      const [h, s] = it[0] || ['', -1], s2 = it[1] ? it[1][1] : -1;
+      doubtCache.set(key, h && h !== t.hero && isSure({score:s, second:s2}) ? h : '');
+    }
+    const h = doubtCache.get(key); if(h) out[t.url] = h;
+  }
+  return out;
+}
 function setBuiltin(on){ cfg.builtin = on; OW.util.saveCfg(); tplCache = null; emit('tpl'); return on ? loadBuiltin() : Promise.resolve(); }
 
 OW.vision = {
@@ -445,7 +480,7 @@ OW.vision = {
   isPseudo, feature, cornerFeat, isSkull, dot, cropThumb, boxesFor, runsOf, median, teamBlocks, panelBlocks, iconScore, stripEdge,
   findSlots, findWith, detectMe, useBuiltin, allTemplates, tplCount, tplMatrix, clearCache, matchBox, deadGuess, isSure,
   loadTemplates, initTemplates, loadBuiltin, saveTemplates, looksUnknown, purgeUnknown, learn, tplStats, builtinText,
-  exportJson, importData, wipeOld, wipeAll, setBuiltin,
+  exportJson, importData, wipeOld, wipeAll, setBuiltin, removeTemplate, removeHero, doubtful,
   get templates(){ return templates; }, set templates(v){ templates = v; tplCache = null; },
   get builtin(){ return builtin; }, get builtinState(){ return builtinState; },
 };

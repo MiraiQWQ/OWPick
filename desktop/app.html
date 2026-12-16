@@ -91,6 +91,7 @@ table.games button{font-size:12px;padding:4px 12px}
   <button data-page="game" class="on"><i class="ic">◆</i>本局</button>
   <button data-page="pool"><i class="ic">★</i>英雄池<span class="cnt" id="navPool"></span></button>
   <button data-page="history"><i class="ic">≡</i>对局记录<span class="cnt" id="navHist"></span></button>
+  <button data-page="mine"><i class="ic">✎</i>我的标注<span class="cnt" id="navMine"></span></button>
   <button data-page="settings"><i class="ic">⚙</i>设置</button>
   <button data-page="help"><i class="ic">?</i>帮助</button>
   <span class="grow"></span>
@@ -196,6 +197,15 @@ table.games button{font-size:12px;padding:4px 12px}
     </section>
   </section>
 
+  <!-- 我的标注 -->
+  <section class="page" id="page-mine">
+    <div class="phead"><h2>我的标注</h2><span class="sub" id="mineSub"></span></div>
+    <section class="card">
+      <p class="small muted" style="margin-top:0">你点格子把英雄改对时，桌面版会把那个头像记下来，只存在这台电脑上，和内置模型分开。以后同一个头像会直接认出来，格子上显示「我的标注」。点错的头像点 × 删掉就行；导出、导入、清空在「设置」里。</p>
+      <div id="mineList"></div>
+    </section>
+  </section>
+
   <!-- 设置 -->
   <section class="page" id="page-settings">
     <div class="phead"><h2>设置</h2><span class="sub">改了马上生效</span></div>
@@ -222,9 +232,9 @@ table.games button{font-size:12px;padding:4px 12px}
         <h2>识别</h2>
         <div class="set"><div class="lbl">截图认地图<small>读截图右上角的地图名</small></div><div class="ctl"><label><input type="checkbox" data-pref="mapAuto"> 自动认地图</label></div></div>
         <div class="set"><div class="lbl">内置头像模板</div><div class="ctl"><label><input type="checkbox" id="builtinOn"> 使用</label><span class="note" id="builtinStats"></span></div></div>
-        <div class="set"><div class="lbl">自己学的模板<small>改正格子时记住的头像</small></div><div class="ctl">
+        <div class="set"><div class="lbl">我的标注<small>改正格子时记住的头像</small></div><div class="ctl">
           <span class="note" id="tplStats" style="flex-basis:100%"></span>
-          <button id="btnExport">导出</button><button id="btnImport">导入</button><button id="btnWipe" class="danger">清空</button><button id="btnWipeOld" hidden>只清旧版模板</button>
+          <button id="btnMine" class="primary">查看和管理</button><button id="btnExport">导出</button><button id="btnImport">导入</button><button id="btnWipe" class="danger">清空</button><button id="btnWipeOld" hidden>只清旧版模板</button>
           <input type="file" id="importInput" accept="application/json,.json" hidden></div></div>
       </section>
       <section class="card">
@@ -283,6 +293,7 @@ table.games button{font-size:12px;padding:4px 12px}
 <script src="../ui/render.js"></script>
 <script src="../ui/picker.js"></script>
 <script src="../ui/herocard.js"></script>
+<script src="../ui/mine.js"></script>
 <script>
 'use strict';
 /* 桌面版主界面。截图只来自 Tab+P（main.js 截好传进来），识别、推荐、记录都在 ../core/ 里，和网页版共用 */
@@ -312,13 +323,14 @@ function renderPage(){
   if(page === 'game') renderGame();
   else if(page === 'pool') renderPool();
   else if(page === 'history') renderHistory();
+  else if(page === 'mine') renderMine();
   else if(page === 'settings') renderSettings();
   else if(page === 'help') renderHelp();
   renderNav();
 }
 function renderNav(){
   const np = Hs.poolIds().length, ng = Hs.famStats().n;
-  $('#navPool').textContent = np || ''; $('#navHist').textContent = ng || '';
+  $('#navPool').textContent = np || ''; $('#navHist').textContent = ng || ''; $('#navMine').textContent = V.templates.length || '';
   const k = deskSet.hotkeyText || 'Tab+P', tab = k.startsWith('Tab+'), key = tab ? k.slice(4) : k;
   $('#emptyKey').textContent = key;
   document.querySelectorAll('.keyP').forEach(e=>e.textContent = key);
@@ -474,6 +486,10 @@ $('#btnFetchData').onclick = async ()=>{
   $('#dataStatus').textContent = '获取中…';
   await D.loadRemoteData();
 };
+/* ---------- 我的标注 ---------- */
+function renderMine(){ $('#mineList').innerHTML = ui.mineHtml(); $('#mineSub').textContent = ui.mineSummary(); }
+ui.bindMine($('#mineList'));
+$('#btnMine').onclick = ()=>showPage('mine');
 $('#btnExport').onclick = ()=>{
   const blob = new Blob([V.exportJson()], {type:'application/json'});
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'owpick-templates.json'; a.click();
@@ -498,6 +514,8 @@ function updateTplBadge(){
   $('#tplStats').textContent = `${s.own} 个，覆盖 ${s.ownHeroes} 名英雄。` + (s.old ? `其中 ${s.old} 个是旧版学的，识别经常出错时可以只清掉这部分。` : '');
   $('#btnWipeOld').hidden = !s.old;
   $('#builtinStats').textContent = V.builtinText();
+  if(page === 'mine') renderMine();
+  $('#navMine').textContent = V.templates.length || '';
 }
 
 /* ---------- 帮助 ---------- */

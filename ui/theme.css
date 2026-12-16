@@ -215,3 +215,21 @@ details.hc-sec>summary{cursor:pointer;font:italic 800 15px var(--fh);color:var(-
   .rec{grid-template-columns:26px 1fr auto;gap:4px 8px}
   .rank{font-size:20px}
 }
+
+/* ---------- 我的标注（ui/mine.js） ---------- */
+.mine-empty{color:var(--muted);font-size:13px;margin:8px 0}
+.mine-warn{font-size:13px;color:var(--warn);background:rgba(255,194,61,.1);border-left:3px solid var(--warn);padding:6px 10px;margin:0 0 10px}
+.mine-hero{--rc:var(--line);border-left:3px solid var(--rc);background:rgba(0,0,0,.18);padding:6px 10px 8px;margin-bottom:8px}
+.mine-hero.tank{--rc:var(--tank)} .mine-hero.damage{--rc:var(--damage)} .mine-hero.support{--rc:var(--support)}
+.mine-hero .mh{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.mine-hero .mh .n{font-size:12px;color:var(--muted);flex:1}
+.mine-delh{padding:3px 10px;font-size:12px;clip-path:none}
+.mine-thumbs{display:flex;flex-wrap:wrap;gap:6px}
+.mine-t{position:relative;margin:0;width:56px}
+.mine-t img{display:block;width:56px;height:56px;object-fit:cover;border:1px solid var(--line);background:rgba(0,0,0,.4)}
+.mine-t.doubt img{border:2px solid var(--bad)}
+.mine-t button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;padding:0;clip-path:none;border-radius:50%;font:700 14px/22px system-ui,sans-serif;
+  background:rgba(8,18,33,.9);border:1px solid var(--line);color:var(--muted)}
+.mine-t button:hover{background:var(--bad);color:#fff}
+.mine-t figcaption{font-size:11px;color:var(--bad);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (hover:hover){ .mine-t button{opacity:.0} .mine-t:hover button,.mine-t button:focus-visible{opacity:1} }

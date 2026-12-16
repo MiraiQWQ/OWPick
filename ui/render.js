@@ -85,7 +85,8 @@ function renderTeam(el, team, opts={}){
     if(s.manual && s.hero) conf = '<span class="conf man">手动</span>';
     else if(s.kept && s.hero) conf = s.sure ? '<span class="conf hi" title="上一张截图这一格就是它，阵亡头像四个角看着也像">阵亡 · 沿用上次</span>' : '<span class="conf lo">阵亡 · 沿用上次，请确认</span>';
     else if(s.guessed && s.hero) conf = '<span class="conf lo" title="阵亡头像中间被挡住，按四个角猜的">阵亡 · 猜的，请确认</span>';
-    else if(s.score!=null && s.hero) conf = `<span class="conf ${s.sure?'hi':'lo'}">相似度 ${Math.round(s.score*100)}%${s.sure?'':' · 请确认'}</span>`;
+    else if(s.conflict && s.hero && H[s.conflict]) conf = `<span class="conf lo" title="你以前把这样的头像标成了 ${esc(h ? h.cn : '')}，内置模型认为是 ${esc(H[s.conflict].cn)}；点错的话去「我的标注」删掉">我的标注和内置不一致（像${esc(H[s.conflict].cn)}），请确认</span>`;
+    else if(s.score!=null && s.hero) conf = `<span class="conf ${s.sure?'hi':'lo'}"${s.mine?' title="和你以前标过的头像最像（在「我的标注」里能看到和删除）"':''}>相似度 ${Math.round(s.score*100)}%${s.sure?(s.mine?' · 我的标注':''):' · 请确认'}</span>`;
     else if(s.unknown && !s.manual) conf = '<span class="conf">未知（还没露面）</span>';
     else if(s.thumbUrl && !s.manual) conf = `<span class="conf lo">${s.dead?'阵亡 · 请手动选择':V.tplCount()?'没认出来，请选择':'还没学过，请选择'}</span>`;
     else conf = '<span class="conf"></span>';

@@ -216,9 +216,10 @@ label.pref .small{display:block;line-height:1.4}
         <span class="small muted">从主播对局截图里整理的头像，打开网页就能直接识别，不用先手动选一遍。<span id="builtinStats"></span></span>
       </div>
       <div class="field">
-        <label>自己学的头像模板</label>
+        <label>我的标注</label>
         <span class="small muted" id="tplStats"></span>
         <div class="row">
+          <button id="btnMine" class="primary">查看和管理</button>
           <button id="btnExport">导出</button>
           <button id="btnImport">导入</button>
           <button id="btnWipe" class="danger">清空</button>
@@ -280,6 +281,16 @@ label.pref .small{display:block;line-height:1.4}
   </div>
 </div>
 
+<!-- 我的标注 -->
+<div class="modal" id="mineModal">
+  <div class="box narrow">
+    <h2>我的标注</h2>
+    <span class="small muted">你点格子改正英雄时，网页会把那个头像记下来，只存在这个浏览器里，和内置模型分开。以后同一个头像会直接认出来，格子上显示「我的标注」。点错的头像点 × 删掉就行。</span>
+    <div id="mineList"></div>
+    <div class="row"><span class="small muted" id="mineCount"></span><span class="spacer"></span><button class="primary" id="mineClose">完成</button></div>
+  </div>
+</div>
+
 <!-- 手动框头像位置（自动找不到时的后备） -->
 <div class="modal" id="calModal">
   <div class="box">
@@ -317,6 +328,7 @@ label.pref .small{display:block;line-height:1.4}
 <script src="ui/render.js"></script>
 <script src="ui/picker.js"></script>
 <script src="ui/herocard.js"></script>
+<script src="ui/mine.js"></script>
 <script>
 'use strict';
 /* 网页版界面：只管布局、网页专用的截图输入（粘贴 / 拖入 / 选文件 / 自动读剪贴板 / 监视截图文件夹 / 手动框头像），
@@ -382,10 +394,11 @@ function renderAll(){
 function updateTplBadge(){
   const s = V.tplStats();
   $('#tplBadge').textContent = `已认识 ${s.heroes} 名英雄`;
-  $('#tplStats').textContent = `${s.own} 个头像模板，覆盖 ${s.ownHeroes} 名英雄，只保存在这个浏览器里。`
+  $('#tplStats').textContent = `改正格子时记下的头像：${s.own} 个，覆盖 ${s.ownHeroes} 名英雄，只保存在这个浏览器里。`
     + (s.old ? `其中 ${s.old} 个是旧版网页学的（当时的头像框位置可能偏一点），识别经常出错时可以只清掉这部分。` : '');
   $('#btnWipeOld').hidden = !s.old;
   $('#builtinStats').textContent = V.builtinText();
+  if($('#mineModal').classList.contains('open')) renderMine();
 }
 
 /* ---------- 核心发来的事件 ---------- */
@@ -689,6 +702,13 @@ $('#btnWipe').onclick = ()=>{
   V.wipeAll(); toast('已清空自己学的模板（内置模板不受影响）');
 };
 
+/* ---------- 我的标注弹窗 ---------- */
+function renderMine(){ $('#mineList').innerHTML = ui.mineHtml(); $('#mineCount').textContent = ui.mineSummary(); }
+$('#btnMine').onclick = ()=>{ closeSettings(); ui.picker.close(); renderMine(); $('#mineModal').classList.add('open'); };
+ui.bindMine($('#mineList'));
+$('#mineClose').onclick = ()=>$('#mineModal').classList.remove('open');
+$('#mineModal').addEventListener('click', e=>{ if(e.target===e.currentTarget) $('#mineClose').click(); });
+
 /* ---------- 英雄池弹窗 ---------- */
 function renderPool(){
   $('#poolList').innerHTML = ui.poolGridHtml();
@@ -730,6 +750,7 @@ document.addEventListener('keydown', e=>{
   if(e.key==='Escape'){
     if(ui.picker.isOpen) ui.picker.close();
     else if($('#poolModal').classList.contains('open')) $('#poolClose').click();
+    else if($('#mineModal').classList.contains('open')) $('#mineClose').click();
     else if(ui.mapPicker.isOpen) ui.mapPicker.close();
     else if(ui.card.hero) ui.card.close();
     else if($('#setDrawer').classList.contains('open')) closeSettings();

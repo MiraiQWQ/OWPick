@@ -50,7 +50,8 @@ function recognizeAll(keepManual){
       s.thumb = r.thumb; s.thumbUrl = r.thumb.toDataURL(); s.dead = r.dead; s.unknown = !!r.unknown;
       if(keepManual && s.manual) return;
       s.manual = false; s.score = r.score; s.kept = false; s.guessed = false;
-      s.sure = V.isSure(r);
+      s.sure = V.isSure(r); s.mine = !!r.mine && !!s.sure; // 靠用户自己的标注认出来的
+      s.conflict = r.conflict || ''; // 用户标注说是它，内置模型很有把握是另一个（可能以前点错了）
       s.hero = (!r.dead && r.hero && r.score >= V.TH_LO) ? r.hero : '';
       // 阵亡：沿用这个格子上一张截图的英雄，四个角猜的也是它就算有把握；没有上一张就填猜的，请用户确认
       if(r.dead && prev){ s.hero = prev; s.kept = true; s.score = null; s.sure = r.guess === prev; }
@@ -175,7 +176,7 @@ async function takeImage(blob, name, quiet=false){
 /** 手动选 / 改正一个格子（id = '' 清空）。会把这个头像学成模板（阵亡和“?”头像不学，免得污染模板） */
 function setHero(team, idx, id){
   const s = state[team][idx]; if(!s) return;
-  s.hero = id; s.manual = !!id; s.score = null; s.swapFrom = '';
+  s.hero = id; s.manual = !!id; s.score = null; s.swapFrom = ''; s.mine = false; s.conflict = '';
   if(id && s.thumb && !s.dead && !s.unknown && V.learn(id, s.thumb)) V.saveTemplates();
   changed();
 }
