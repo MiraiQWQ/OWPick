@@ -5,6 +5,7 @@
 [![在线使用](https://img.shields.io/badge/在线使用-网页版-f99e1a)](https://miraiqwq.github.io/OWPick/)
 [![下载桌面版](https://img.shields.io/github/v/release/MiraiQWQ/OWPick?label=下载桌面版&color=2a7fff)](https://github.com/MiraiQWQ/OWPick/releases/latest)
 [![数据每日更新](https://img.shields.io/github/actions/workflow/status/MiraiQWQ/OWPick/update-data.yml?label=克制数据)](https://github.com/MiraiQWQ/OWPick/actions/workflows/update-data.yml)
+[![自动测试](https://img.shields.io/github/actions/workflow/status/MiraiQWQ/OWPick/test.yml?label=自动测试)](https://github.com/MiraiQWQ/OWPick/actions/workflows/test.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 | 游戏里按 Tab+I，推荐直接显示在画面上 | 主界面：阵容、形势、推荐一目了然 |
@@ -18,7 +19,9 @@
 - **克制推荐**：按对面阵容推荐英雄，同时考虑地图胜率、队友搭配、版本强度、阵容风格，还有你自己常玩的英雄。
 - **换人建议**：自动认出记分板上你自己那一行，告诉你现在的英雄要不要换、换成谁；对面换人了也会提醒。
 - **英雄资料**：每个英雄的上手要点、站位、克制关系、最近补丁、威能怎么选。
-- **数据每天更新**：克制数据来自真实对局统计，每天自动更新，新英雄自动出现。
+- **数据每天更新**：克制数据来自真实对局统计，每天自动更新，新英雄自动出现。数据标签写着是几天前的，超过 3 天没更新会变黄提醒。
+- **国内网络也好用**：连不上 GitHub 时自动改从 jsDelivr 拿克制数据；认地图用的文字识别组件随程序自带，不用连国外网站。
+- **桌面版自动更新**：有新版本会在后台自动下载，点一下「重启更新」就装好，记录和设置都在。
 
 ## 怎么用
 
@@ -41,8 +44,14 @@
 **会不会封号？**
 OWPick 只截屏，在自己的窗口里显示结果，不读游戏内存，也不改游戏文件，和 OBS 录屏、Discord 叠加层是一类东西。但暴雪和网易都没有官方表态允许这类工具，要不要用请自己判断。
 
-**桌面版打开时 Windows 提示「已保护你的电脑」？**
-程序没有付费的数字签名，第一次打开会这样提示。点「更多信息 → 仍要运行」就行。
+**运行安装包时 Windows 提示「已保护你的电脑」？**
+程序没有付费的数字签名，第一次运行会这样提示。点「更多信息 → 仍要运行」就行。
+
+**以前用的是 `OWPick.exe`（1.2.3 及更早），怎么升级？**
+先右键托盘图标「退出 OWPick」，再运行新的 `OWPick-Setup-版本号.exe` 装上，装好后旧的 `OWPick.exe` 可以删掉。记录、标注和设置都在 `%APPDATA%\owpick-desktop`，不会丢；开了开机自启的，第一次打开新版时会自动改成启动新版。以后的新版本会自动下载，不用再手动换。
+
+**怎么卸载？**
+在 Windows「设置 → 应用」里卸载 OWPick，开机任务会一起删掉。记录和设置留在 `%APPDATA%\owpick-desktop`，不想要可以手动删掉这个文件夹。
 
 **为什么一定要用管理员身份运行？**
 游戏以管理员身份运行时，没有管理员权限的程序听不到游戏里的按键，快捷键就没反应。所以从 1.3.0 起，双击 OWPick 时 Windows 会自己弹出「是否允许」的确认框，点「是」就行。
@@ -71,6 +80,6 @@ OWPick 是玩家自己做的非官方工具，和暴雪娱乐、网易没有任�
 
 ## 开发
 
-网页版是纯静态页面，没有构建步骤；桌面版用 Electron。本地运行、更新数据、训练头像识别、打包发布见 **[开发说明](docs/开发.md)**，设计思路和识别算法细节见 [项目书](docs/项目书.md)。
+网页版是纯静态页面，没有构建步骤；桌面版用 Electron，打包成 NSIS 安装包。自动测试只用 Node 自带的测试功能，`node --test "tests/*.test.js"` 就能跑，每次推送 GitHub 上也会自动跑。本地运行、更新数据、训练头像识别、打包发布见 **[开发说明](docs/开发.md)**，设计思路和识别算法细节见 [项目书](docs/项目书.md)。
 
 代码使用 [MIT 许可证](LICENSE)。
