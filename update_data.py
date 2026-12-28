@@ -65,12 +65,18 @@ def norm(s):
 def parse_counter_page(html):
     """返回 {英雄slug: 分数}，分数 = 该英雄克制本页英雄的程度。"""
     out = {}
-    for chunk in html.split('<li><div class="group flex items-stretch')[1:]:
-        chunk = chunk[:6000]
-        s = re.search(r'href="/stats/overwatch/heroes/([a-z0-9-]+)"', chunk)
-        r = re.search(r'leading-none[^"]*">([+-]?[\d.]+)</span>', chunk)
-        if s and r and s.group(1) not in out:
-            out[s.group(1)] = float(r.group(1))
+    # CSS class tokens can be inserted or reordered (e.g. flex-wrap).
+    # Restrict extraction to the current row and its hero link, not adjacent rows.
+    for row in re.finditer(r'<li\b[^>]*>\s*<div\b[^>]*\bclass="([^"]*)"[^>]*>(.*?)</li\s*>', html, re.S):
+        if not {"group", "flex", "items-stretch"}.issubset(row[1].split()):
+            continue
+        hero = re.search(r'<a\b[^>]*\bhref="/stats/overwatch/heroes/([a-z0-9-]+)"[^>]*>(.*?)</a\s*>', row[2], re.S)
+        if not hero:
+            continue
+        for score in re.finditer(r'<span\b[^>]*\bclass="([^"]*)"[^>]*>\s*([+-]?\d+(?:\.\d+)?)\s*</span\s*>', hero[2]):
+            if "leading-none" in score[1].split():
+                out.setdefault(hero[1], float(score[2]))
+                break
     return out
 
 
