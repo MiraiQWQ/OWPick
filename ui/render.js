@@ -75,7 +75,7 @@ function reasonChips(r, maxEach=99){
     .sort((a,b)=>Math.abs(ev(b[0]).raw)-Math.abs(ev(a[0]).raw)).slice(0, Math.min(2,maxEach));
   const sg = r.syn.filter(p=>Math.abs(p[1])>=0.8).sort((a,b)=>b[1]-a[1]);
   const out = [];
-  if(r.mapOpening) out.push('<span class="chip good">本图胜率 +'+r.mb.toFixed(1)+' 个百分点</span>');
+  if(r.mapOpening) out.push('<span class="chip good">'+(r.confirmed?'双重支持':'仅统计')+' · 本图胜率 +'+r.mb.toFixed(1)+' 个百分点</span>');
   else if(r.mb) out.push(`<span class="chip map ${r.mb<0?'neg':''}" title="这个英雄在本图的胜率比它平时${r.mb>0?'高':'低'} ${Math.abs(r.mb).toFixed(1)} 个百分点（已按场次打折），辅助原值 ${fmt(r.mb*D.MAP_W)}">本图胜率 ${fmt(r.mb)}%</span>`);
   if(Math.abs(r.tb) >= 1.5) out.push(`<span class="chip ${r.tb>0?'good':'bad'}" title="这个英雄当前版本的整体胜率 ${r.st.wr.toFixed(1)}%，比 50% ${r.tb>0?'高':'低'} ${Math.abs(r.tb).toFixed(1)} 个百分点，辅助原值 ${fmt(r.tb*R.TIER_W)}">版本${r.tb>0?'强势':'弱势'} ${fmt(r.tb)}%</span>`);
   if(Math.abs(r.se) >= 0.3 && r.sm >= 0){
@@ -89,10 +89,10 @@ function reasonChips(r, maxEach=99){
     if(list.length) out.push('<span class="small muted">'+label+'</span>' + list.map(p=>chip(p[0],cls,mixed(p)?null:p[1],'',counterTip(ev(p[0])))).join(''));
   }
   for(const label of ['单站参考','两站一致']){
-    const rows=Object.entries(r.reviews||{}).filter(([,v])=>v.label===label);
+    const rows=Object.entries(r.reviews||{}).filter(([,v])=>v.label===label && v.tier>=2);
     if(rows.length) out.unshift('<span class="small muted">'+label+'</span>'+rows.slice(0,maxEach).map(([e,v])=>chip(e,v.score>0?'good':'bad',null,'',(v.score>0?'本方占优':'对手占优')+' · '+v.reason+(v.conflict?' 原始统计方向相反':''))).join(''));
   }
-  if(r.targets?.length) out.unshift('<b class="pos">明确针对 '+r.targets.map(id=>esc(H[id].cn)).join('、')+'</b>');
+  if(r.targets?.length) out.unshift('<b class="pos">明确针对 '+r.targets.map(id=>esc(H[id].cn)+'（'+esc(r.strengths[id])+'）').join('、')+'</b>');
   if(r.targets?.length && r.contextScore) out.push('<span class="small muted" title="地图、版本、熟练度和队友搭配等合并后最多调整 0.45 分">辅助调整 '+fmt(r.contextScore)+'</span>');
   if(r.experience){
     const detail=Object.entries(r.reviews).filter(([,v])=>v.score).map(([e,v])=>H[e].cn+' · '+v.label+' '+fmt(v.score)).join(' / ');
@@ -148,25 +148,30 @@ function renderTeam(el, team, opts={}){
 /* ---------- 推荐列表 ---------- */
 /** res = OW.recommend.recList() 的结果 */
 function reviewHtml(id){
-  const groups = {good:[],bad:[],singleGood:[],singleBad:[],split:[],stale:[],unknown:[]};
-  for(const h of D.HEROES) if(h.id!==id) groups[OW.review.status(id,h.id)].push(h.id);
-  const labels = {good:'两站看好本英雄',bad:'两站看好对手',singleGood:'单站看好本英雄',singleBad:'单站看好对手',split:'两站有分歧',stale:'补丁后待复核',unknown:'无明确经验方向 · 参考实战'};
+  const groups={hard:[],strong:[],danger:[],weak:[],split:[],stale:[],unknown:[]};
+  for(const h of D.HEROES) if(h.id!==id){
+    const p=OW.review.pair(id,h.id), state=OW.review.status(id,h.id);
+    const key=p.clear ? (p.review.tier===3?'hard':'strong') :
+      OW.review.pair(h.id,id).clear?'danger':p.review?.tier?'weak':state;
+    groups[key].push(h.id);
+  }
+  const labels={hard:'明显硬克',strong:'较强克制',danger:'对手明显占优',weak:'轻微或条件性优势 · 仅供参考',split:'两站有分歧',stale:'补丁后待复核',unknown:'无明确克制 · 参考实战'};
   return '<section class="hc-sec"><h3>对位经验 <span class="sub">CounterPickGG × OW Counters</span></h3>'
     + '<p class="small muted">正分对本英雄有利，负分对对手有利。悬停查看依据。核对日期 '+OW.review.date+'</p>'
     + Object.entries(groups).filter(([,ids])=>ids.length).map(([key,ids])=>{
       const title=labels[key]+' · '+ids.length;
       const chips='<div class="chips">'+ids.map(e=>{
         const p=OW.review.pair(id,e);
-        const why=[p.review?.reason,p.review?.conflict?'原始统计方向相反':'',counterTip(p.ev && {...p.ev,score:p.stat})].filter(Boolean).join(' · ');
-        return chip(e,['good','bad'].includes(key)?key:'',p.score,'',why);
+        const why=[p.strength,p.review?.label,p.review?.effect,p.review?.reason,p.review?.conflict?'原始统计方向相反':'',counterTip(p.ev && {...p.ev,score:p.stat})].filter(Boolean).join(' · ');
+        return chip(e,key==='danger'?'bad':['hard','strong'].includes(key)?'good':'',p.score,'',why);
       }).join(' ')+'</div>';
-      return key==='unknown' ? '<details><summary>'+title+'</summary>'+chips+'</details>' : '<div class="small">'+title+'</div>'+chips;
+      return ['weak','unknown'].includes(key) ? '<details><summary>'+title+'</summary>'+chips+'</details>' : '<div class="small">'+title+'</div>'+chips;
     }).join('')+'</section>';
 }
 ui.reviewHtml = reviewHtml;
 function recRowsHtml(res, limit=8){
   const DATA = D.DATA;
-  const advice = res.ctx?.opening ? null : R.rankAdvice(res.rows);
+  const advice = res.ctx?.opening ? null : R.rankAdvice(res.rows.slice(0,limit));
   function group(label,items,format){
     if(!items.length) return '';
     return '<div class="small">'+label+'</div>'+items.slice(0,3).map(format).join('')
@@ -178,7 +183,7 @@ function recRowsHtml(res, limit=8){
   const note = advice ? '<div class="small warn">'+esc(advice.notice)+'</div>'
     + group('经验参考 · CounterPickGG 与 OW Counters',advice.tips,t=>'<div class="small"><b>'+esc(t.hero)+' 对 '+esc(t.enemy)+'</b> '+esc(t.reason)
         +(t.conflict?'（全段位统计方向相反）':'')+'</div>')
-    + group('单站参考 · 权重较低',advice.singles,t=>'<div class="small">'+esc(t.hero)+' 对 '+esc(t.enemy)+(t.conflict?'（统计方向相反）':'')+' '+esc(t.reason)+'</div>')
+    + group('单站参考 · 有机制或交火证据',advice.singles,t=>'<div class="small">'+esc(t.hero)+' 对 '+esc(t.enemy)+(t.conflict?'（统计方向相反）':'')+' '+esc(t.reason)+'</div>')
     + group('两站有分歧 · 参考实战和机制',advice.disagreements,t=>'<div class="small">'+esc(t.hero)+' 对 '+esc(t.enemy)+' · '+esc(t.reason)+'</div>')
     + (!advice.tips.length && !advice.singles.length && !advice.disagreements.length ? '<div class="small muted">暂无明确经验优势，请参考实战统计。</div>' : '') : '';
   return note + (res.rows.slice(0, limit).map((r,i)=>{
@@ -264,7 +269,7 @@ function drawShot(c, maxW=900){
 const PREFS = [
   ['excl', '排除我方已选英雄', '队友已经选了的英雄不出现在推荐里'],
   ['fill', '优先补齐我方空位', '我方还有空位时，把缺的职业排在前面；已经满员的职业排到后面'],
-  ['mapOn', '参考地图胜率', '5v5 开局只推荐本图胜率提高至少 1 个百分点的英雄。识别对手后以克制为主。'],
+  ['mapOn', '参考地图胜率', '5v5 开局有第二来源支持时要求提升至少 1 个百分点，否则至少 2 个百分点。识别对手后以克制为主。'],
   ['mapAuto', '截图认地图', '读截图右上角的“模式 | 地图名”，自动选上地图。第一次要下载文字识别组件（几 MB），之后会缓存'],
   ['poolOnly', '只看我的英雄池', '推荐和换人建议只在你的英雄池里挑'],
   ['famOn', '参考我的熟练度', '按常用程度计算辅助原值，最常玩的 +4 分，玩得少的按比例少加；手动加入英雄池、还没记录的 +2.4'],

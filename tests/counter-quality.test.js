@@ -40,7 +40,7 @@ test('enhanced data: duel opponent share 8% vs raw counter +2.7 is a mixed signa
   const real=D.counterEvidence('winston','ashe');assert.equal(real.kind,'duel');assert.equal(real.score,6.1);
   const low=D.counterEvidence('ashe','hanzo');assert.equal(low.kind,'unclear');assert.equal(low.score,2);
   setLineup({ally:['ashe'],enemy:['mercy','winston'],me:0});
-  const row=R.evalHero('ashe',R.recCtx()); assert.ok(Math.abs(row.counter+.6)<1e-9); assert.ok(R.evalHero('ashe',{...R.recCtx(),enemies:['mercy']}).score>0);
+  const row=R.evalHero('ashe',R.recCtx()); assert.ok(Math.abs(row.counter+.375)<1e-9); assert.ok(R.evalHero('ashe',{...R.recCtx(),enemies:['mercy']}).score>0);
   assert.equal(row.partEvidence.mercy.kind,'mixed');
 });
 test('6v6 evidence stays aligned to selected matrix, missing pair falls back to 5v5',()=>{

@@ -156,7 +156,7 @@ function render(d){
     return done();
   }
   // 开局推荐：对面还没定，按地图和队友挑
-  if(s.mapOpening) body.append(el('div','open','开局推荐 · 本图胜率提升至少 1 个百分点'));
+  if(s.mapOpening) body.append(el('div','open','开局推荐 · 双重支持 ≥1 点，仅统计 ≥2 点'));
   else if(s.opening) body.append(el('div', 'open', '开局推荐 · ' + s.opening + (full ? '，先按地图和队友挑，对面定了再按一次' : '')));
   // 换人建议
   if(s.me && s.swap){
@@ -186,7 +186,7 @@ function render(d){
     row.append(el('span', 'rk', String(i + 1)), nm, el('span', 'sc ' + (p.score >= 0 ? 'pos' : 'neg'), fmt(p.score)));
     if(full){
       const why = el('div', 'why');
-      if(p.targets?.length) why.append(el('span','g','针对 '+p.targets.join('、')));
+      if(p.targets?.length) why.append(el('span','g','针对 '+(p.targetLabels||p.targets).join('、')));
       if(p.good.length){ if(why.childNodes.length) why.append(' · '); why.append('对拼优 '); why.append(el('span', 'g', p.good.join('、'))); }
       if(p.bad.length){ if(why.childNodes.length) why.append(' · '); why.append('对拼劣 '); why.append(el('span', 'b', p.bad.join('、'))); }
       if(p.statsGood?.length){ if(why.childNodes.length) why.append(' · '); why.append('统计优 '); why.append(el('span', 'g', p.statsGood.join('、'))); }
@@ -195,7 +195,7 @@ function render(d){
       if(p.sources?.length){ if(why.childNodes.length) why.append(' · '); why.append(p.sources.slice(0,2).join('、')); }
       if(p.experience){ if(why.childNodes.length) why.append(' · '); why.append('经验 '+(p.experience>0?'+':'')+p.experience.toFixed(1)); }
       if(p.mechanics?.length){ if(why.childNodes.length) why.append(' · '); why.append(p.mechanicOnly?'仅机制参考 ':'机制参考 '); for(const m of p.mechanics){ const e=el('span',m.positive?'g':'b',(m.positive?'优 ':'劣 ')+m.cn+' '); e.title=m.reason+' · '+m.reviewed; why.append(e); } }
-      if(p.map){ if(why.childNodes.length) why.append(' · '); why.append('本图胜率 ' + fmt(p.map) + ' 个百分点'); }
+      if(p.map){ if(why.childNodes.length) why.append(' · '); why.append((s.mapOpening?(p.confirmed?'双重支持 · ':'仅统计 · '):'')+'本图胜率 ' + fmt(p.map) + ' 个百分点'); }
       if(p.duo){ if(why.childNodes.length) why.append(' · '); why.append('双坦 '); why.append(el('span', p.duo.v > 0 ? 'g' : 'b', p.duo.mates.join('、') + ' ' + fmt(p.duo.v))); }
       if(s.opening && p.syn && p.syn.length){ if(why.childNodes.length) why.append(' · '); why.append('搭 '); why.append(el('span', 'g', p.syn.join('、'))); }
       if(s.opening && p.fit){ if(why.childNodes.length) why.append(' · '); why.append('合队友' + p.fit); }

@@ -21,14 +21,14 @@ test('mechanics: conditional sightline for Ashe vs Mercy, and raw contradictory 
   assert.equal(D.counterEvidence('mercy','ashe').raw,2.7);assert.equal(D.counterEvidence('mercy','ashe').kind,'mixed');
   setLineup({enemy:['dva']});
   const row=R.evalHero('zarya',R.recCtx());
-  assert.ok(Math.abs(row.counter+.6)<1e-9);assert.ok(row.score>0);
+  assert.ok(Math.abs(row.counter+.375)<1e-9);assert.ok(row.score>0);
   assert.equal(row.partEvidence.dva.raw,-4);assert.equal(row.statKnown,1);assert.equal(row.known,1);
 });
 test('mechanics only: recommendations display explicit qualitative evidence without creating stats',()=>{
   const {D,R,setLineup}=make();
   setLineup({ally:['zarya'],enemy:['dva'],me:0});
   const row=R.evalHero('zarya',R.recCtx()), p=plain(R.deskSummary(8)).picks.find(p=>p.cn==='zarya');
-  assert.equal(row.statKnown,0);assert.equal(row.counter,0);assert.equal(row.parts.length,0);assert.equal(row.mechanic,0);assert.ok(Math.abs(row.experience-3.15)<1e-9);
+  assert.equal(row.statKnown,0);assert.equal(row.counter,0);assert.equal(row.parts.length,0);assert.equal(row.mechanic,0);assert.ok(Math.abs(row.experience-4.125)<1e-9);
   assert.equal(row.known,1);assert.equal(p.mechanicOnly,false);assert.ok(p.sources.length);assert.equal(p.mechanics[0].kind,'技能交互');
   assert.equal(D.counterEvidence('zarya','dva'),null);
   assert.equal(R.matchup().win,50,'mechanical weights never used as calibrated win percentage');
@@ -37,7 +37,7 @@ test('mechanical score cap and future balance patch suspend the pair without fab
   const {D,R,setLineup}=make({patches:{dva:[{p:'test',d:'2027-01-01',m:'5v5',k:'balance',g:[]}]}});
   assert.equal(D.mechanicalEvidence('zarya','dva').stale,true);assert.equal(D.mechanicalEvidence('zarya','dva').score,0);
   setLineup({enemy:['genji','genji','genji','genji','genji']});
-  const row=R.evalHero('zarya',R.recCtx());assert.equal(row.mechanic,0);assert.equal(row.experience,10.5);
+  const row=R.evalHero('zarya',R.recCtx());assert.equal(row.mechanic,0);assert.equal(row.experience,10);
   setLineup({enemy:['dva']});
   assert.equal(R.evalHero('zarya',R.recCtx()).known,0);
 });
@@ -49,7 +49,7 @@ test('宗师及以上的双站经验与全段位统计分开，保留冲突提�
   D.setRank(7);
   const advice=R.rankAdvice(R.recList().rows);
   assert.match(advice.notice,/全段位/);
-  assert.equal(advice.tips.length,3);
+  assert.equal(advice.tips.length,2);
   assert.ok(advice.tips.find(t=>t.hero==='zarya').conflict);
   assert.ok(R.deskSummary().rankAdvice);
   run('ui/render.js');
@@ -75,7 +75,8 @@ test('宗师经验排除过期机制、未核对对位和空英雄池',()=>{
   setLineup({enemy:['dva','genji']});
   const tips=R.rankAdvice(R.recList().rows).tips;
   assert.ok(!tips.some(t=>t.enemy==='dva'));
-  assert.ok(tips.some(t=>t.hero==='mei' && t.enemy==='genji'));
+  assert.ok(!tips.some(t=>t.hero==='mei' && t.enemy==='genji'));
+  assert.ok(tips.some(t=>t.hero==='zarya' && t.enemy==='genji'));
   setLineup({enemy:['mercy']});
   const mercy=R.rankAdvice(R.recList().rows);
   assert.ok(!mercy.tips.some(t=>t.hero==='winston'));

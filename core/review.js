@@ -148,40 +148,176 @@
     if([a,b].some(id=>D.modePatches(id).some(p=>p.k==='balance' && p.d>date))) return 'stale';
     return result;
   }
-  // 两站决定经验方向，技能理由与经验只取一次，统计最后微调。
+  // 仅存跨源核对后的分档，不复制原始评分。任一方仅给微弱优势时取保守档。
+  const mild = new Set('ana|bastion ana|reinhardt anran|ana anran|emre anran|illari ashe|cassidy ashe|junkrat ashe|moira ashe|reaper ashe|soldier-76 ashe|symmetra ashe|torbjorn baptiste|pharah bastion|brigitte bastion|domina bastion|orisa brigitte|genji brigitte|reaper brigitte|wrecking-ball cassidy|anran cassidy|lucio cassidy|mercy cassidy|sierra cassidy|vendetta cassidy|zarya dmon|anran dmon|kiriko dmon|moira dmon|widowmaker doctrine|ramattra doctrine|roadhog domina|doomfist domina|genji doomfist|ashe dva|baptiste dva|echo dva|hazard dva|illari dva|juno dva|kiriko dva|lifeweaver dva|mercy dva|orisa dva|shion dva|soldier-76 dva|torbjorn dva|venture echo|dmon echo|doomfist echo|mizuki echo|ramattra echo|symmetra echo|vendetta emre|bastion emre|jetpack-cat emre|pharah freja|brigitte freja|pharah genji|baptiste genji|emre genji|freja genji|illari genji|kiriko genji|mizuki genji|sierra genji|sojourn genji|wuyang hanzo|bastion hanzo|cassidy hanzo|mizuki hanzo|sombra hanzo|zarya hazard|genji hazard|widowmaker illari|echo illari|pharah jetpack-cat|dmon jetpack-cat|reinhardt junker-queen|winston junkrat|shion junkrat|tracer junkrat|vendetta juno|jetpack-cat juno|mei kiriko|mei kiriko|roadhog lifeweaver|roadhog lifeweaver|zarya lucio|doctrine mauga|ramattra mei|dva mei|genji mei|junker-queen mei|shion mei|venture mizuki|junkrat mizuki|mauga moira|dva moira|sierra moira|sigma moira|sombra orisa|ramattra pharah|mizuki pharah|torbjorn ramattra|dva ramattra|winston reaper|anran reaper|orisa reinhardt|cassidy reinhardt|hazard reinhardt|venture roadhog|moira shion|widowmaker sierra|echo sierra|mauga sierra|pharah sigma|bastion sigma|junkrat sigma|mauga sojourn|cassidy sojourn|mauga soldier-76|lucio soldier-76|sierra soldier-76|zarya sombra|ana sombra|bastion sombra|doctrine sombra|emre sombra|junker-queen sombra|lifeweaver sombra|sigma sombra|widowmaker sombra|wrecking-ball sombra|zenyatta symmetra|wrecking-ball torbjorn|dmon torbjorn|lucio torbjorn|reinhardt tracer|ashe tracer|hanzo tracer|juno tracer|kiriko tracer|lifeweaver tracer|sigma tracer|sojourn tracer|sombra vendetta|doctrine vendetta|domina vendetta|emre vendetta|kiriko vendetta|lifeweaver venture|emre venture|widowmaker widowmaker|emre widowmaker|freja widowmaker|hanzo widowmaker|illari widowmaker|jetpack-cat widowmaker|junker-queen widowmaker|juno widowmaker|mei widowmaker|mizuki widowmaker|sierra widowmaker|sojourn winston|anran winston|lucio winston|soldier-76 winston|sombra wrecking-ball|anran wrecking-ball|ashe wrecking-ball|genji wrecking-ball|hanzo wrecking-ball|mercy wrecking-ball|sojourn wrecking-ball|wuyang wuyang|symmetra'.split(' '));
+  const hard = new Set('ana|mauga bastion|winston cassidy|pharah dva|freja moira|genji orisa|doomfist pharah|brigitte pharah|reaper pharah|reinhardt pharah|vendetta soldier-76|pharah winston|ana winston|genji winston|widowmaker wrecking-ball|widowmaker zarya|dva zenyatta|orisa'.split(' '));
+  const mapSupport = {
+  "ilios": [
+    "brigitte",
+    "hazard",
+    "jetpack-cat",
+    "lucio",
+    "pharah",
+    "roadhog"
+  ],
+  "antarctic-peninsula": [
+    "cassidy",
+    "kiriko",
+    "zarya"
+  ],
+  "nepal": [
+    "hazard",
+    "jetpack-cat",
+    "symmetra"
+  ],
+  "lijiang-tower": [
+    "jetpack-cat",
+    "lucio",
+    "pharah",
+    "symmetra"
+  ],
+  "oasis": [
+    "cassidy",
+    "zarya"
+  ],
+  "samoa": [
+    "junker-queen",
+    "mauga"
+  ],
+  "busan": [
+    "dmon",
+    "mauga"
+  ],
+  "havana": [
+    "ashe",
+    "widowmaker",
+    "zenyatta"
+  ],
+  "dorado": [
+    "doomfist"
+  ],
+  "grimsvotn": [
+    "ana",
+    "hanzo",
+    "junkrat"
+  ],
+  "junkertown": [
+    "lifeweaver"
+  ],
+  "circuit-royal": [
+    "ashe",
+    "bastion",
+    "domina",
+    "sierra",
+    "sigma",
+    "zenyatta"
+  ],
+  "watchpoint-gibraltar": [
+    "ashe",
+    "winston"
+  ],
+  "rialto": [
+    "domina",
+    "mei"
+  ],
+  "numbani": [
+    "juno"
+  ],
+  "kings-row": [
+    "ana",
+    "widowmaker",
+    "wrecking-ball"
+  ],
+  "hollywood": [
+    "genji"
+  ],
+  "paraiso": [
+    "baptiste",
+    "torbjorn"
+  ],
+  "eichenwalde": [
+    "junkrat",
+    "reinhardt",
+    "torbjorn"
+  ],
+  "neon-junction": [
+    "mizuki"
+  ],
+  "colosseo": [
+    "anran",
+    "doomfist",
+    "lucio",
+    "sombra",
+    "tracer"
+  ],
+  "new-queen-street": [
+    "shion",
+    "soldier-76",
+    "tracer"
+  ],
+  "runasapi": [
+    "soldier-76"
+  ],
+  "new-junk-city": [
+    "anran",
+    "junker-queen"
+  ],
+  "aatlis": [
+    "brigitte",
+    "dmon",
+    "junker-queen",
+    "mauga",
+    "shion",
+    "vendetta"
+  ]
+};
+  const mapConfirmed=(map,id)=>mapSupport[map]?.includes(id)===true &&
+    !window.OW.data.modePatches(id).some(p=>p.k==='balance' && p.d>date);
   const neutralBelow=.5;
+  // 仅对已逐项复核的战术条件注明类型，不能由职业或关键词推断。
+  const tactics={
+    'pharah|venture':['输出压制','留在探奇的有效射程外，注意低顶通道和落地补充燃料的时机。'],
+    'sombra|baptiste':['机制克制','留技能处理维生力场，确认装置位置再出手。优势主要来自破坏保人手段。'],
+    'vendetta|emre':['输出压制','需要先接近并挡住正面火力。对方拉开距离时优势很有限。'],
+    'widowmaker|mei':['输出压制','依赖长枪线。美可以用冰墙封住视野，近距离不能照搬这个判断。'],
+    'wrecking-ball|ashe':['环境干扰','可把艾什挤出高台并逼她交位移，队友能跟进才容易转化为击杀。']
+  };
   function assess(a,b,ev=window.OW.data.counterEvidence(a,b),me=window.OW.data.mechanicalEvidence(a,b)){
     const state=status(a,b);
     if(state==='unknown'||state==='stale') return null;
     const rule=me && !me.stale ? me : null;
     const stats=!ev ? '暂无对位统计' : ev.kind==='mixed' ? '仅有团战关联' :
-      Math.abs(ev.score)<neutralBelow ? '统计差异很小，按中性处理' : '统计偏向'+(ev.score>0?'本方':'对手');
-    const why=rule ? '机制'+(rule.direction>0?'偏向本方':'偏向对手')+' · '+rule.reason : (conditions.get([a,b].sort().join('|'))||'');
+      Math.abs(ev.score)<neutralBelow ? '统计差异很小' : '统计偏向'+(ev.score>0?'本方':'对手');
+    const hint=conditions.get([a,b].sort().join('|'))||'';
+    const why=rule ? '机制'+(rule.direction>0?'偏向本方':'偏向对手')+' · '+rule.reason : hint;
     if(state==='split') return {state,score:0,label:'两站分歧',reason:[stats,why].filter(Boolean).join('，')};
-    const low=state.startsWith('single');
     const direction=state==='good'||state==='singleGood'?1:-1;
-    const conflict=!!ev && ev.raw*direction<0;
-    const score=direction*(low ? 1 : 2.1);
-    return {state,score,conflict,label:low?'单站参考':'两站一致',reason:why};
+    const key=direction>0?a+'|'+b:b+'|'+a;
+    const tier=mild.has(key)?1:hard.has(key)?3:2;
+    const effect=tactics[key]?.[0] || (rule?.kind==='技能交互'?'机制克制':
+      ['wrecking-ball|ashe','winston|ashe','winston|widowmaker'].includes(key)?'环境干扰':
+      rule?.kind==='位置依赖'?'输出压制':'');
+    const score=direction*[0,.9,2,2.75][tier];
+    return {state,tier,score,effect,conflict:!!ev && ev.raw*direction<0,
+      label:state.startsWith('single')?'单站参考':'两站一致',reason:tactics[key]?.[1]||why};
   }
   function pair(a,b){
     const D=window.OW.data, ev=D.counterEvidence(a,b), me=D.mechanicalEvidence(a,b);
-    const review=assess(a,b,ev,me);
-    const base=review?.score??0, rule=me?.score??0;
-    // 有方向时只保留超出经验值的同向机制分。方向冲突不作双重判断。
-    const mechanic=!base ? rule : rule*base>0 ? Math.sign(rule)*Math.max(0,Math.abs(rule)-Math.abs(base)) : 0;
+    const review=assess(a,b,ev,me), rule=me?.score??0;
+    const base=review?.score??0;
+    // 机制解释适用条件，不重复累加。同向强度与来源数量分开。
+    const mechanic=base?0:rule;
     const primary=base+mechanic;
-    const limit=primary ? Math.min(.4,Math.abs(primary)/2) : ev?.duel!=null ? .8 : Infinity;
-    // 只过滤缺少经验和机制支持的微弱统计倾向，不改变有依据的对位。
+    const limit=primary ? .25 : ev?.duel!=null ? .8 : Infinity;
     const stat=ev && (primary || Math.abs(ev.score)>=neutralBelow)
       ? Math.max(-limit,Math.min(limit,ev.score)) : 0;
-    const score=ev || primary ? primary+stat : null;
-    // 纯统计、仅有一条普通评价、两站分歧均不能单独触发推荐。
-    const clear=score>=1 && review?.state!=='split' && (
-      review?.state==='good' || rule>0 ||
-      (review?.state==='singleGood' && ev?.kind==='duel' && stat>=.3)
-    );
-    return {ev,me,review,mechanic,experience:base,stat,score,clear};
+    const score=ev || primary ? Math.round((primary+stat)*100)/100 : null;
+    const corroborated=rule>0 || (ev?.kind==='duel' && ev.score>=.5);
+    const clear=score>=1.5 && review?.tier>=2 && rule>=0 &&
+      (review.state==='good'||(review.state==='singleGood' && corroborated));
+    const strength=review?.tier===3?'明显硬克':review?.tier===2?'较强克制':
+      primary?'轻微优势':review?.state==='split'?'两站分歧':'无明确克制';
+    return {ev,me,review,mechanic,experience:base,stat,score,clear,strength};
   }
-  window.OW.review = {date,status,assess,pair};
+  window.OW.review = {date,status,assess,pair,mapConfirmed};
 })();

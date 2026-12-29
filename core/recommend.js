@@ -90,9 +90,9 @@ function rankAdvice(rows){
   for(const row of rows){
     if(cfg.poolOnly && !Hs.inPool(row.h.id)) continue;
     for(const [enemy,r] of Object.entries(row.reviews)){
-      const pair = {hero:row.h.cn,enemy:H[enemy].cn,reason:r.reason,conflict:r.conflict};
+      const pair = {hero:row.h.cn,enemy:H[enemy].cn,reason:[row.strengths[enemy],r.reason].filter(Boolean).join(" · "),conflict:r.conflict};
       if(r.state==='split') disagreements.push(pair);
-      if(r.state==='good') tips.push(pair);
+      if(r.state==='good' && row.targets.includes(enemy)) tips.push(pair);
       if(r.state==='singleGood' && row.targets.includes(enemy)) singles.push(pair);
     }
   }
@@ -100,12 +100,15 @@ function rankAdvice(rows){
 }
 const M=(a,b)=>OW.review.pair(a,b).score;
 function evalHero(id, ctx){
-  const reviews = {}, targets=[]; let experience = 0;
+  const reviews = {}, targets=[], strengths={}; let experience = 0;
   let counter = 0, known = 0, statKnown = 0, mechanic = 0, sy = 0; const parts = [], syn = [], partEvidence = {}, mechanics = [];
   for(const e of ctx.enemies){
     const pair=OW.review.pair(id,e);
     const {ev,me,review,stat}=pair, w=roleW(e);
-    if(pair.clear && !targets.includes(e)) targets.push(e);
+    if(pair.clear && !targets.includes(e)){
+      targets.push(e);
+      strengths[e]=pair.strength+(review?.effect?' · '+review.effect:'');
+    }
     if(ev){ counter+=stat*w; statKnown++; parts.push([e,stat]); partEvidence[e]={...ev,score:stat}; }
     if(me){ mechanics.push([e,me]); mechanic+=pair.mechanic*w; }
     if(review){ reviews[e]=review; experience+=pair.experience*w; }
@@ -127,19 +130,23 @@ function evalHero(id, ctx){
   const matchupScore=counter+mechanic+experience;
   const contextRaw=mb*MAP_W + sy*SYN_W + tb*TIER_W + se*STYLE_W + fb + db*DUO_W + af*FIT_W;
   // 有对手时，辅助项只能微调排序。即使两边取极值，也不能抹平一分对位差。
+  const confirmed=ctx.mapOpening && mb>=OPEN_MAP_MIN && OW.review.mapConfirmed(curMap().id,id);
   const extra=contextRaw-mb*MAP_W;
   // 地图提升每档相差 0.1 个百分点。非地图因素只用于同档排序。
   const contextScore=ctx.mapOpening ? mb*MAP_W + .1*extra/(3+Math.abs(extra))
     : ctx.opening ? contextRaw : .45*contextRaw/(3+Math.abs(contextRaw));
-  return {h:H[id], mapOpening:ctx.mapOpening, targets, matchupScore, contextScore, contextRaw, reviews, experience, score: matchupScore+contextScore, counter, known, statKnown, mechanic, mechanics, parts, partEvidence, mb, sy, syn, tb, se, st, fb, duo, db, af,
+  return {h:H[id], mapOpening:ctx.mapOpening, confirmed, targets, strengths, matchupScore, contextScore, contextRaw, reviews, experience, score: matchupScore+contextScore, counter, known, statKnown, mechanic, mechanics, parts, partEvidence, mb, sy, syn, tb, se, st, fb, duo, db, af,
     sm: hs ? ctx.eStyle.main : -1, am: ah ? ctx.aStyle.main : -1};
 }
 /** 推荐列表：按职业筛选（cfg.role）、排除队友（cfg.excl）、只看英雄池、缺的职业优先（cfg.fill）。
    返回 {ctx, enemies, mine, cands: 候选英雄, rows: 排好序的 evalHero 结果, needs, lack: ['坦克 1', …]} */
 // 地图、熟练度和版本强度只在符合克制条件的候选之间排序。
 function eligible(row,ctx){
-  if(ctx.mapOpening) return row.mb>=OPEN_MAP_MIN;
+  if(ctx.mapOpening) return row.confirmed || row.mb>=2;
   return !!ctx.opening || (row.targets.length>0 && row.matchupScore>=1);
+}
+function comparePicks(a,b){
+  return Number(b.confirmed)-Number(a.confirmed) || b.score-a.score;
 }
 function recList(){
   const ctx = recCtx(), enemies = ctx.enemies, mine = myHero();
@@ -155,7 +162,7 @@ function recList(){
   // 5v5 标了自己：固定职责，自己的职业永远排最前面（不因为队友认成同职业就往后排）
   const myRole = mine && !D.is6() ? H[mine].role : '';
   const tier = h => myRole ? (h.role === myRole ? 0 : 1) : !needs ? 0 : needs[h.role] > 0 ? 0 : needs[h.role] === 0 ? 1 : 2;
-  rows.sort((a,b)=>tier(a.h)-tier(b.h) || b.score-a.score);
+  rows.sort((a,b)=>tier(a.h)-tier(b.h) || comparePicks(a,b));
   const lack = needs ? ROLE_ORDER.filter(r=>needs[r]>0).map(r=>`${ROLE_CN[r]} ${needs[r]}`) : [];
   return {ctx, enemies, mine, cands, rows, needs, lack};
 }
@@ -168,7 +175,7 @@ function openingText(op){
 }
 function recSubText(res){
   const state = st8();
-  if(res.ctx?.mapOpening) return '开局推荐 · '+curMap().cn+' · 本图胜率比英雄自身平均高至少 '+OPEN_MAP_MIN+' 个百分点';
+  if(res.ctx?.mapOpening) return '开局推荐 · '+curMap().cn+' · 双重支持优先（提升 ≥1 个百分点），仅统计需 ≥2 个百分点';
   if(res.ctx && res.ctx.opening) return `开局推荐：${openingText(res.ctx.opening)}，先按地图和队友挑，不看克制` + useMapText() + (Hs.poolOn() ? ' · 只看英雄池' : '')
     + (res.lack.length ? ` · ${state.me>=0 ? '除你以外还缺' : '我方还缺'} ${res.lack.join('、')}` : '');
   return `仅列明显克制 · 对面 ${res.enemies.length} 人` + (res.enemies.some(e=>H[e].role==='tank') ? ` · 对面坦克 ×${tankW()}` : '') + useMapText() + (Hs.poolOn() ? ' · 只看英雄池' : '')
@@ -205,7 +212,7 @@ function swapPlan(ctx){
   const {roles, over} = pickRoles(mine, cfg.fill ? allyNeeds() : null);
   const cur = evalHero(mine, ctx);
   const alts = HEROES.filter(h=>roles.includes(h.role) && h.id!==mine && !taken.has(h.id) && (!cfg.poolOnly || Hs.inPool(h.id)))
-    .map(h=>evalHero(h.id, ctx)).filter(r=>eligible(r,ctx)).sort((a,b)=>b.score-a.score).slice(0,3);
+    .map(h=>evalHero(h.id, ctx)).filter(r=>eligible(r,ctx)).sort(comparePicks).slice(0,3);
   const best = alts[0], diff = best ? best.score - cur.score : 0;
   const kind = over ? (best ? 'go' : 'none') : !cur.known ? 'nodata' : !best ? 'none' : diff >= SWAP_MIN ? 'go' : diff > 0 ? 'close' : 'stay';
   return {mine, role, cur, alts, best, diff, kind, over, roles, opening:!!ctx.opening, mapOpening:ctx.mapOpening,
@@ -356,11 +363,11 @@ function deskSummary(n=3){
   const base = HEROES.filter(h=>(!roles || roles.includes(h.role)) && !taken.has(h.id));
   const mineIds = base.filter(h=>Hs.inPool(h.id));
   const usePool = !!cfg.poolOnly || mineIds.length >= 2;
-  const rows = (usePool ? mineIds : base).map(h=>evalHero(h.id, ctx)).filter(r=>eligible(r,ctx)).sort((a,b)=>b.score-a.score);
+  const rows = (usePool ? mineIds : base).map(h=>evalHero(h.id, ctx)).filter(r=>eligible(r,ctx)).sort(comparePicks);
   const names = list => list.map(p=>H[p[0]].cn);
   const picks = rows.slice(0, n).map(r=>{
     const st = heroStat(r.h.id);
-    return {cn:r.h.cn, targets:r.targets.map(id=>H[id].cn), role:r.h.role, score:+r.score.toFixed(1), tier: st && st.t || '', cur: r.h.id === mine,
+    return {cn:r.h.cn, confirmed:r.confirmed, targetLabels:r.targets.map(id=>H[id].cn+'（'+r.strengths[id]+'）'), targets:r.targets.map(id=>H[id].cn), role:r.h.role, score:+r.score.toFixed(1), tier: st && st.t || '', cur: r.h.id === mine,
       games: Hs.famStats().games[r.h.id] || 0, pool: Hs.inPool(r.h.id),
       good: names(r.parts.filter(p=>p[1]>=.3 && r.partEvidence[p[0]].kind==='duel').sort((a,b)=>b[1]-a[1]).slice(0,2)),
       bad: names(r.parts.filter(p=>p[1]<=-.3 && r.partEvidence[p[0]].kind==='duel').sort((a,b)=>a[1]-b[1]).slice(0,1)),
@@ -371,7 +378,7 @@ function deskSummary(n=3){
       mechanics: r.mechanics.filter(p=>!p[1].stale).sort((a,b)=>Math.abs(b[1].score)-Math.abs(a[1].score)).slice(0,2)
         .map(([e,m])=>({cn:H[e].cn, positive:m.direction>0, kind:m.kind, reason:m.reason, reviewed:m.reviewed})),
       experience:r.experience,
-      sources:Object.entries(r.reviews).filter(([,v])=>v.score).map(([e,v])=>v.label+' '+(v.score>0?'优 ':'劣 ')+H[e].cn),
+      sources:Object.entries(r.reviews).filter(([,v])=>v.tier>=2).map(([e,v])=>v.label+' '+(v.score>0?'优 ':'劣 ')+H[e].cn),
       mechanicOnly: !r.statKnown && !r.experience && !!r.mechanics.some(p=>!p[1].stale),
       map: r.mb ? +r.mb.toFixed(1) : 0,
       duo: r.duo.length && Math.abs(r.db) >= 0.5 ? {mates: r.duo.map(p=>H[p[0]].cn), v: +r.db.toFixed(1)} : null,
@@ -406,7 +413,7 @@ function deskSummary(n=3){
     mapOpening:ctx.mapOpening, opening: ctx.opening ? openingText(ctx.opening) : '',
     enemies: ctx.enemies.map(e=>({cn:H[e].cn, role:H[e].role})),
     me: mine ? {cn:H[mine].cn, role:H[mine].role, perks: perkBrief(mine)} : null,
-    roleCn: rolesCn(roles), usePool, picks, swap, impact:swapImpact(), rankAdvice:ctx.opening ? null : rankAdvice(rows),
+    roleCn: rolesCn(roles), usePool, picks, swap, impact:swapImpact(), rankAdvice:ctx.opening ? null : rankAdvice(rows.slice(0,n)),
     focus: focus && {cn:focus.cn, hits:focus.hits},
     check: state.ally.concat(state.enemy).filter(OW.session.needsCheck).length,
     famN: Hs.famStats().n,
