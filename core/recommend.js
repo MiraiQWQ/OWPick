@@ -7,7 +7,7 @@
 const OW = window.OW;
 const {cfg, ROLE_CN, ROLE_ORDER} = OW.util;
 const D = OW.data, H = D.H, HEROES = D.HEROES, Hs = OW.history;
-const {M, S, heroStat, heroStyle, teamStyle, styleEdge, mapBonus, mapActive, curMap, MAP_W, MODE_CN, ARCH_CN} = D;
+const {recM: M, counterEvidence, S, heroStat, heroStyle, teamStyle, styleEdge, mapBonus, mapActive, curMap, MAP_W, MODE_CN, ARCH_CN} = D;
 const st8 = () => OW.session.state;
 
 /** 我方阵容各职业还缺几个（5 人 1-2-2，6 人 2-2-2），没有空位时返回 null。
@@ -82,8 +82,8 @@ function recCtx(){
   };
 }
 function evalHero(id, ctx){
-  let counter = 0, known = 0, sy = 0; const parts = [], syn = [];
-  for(const e of ctx.enemies){ const v = M(id, e); if(v!=null){ counter += v*roleW(e); known++; parts.push([e, v]); } }
+  let counter = 0, known = 0, sy = 0; const parts = [], syn = [], partEvidence = {};
+  for(const e of ctx.enemies){ const ev = counterEvidence(id, e); if(ev){ const v=ev.score; counter += v*roleW(e); known++; parts.push([e, v]); partEvidence[e]=ev; } }
   if(ctx.useSyn) for(const a of ctx.mates){ const v = S(id, a); if(v!=null){ sy += v; syn.push([a, v]); } }
   const mb = ctx.useMap ? mapBonus(id) : 0;
   const st = ctx.useTier ? heroStat(id) : null, tb = st ? st.wr - 50 : 0;
@@ -96,7 +96,7 @@ function evalHero(id, ctx){
   // 开局：和队友打法风格合不合（队友风格明显时才算）；开局不看克制，known 记 1，免得被“没有克制数据”筛掉
   const ah = ctx.aStyle && ctx.aStyle.main >= 0 ? heroStyle(id) : null, af = ah ? styleFit(ah, ctx.aStyle.v) : 0;
   if(ctx.opening) known = 1;
-  return {h:H[id], score: counter + mb*MAP_W + sy*SYN_W + tb*TIER_W + se*STYLE_W + fb + db*DUO_W + af*FIT_W, counter, known, parts, mb, sy, syn, tb, se, st, fb, duo, db, af,
+  return {h:H[id], score: counter + mb*MAP_W + sy*SYN_W + tb*TIER_W + se*STYLE_W + fb + db*DUO_W + af*FIT_W, counter, known, parts, partEvidence, mb, sy, syn, tb, se, st, fb, duo, db, af,
     sm: hs ? ctx.eStyle.main : -1, am: ah ? ctx.aStyle.main : -1};
 }
 /** 推荐列表：按职业筛选（cfg.role）、排除队友（cfg.excl）、只看英雄池、缺的职业优先（cfg.fill）。
@@ -191,7 +191,7 @@ function matchup(){
   if(!A.length || !E.length) return null;
   let cs = 0, cw = 0;
   for(const a of A) for(const e of E){ const v = M(a, e); if(v!=null){ const w = roleW(a)*roleW(e); cs += v*w; cw += w; } }
-  const parts = [['克制', cw ? cs/cw*MATCH_K.counter : 0, '我方每个人对敌方每个人的克制分平均（坦克的对位加权）']];
+  const parts = [['对位统计', cw ? cs/cw*MATCH_K.counter : 0, '我方每个人对敌方每个人的降权后对位指数平均（坦克加权，非实测胜率）']];
   // 搭配是队内两两相加：6 人有 15 对、5 人 10 对，按对数折算成 5 人的量级，6v6 不会被放大
   const pairK = 10 / (state.ally.length*(state.ally.length-1)/2);
   if(cfg.synOn && D.hasSyn()) parts.push(['搭配', (teamSynSum(A) - teamSynSum(E))*pairK*MATCH_K.syn, '队内两两搭档加成的合计（按 5 人队的对数折算），我方减敌方']);
@@ -289,8 +289,12 @@ function deskSummary(n=3){
     const st = heroStat(r.h.id);
     return {cn:r.h.cn, role:r.h.role, score:+r.score.toFixed(1), tier: st && st.t || '', cur: r.h.id === mine,
       games: Hs.famStats().games[r.h.id] || 0, pool: Hs.inPool(r.h.id),
-      good: names(r.parts.filter(p=>p[1]>=2).sort((a,b)=>b[1]-a[1]).slice(0,2)),
-      bad: names(r.parts.filter(p=>p[1]<=-2).sort((a,b)=>a[1]-b[1]).slice(0,1)),
+      good: names(r.parts.filter(p=>p[1]>=2 && r.partEvidence[p[0]].kind==='duel').sort((a,b)=>b[1]-a[1]).slice(0,2)),
+      bad: names(r.parts.filter(p=>p[1]<=-2 && r.partEvidence[p[0]].kind==='duel').sort((a,b)=>a[1]-b[1]).slice(0,1)),
+      statsGood: names(r.parts.filter(p=>p[1]>=2 && r.partEvidence[p[0]].kind!=='duel' && r.partEvidence[p[0]].kind!=='mixed').sort((a,b)=>b[1]-a[1]).slice(0,2)),
+      statsBad: names(r.parts.filter(p=>p[1]<=-2 && r.partEvidence[p[0]].kind!=='duel' && r.partEvidence[p[0]].kind!=='mixed').sort((a,b)=>a[1]-b[1]).slice(0,1)),
+      mixed: r.parts.filter(p=>r.partEvidence[p[0]].kind==='mixed' && Math.abs(r.partEvidence[p[0]].raw)>=2)
+        .sort((a,b)=>Math.abs(r.partEvidence[b[0]].raw)-Math.abs(r.partEvidence[a[0]].raw)).slice(0,1).map(p=>H[p[0]].cn + ' ' + (p[1]>=0?'+':'') + p[1].toFixed(1)),
       map: r.mb ? +r.mb.toFixed(1) : 0,
       duo: r.duo.length && Math.abs(r.db) >= 0.5 ? {mates: r.duo.map(p=>H[p[0]].cn), v: +r.db.toFixed(1)} : null,
       // 开局推荐的理由：和哪些队友搭（同队多赢 0.8 个百分点以上）、和队友打法合不合

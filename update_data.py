@@ -3,7 +3,7 @@
 
 - 英雄名单 / 职业：OverFast API (https://overfast-api.tekrop.fr)
 - 克制分数：Counterwatch 对局统计 (https://www.counterwatch.gg/stats/overwatch/counters)
-  分数含义：M[a][b] > 0 表示 a 克 b，0 表示不分上下。matrix 是 5v5，matrix6 是 6v6。
+  分数含义：M[a][b] > 0 表示统计指数占优，不等于直接克制或胜率。matrix 是 5v5，matrix6 是 6v6。
 - 英雄强度：Counterwatch 梯队榜（胜率已向 50% 收缩、出场率、梯队），5v5 和 6v6 各一份。
 
 用法:
@@ -13,6 +13,7 @@
 """
 import argparse
 import datetime
+import html as html_lib
 import json
 import os
 import re
@@ -62,22 +63,40 @@ def norm(s):
     return s.replace("-", "")
 
 
-def parse_counter_page(html):
-    """返回 {英雄slug: 分数}，分数 = 该英雄克制本页英雄的程度。"""
+def parse_counter_details(html):
+    """返回 {slug: (统计指数, [对手占击杀交换比例%, 本页英雄占双方团战死亡比例%, 玩家数] 或 None)}。
+    指数混合经过中心化的对拼与团战数据，原始比例只用于判断方向是否一致，不可直接当胜率。
+    """
     out = {}
-    # CSS class tokens can be inserted or reordered (e.g. flex-wrap).
-    # Restrict extraction to the current row and its hero link, not adjacent rows.
     for row in re.finditer(r'<li\b[^>]*>\s*<div\b[^>]*\bclass="([^"]*)"[^>]*>(.*?)</li\s*>', html, re.S):
         if not {"group", "flex", "items-stretch"}.issubset(row[1].split()):
             continue
-        hero = re.search(r'<a\b[^>]*\bhref="/stats/overwatch/heroes/([a-z0-9-]+)"[^>]*>(.*?)</a\s*>', row[2], re.S)
-        if not hero:
+        hero = re.search(r'<a\b([^>]*\bhref="/stats/overwatch/heroes/([a-z0-9-]+)"[^>]*)>(.*?)</a\s*>', row[2], re.S)
+        if not hero or hero[2] in out:
             continue
-        for score in re.finditer(r'<span\b[^>]*\bclass="([^"]*)"[^>]*>\s*([+-]?\d+(?:\.\d+)?)\s*</span\s*>', hero[2]):
-            if "leading-none" in score[1].split():
-                out.setdefault(hero[1], float(score[2]))
-                break
+        for score in re.finditer(r'<span\b[^>]*\bclass="([^"]*)"[^>]*>\s*([+\-±]?\d+(?:\.\d+)?)\s*</span\s*>', hero[3]):
+            if "leading-none" not in score[1].split():
+                continue
+            value = float(score[2].replace("±", ""))
+            title = re.search(r'\btitle="([^"]*)"', hero[1])
+            tip = html_lib.unescape(title[1]) if title else ""
+            duel = re.search(r'takes\s+(\d+(?:\.\d+)?)%\s+of the kills traded with', tip, re.I)
+            deaths = re.search(r'suffers\s+(\d+(?:\.\d+)?)%\s+of the deaths', tip, re.I)
+            players = re.search(r'([\d,]+) players contributed duel data for this rating', hero[3], re.I)
+            d = float(duel[1]) if duel else None
+            t = float(deaths[1]) if deaths else None
+            n = int(players[1].replace(",", "")) if players else None
+            d = d if d is not None and 0 <= d <= 100 else None
+            t = t if t is not None and 0 <= t <= 100 else None
+            meta = [d, t, n] if any(x is not None for x in (d, t, n)) else None
+            out[hero[2]] = (value, meta)
+            break
     return out
+
+
+def parse_counter_page(html):
+    """保留老接口（只返回指数）。"""
+    return {slug: row[0] for slug, row in parse_counter_details(html).items()}
 
 
 def fetch_page(slug, cache, kind="counters"):
@@ -95,8 +114,8 @@ def fetch_page(slug, cache, kind="counters"):
     return html, True
 
 
-def fetch_counters(slugs, keymap, ids, cache, kind="counters"):
-    """抓一组克制页面，返回 {英雄id: {对手id: 分数}}（M[a][b] > 0 表示 a 克 b）"""
+def fetch_counters(slugs, keymap, ids, cache, kind="counters", meta=None):
+    """抓一组页面，指数和证据始终来自同一条记录，并同步镜像。"""
     M = {h: {} for h in ids}
     for i, slug in enumerate(slugs):
         try:
@@ -108,11 +127,18 @@ def fetch_counters(slugs, keymap, ids, cache, kind="counters"):
         if not tgt:
             print("  跳过未知英雄", slug)
             continue
-        for x, v in parse_counter_page(html).items():
+        for x, (v, detail) in parse_counter_details(html).items():
             a = keymap.get(norm(x))
             if a:
                 M[a][tgt] = v
                 M[tgt][a] = -v
+                if meta is not None:
+                    if detail is None:
+                        meta[a].pop(tgt, None)
+                        meta[tgt].pop(a, None)
+                    else:
+                        meta[a][tgt] = detail
+                        meta[tgt][a] = [100 - x if x is not None else None for x in detail[:2]] + [detail[2]]
         if (i + 1) % 10 == 0 or i + 1 == len(slugs):
             print(f"  [{i + 1}/{len(slugs)}] {slug}")
         if fresh:
@@ -135,6 +161,19 @@ def apply_manual(M):
 
 def to_matrix(M, ids):
     return [[(round(M[a][b], 1) if b in M[a] else None) for b in ids] for a in ids]
+
+
+def meta_matrix(meta, ids):
+    return [[meta[a].get(b) for b in ids] for a in ids]
+
+
+def evidence_coverage(meta, matrix, mode):
+    # tooltip 字段是可选的；上游改格式时继续保留正常原始指数，缺证据就只称统计，不复用过期证据。
+    raw = sum(len(row) for row in matrix.values())
+    covered = sum(sum(v[0] is not None for v in row.values()) for row in meta.values())
+    print(f"  {mode} 对拼证据：{covered}/{raw} 个方向有比例")
+    if raw and covered < raw * 0.5:
+        print(f"  注意：{mode} 对拼比例字段覆盖不足，未确认的组合按旧数据逻辑推荐")
 
 
 # ---------- 英雄强度（梯队榜：胜率 / 出场率 / 梯队） ----------
@@ -695,8 +734,10 @@ def main():
     print("获取克制统计（5v5）…")
     sitemap = get(f"{CW}/sitemap.xml")
     slugs = sorted(set(re.findall(r"stats/overwatch/counters/([a-z0-9-]+)<", sitemap)) - {"6v6", "stadium"})
-    M = fetch_counters(slugs, keymap, ids, args.cache)
+    details5 = {h: {} for h in ids}
+    M = fetch_counters(slugs, keymap, ids, args.cache, meta=details5)
     estimated = apply_manual(M)
+    evidence_coverage(details5, M, "5v5")
     nodata = [h["id"] for h in heroes if not M[h["id"]]]
     if len(nodata) > len(heroes) * 0.2:
         # 大概率是网站改版导致解析失败，不要用残缺数据覆盖旧数据
@@ -705,14 +746,18 @@ def main():
 
     # 6v6 单独一份克制表（两个坦克，克制关系和 5v5 不完全一样）；取不到就沿用旧的，网页再退回 5v5
     matrix6 = old.get("matrix6") if same_roster else None
+    meta6 = (old.get("counterMeta") or {}).get("6v6") if same_roster and matrix6 else None
     if not args.no_6v6:
         print("获取克制统计（6v6）…")
         slugs6 = sorted(set(re.findall(r"stats/overwatch/counters/6v6/([a-z0-9-]+)<", sitemap)))
-        M6 = fetch_counters(slugs6, keymap, ids, args.cache, kind="counters/6v6") if slugs6 else {h: {} for h in ids}
+        details6 = {h: {} for h in ids}
+        M6 = fetch_counters(slugs6, keymap, ids, args.cache, kind="counters/6v6", meta=details6) if slugs6 else {h: {} for h in ids}
         apply_manual(M6)
+        evidence_coverage(details6, M6, "6v6")
         miss6 = [h for h in ids if not M6[h]]
         if len(miss6) <= len(ids) * 0.2:
             matrix6 = to_matrix(M6, ids)
+            meta6 = meta_matrix(details6, ids)
         else:
             print(f"  6v6：{len(miss6)}/{len(ids)} 个英雄没有数据，" + ("沿用旧数据" if matrix6 else "不生成"))
 
@@ -775,6 +820,7 @@ def main():
         "heroes": heroes,
         "matrix": to_matrix(M, ids),
         "matrix6": matrix6,
+        "counterMeta": {"5v5": meta_matrix(details5, ids), "6v6": meta6},
         "stats": stats,
         "rankStats": rank_stats,
         "estimated": estimated,

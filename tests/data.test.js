@@ -226,3 +226,25 @@ test('用真实数据加载核心：initData 成功，推荐 / 形势 / 悬浮�
   const plan = OW.recommend.perkPlan(dps[0]);
   if(plan) eq(plan.map(t => t.tier), ['minor', 'major']);
 });
+
+test('counterMeta（若存在）与矩阵同形、比例及样本镜像有效',()=>{
+  if(!D.counterMeta)return;
+  const n=D.heroes.length;
+  for(const [mode,raw] of [['5v5',D.matrix],['6v6',D.matrix6]]){
+    const table=D.counterMeta[mode];if(table==null)continue;
+    assert.ok(raw && table.length===n);
+    table.forEach((row,i)=>{
+      assert.equal(row.length,n);
+      assert.equal(row[i],null);
+      row.forEach((v,j)=>{
+        if(v===null){assert.equal(table[j][i],null);return;}
+        assert.ok(raw[i][j]!=null && Array.isArray(v) && v.length===3);
+        for(let k=0;k<2;k++) if(v[k]!=null){
+          assert.ok(Number.isFinite(v[k]) && v[k]>=0 && v[k]<=100);
+          assert.ok(Math.abs(v[k]+table[j][i][k]-100)<1e-8);
+        }else assert.equal(table[j][i][k],null);
+        if(v[2]!=null){assert.ok(Number.isInteger(v[2]) && v[2]>0);assert.equal(v[2],table[j][i][2]);}
+      });
+    });
+  }
+});

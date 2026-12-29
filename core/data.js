@@ -17,6 +17,9 @@ function useData(d, label){
   d.heroes.forEach((h,i)=>{ IDX[h.id]=i; });
   HEROES.forEach(h=>{ H[h.id]=h; });
   SYN = makeTable(d, 'synergy'); MAT6 = makeTable(d, 'matrix6');
+  META5 = metaTable(d, '5v5');
+  // 元数据必须与相同数据源的矩阵配对，不用另一批次的证据解释旧指数。
+  META6 = Array.isArray(d.matrix6) ? metaTable(d, '6v6') : metaTable(window.OWPICK_DATA, '6v6', true);
   STATS = d.stats && d.stats['5v5'] ? d.stats : window.OWPICK_DATA?.stats || null;
   RANKST = d.rankStats && d.rankStats.h ? d.rankStats : window.OWPICK_DATA?.rankStats || null; rankCache = null;
   dataLabel = label;
@@ -88,6 +91,43 @@ function M(a, b){
   const v = DATA.matrix[i][j];
   return v==null ? null : v;
 }
+/* Counterwatch 的原始指数不是胜率。说明、证据和推荐分分开存取。
+   [duel, team, n]：a 占与 b 互相击杀比例%、双方同场时 b 一方死亡比例%、贡献玩家数。
+   这两项是原始指标，不是中心化指数；用对拼方向检查一致性，不反推或伪造指数。
+   新元数据缺失时，现有数据仍可读；天使、生命之梭通常主要靠保护而非直接击杀，
+   它们统计指数占优时保守降权，不能被展示成已确认的直接克制。 */
+let META5 = null, META6 = null;
+const LOW_DIRECT = new Set(['mercy', 'lifeweaver']);
+function metaTable(d, mode, local=false){
+  const m = d && d.counterMeta && d.counterMeta[mode];
+  if(!Array.isArray(m)) return null;
+  const idx = local ? Object.fromEntries(d.heroes.map((h,i)=>[h.id,i])) : IDX;
+  return {m, idx};
+}
+const pct = x => typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= 100 ? x : null;
+function counterEvidence(a, b){
+  const raw = M(a,b); if(raw == null) return null;
+  const mode6 = is6() && tget(MAT6,a,b) != null;
+  const m = tget(mode6 ? META6 : META5,a,b);
+  const duel = pct(m?.[0]), team = pct(m?.[1]);
+  const n = typeof m?.[2] === 'number' && Number.isFinite(m[2]) && m[2] > 0 ? m[2] : null;
+  const winner = raw > 0 ? a : b;
+  const winningDuel = duel == null ? null : raw > 0 ? duel : 100-duel;
+  let kind = 'stat', weight = 1;
+  if(raw !== 0){
+    if(winningDuel != null){
+      if(winningDuel < 45){ kind = 'mixed'; weight = .35; }
+      else if(winningDuel < 55){ kind = 'unclear'; weight = .65; }
+      else { kind = 'duel'; }
+    }else if(LOW_DIRECT.has(winner)){ kind = 'mixed'; weight = .35; }
+  }
+  if(n != null){
+    weight *= Math.min(1, n/200);
+    if(n < 200 && kind === 'duel') kind = 'unclear';
+  }
+  return {raw, score:raw*weight, kind, duel, team, n, mode:mode6?'6v6':'5v5', weight};
+}
+const recM = (a,b) => counterEvidence(a,b)?.score ?? null;
 /* 搭档协同：两个英雄在同一队时，比各自平时多赢的百分点（Counterwatch 搭档统计，已扣掉英雄本身强弱；同队不到 200 场的组合没有） */
 let SYN = null;
 // 6v6 下坦克 + 坦克不用这份：5v5 一队只有一个坦克，这种组合样本极少、分数不可信（双坦搭配看 duo()）
@@ -321,7 +361,7 @@ const patchDir = p => p.g.reduce((s,g)=>s + g[1].reduce((t,l)=>t+(l[1]||0), 0), 
 const heroPerks = id => (DATA.info && DATA.info[id] && DATA.info[id].pk) || window.OWPICK_DATA?.info?.[id]?.pk || null;
 /** 页面底部那段数据来源说明 */
 function footText(){
-  return `克制分数来自 ${DATA.source||'本地数据'}：正数表示前者克后者，按真实对局里的单挑和团战结果统计，仅供参考。`
+  return `克制分数来自 ${DATA.source||'本地数据'}：正数表示统计占优，不等于直接克制或胜率。按真实对局的击杀交换和团战统计，证据不一致或样本较少时已降低推荐权重。`
     + (has6() ? ' 5v5 和 6v6 各用各自的克制表（6v6 样本不够的组合用 5v5 的）。' : ' 6v6 暂时用的是 5v5 的克制表。')
     + (STATS ? (rankActive() ? ` 版本强度来自暴雪官网英雄统计（${rankText()}），克制关系仍是全段位的。` : ' 版本强度来自 Counterwatch 梯队榜。') + '阵容风格是经验分。' : '') + (DATA.estimated&&DATA.estimated.length ? ` ${DATA.estimated.map(id=>H[id]?.cn).join('、')} 的样本还不够，用的是按技能估算的值。` : '');
 }
@@ -329,7 +369,7 @@ function footText(){
 OW.data = {
   get DATA(){ return DATA; }, HEROES, H, IDX, useData, initData, badge, badgeText, get status(){ return dataStatus; },
   OLD_DAYS, dataTime, dataDay, dataAge, nextRun, fetchFirst, localFresh, loadRemoteIfStale,
-  makeTable, tget, is6, has6, M, S, hasSyn, hasStats, heroStat, statMode, statSrc,
+  makeTable, tget, is6, has6, M, counterEvidence, recM, S, hasSyn, hasStats, heroStat, statMode, statSrc,
   RANK_CN, TIER_CUT, tierOf, hasRank, rankRange, rankText, rankActive, setRank, rankStat,
   COMPS, STYLE_CN, STYLE_SHORT, SUB_STYLE, heroStyle, teamStyle, BEATS, beatenBy, styleEdge, DUOS, duoType, duo,
   addRosterHero, loadRemoteData, checkRoster,

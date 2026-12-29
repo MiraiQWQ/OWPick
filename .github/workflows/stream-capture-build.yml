@@ -18,6 +18,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 测试数据解析器
+        run: python -m unittest discover -s tests -p test_update_data.py
       - name: 检查全部功能测试
         run: node --test "tests/*.test.js"
       - name: 安装桌面版依赖

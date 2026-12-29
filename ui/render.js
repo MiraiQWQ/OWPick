@@ -20,10 +20,10 @@ function toast(msg, more){
 }
 
 /* ---------- 小部件 ---------- */
-function chip(id, cls, val, unit=''){
+function chip(id, cls, val, unit='', tip=''){
   const h = H[id]; if(!h) return '';
   const v = val!=null ? ` ${val>0?'+':''}${val.toFixed(1)}${unit}` : '';
-  return `<span class="chip ${cls||''}" data-hero="${id}" title="查看 ${esc(h.cn)} 简介"><span class="dot" style="background:var(--${h.role})"></span>${esc(h.cn)}${v}</span>`;
+  return `<span class="chip ${cls||''}" data-hero="${id}" title="${esc(tip || ('查看 ' + h.cn + ' 简介'))}"><span class="dot" style="background:var(--${h.role})"></span>${esc(h.cn)}${v}</span>`;
 }
 /** 梯队小标签：S / A / B …，悬停看胜率和出场率 */
 function tierTag(id){
@@ -50,10 +50,23 @@ function perkLine(id){
   return `<div class="perkline small" data-hero="${id}" title="点开看威能说明和理由"><span class="muted">威能</span>`
     + plan.map(t=>`<span class="pk">${t.tier==='minor'?'小':'大'}：${!t.best ? '—' : t.close ? '<span class="muted">均可</span>' : `<b>${esc(t.best.cn)}</b>`}</span>`).join('') + '</div>';
 }
-/** 一行理由：本图胜率、版本强度、风格、克制谁、怕谁、和哪个队友搭 */
+/** 统计证据提示：保留上游原值及样本；原始击杀占比只提供方向参考。 */
+function counterTip(e){
+  if(!e) return '';
+  return '原始统计指数 '+fmt(e.raw)+'，推荐计分 '+fmt(e.score)+'（非胜率）'
+    + (e.duel==null?'':' · 我方英雄占互相击杀 '+e.duel+'%')
+    + (e.team==null?'':' · 敌方同场死亡占比 '+e.team+'%')
+    + (e.n==null?'':' · '+e.n+' 位贡献玩家')
+    + (e.kind==='mixed'?' · 直接对拼证据与综合指数不一致或未证实，不能视为直接克制':' · 统计相关性，不证明直接机制克制');
+}
+/** 一行理由：本图胜率、版本强度、风格、对拼证据、统计关联、和哪个队友搭 */
 function reasonChips(r, maxEach=99){
-  const good = r.parts.filter(p=>p[1]>=2).sort((a,b)=>b[1]-a[1]).slice(0, maxEach);
-  const bad = r.parts.filter(p=>p[1]<=-2).sort((a,b)=>a[1]-b[1]).slice(0, maxEach);
+  const ev = id=>r.partEvidence[id];
+  const duel = p=>ev(p[0]).kind==='duel', mixed = p=>ev(p[0]).kind==='mixed';
+  const good = r.parts.filter(p=>p[1]>=2 && !mixed(p)).sort((a,b)=>b[1]-a[1]).slice(0, maxEach);
+  const bad = r.parts.filter(p=>p[1]<=-2 && !mixed(p)).sort((a,b)=>a[1]-b[1]).slice(0, maxEach);
+  const indirect = r.parts.filter(p=>mixed(p) && Math.abs(ev(p[0]).raw)>=2)
+    .sort((a,b)=>Math.abs(ev(b[0]).raw)-Math.abs(ev(a[0]).raw)).slice(0, Math.min(2,maxEach));
   const sg = r.syn.filter(p=>Math.abs(p[1])>=0.8).sort((a,b)=>b[1]-a[1]);
   const out = [];
   if(r.mb) out.push(`<span class="chip map ${r.mb<0?'neg':''}" title="这个英雄在本图的胜率比它平时${r.mb>0?'高':'低'} ${Math.abs(r.mb).toFixed(1)} 个百分点（已按场次打折），推荐分 ${fmt(r.mb*D.MAP_W)}">本图胜率 ${fmt(r.mb)}%</span>`);
@@ -63,11 +76,14 @@ function reasonChips(r, maxEach=99){
     out.push(`<span class="chip ${r.se>0?'good':'bad'}" title="按阵容风格的猜拳关系（消耗克推进、推进克突进、突进克消耗），这个英雄偏${D.STYLE_CN[i]}，对面偏${D.STYLE_CN[r.sm]}，推荐分 ${fmt(r.se*R.STYLE_W)}">${r.se>0?'风格克':'风格被克'} · 对面${D.STYLE_SHORT[r.sm]}</span>`);
   }
   if(r.af && Math.abs(r.af) >= 0.3 && r.am >= 0) out.push(`<span class="chip ${r.af>0?'good':'bad'}" title="开局推荐：队友打法偏${D.STYLE_CN[r.am]}，这个英雄${r.af>0?'合得来':'不太搭'}，推荐分 ${fmt(r.af*R.FIT_W)}">${r.af>0?'合队友':'不合队友'} · ${D.STYLE_SHORT[r.am]}</span>`);
-  if(good.length) out.push('<span class="small muted">克制</span>' + good.map(p=>chip(p[0],'good',p[1])).join(''));
-  if(bad.length) out.push('<span class="small muted">怕</span>' + bad.map(p=>chip(p[0],'bad',p[1])).join(''));
+  for(const [label, list, cls] of [['对拼占优',good.filter(duel),'good'],['对拼劣势',bad.filter(duel),'bad'],
+                                   ['统计占优',good.filter(p=>!duel(p)),'good'],['统计劣势',bad.filter(p=>!duel(p)),'bad'],
+                                   ['团战关联（降权）',indirect,'']]){
+    if(list.length) out.push('<span class="small muted">'+label+'</span>' + list.map(p=>chip(p[0],cls,p[1],'',counterTip(ev(p[0])))).join(''));
+  }
   if(r.duo && r.duo.length && Math.abs(r.db) >= 0.5) out.push(`<span class="small muted" title="6v6 双坦搭配（duos.js 经验分），推荐分 ${fmt(r.db*R.DUO_W)}">双坦</span>` + r.duo.map(p=>chip(p[0], p[1]>0?'good':'bad', p[1])).join(''));
   if(sg.length) out.push(`<span class="small muted" title="同队时比各自平时多赢 / 少赢的百分点，推荐分合计 ${fmt(r.sy*R.SYN_W)}">搭档</span>` + sg.map(p=>chip(p[0], p[1]>0?'good':'bad', p[1], '%')).join(''));
-  return out.join(' ') || '<span class="small muted">没有明显的克制、被克或搭配</span>';
+  return out.join(' ') || '<span class="small muted">没有明显的对位统计差异或搭配</span>';
 }
 
 /* ---------- 阵容格子 ---------- */
@@ -123,13 +139,13 @@ function recRowsHtml(res, limit=8){
 /** 逐个应对 */
 function threatsHtml(t){
   return t.list.map(x=>{
-    const focus = x.focus ? '<span class="tag focus" title="对我方威胁最大：优先集火，或者换上克它的英雄">重点针对</span>' : '';
-    const threat = x.n ? `<span class="threat ${x.t>0?'neg':'pos'}" title="它对我方每个人的克制分加起来：越大越难打">威胁 ${fmt(x.t)}</span>` : '';
-    return `<div class="ans">${chip(x.e)}${threat}${focus}${x.hits.length ? ' <span class="small muted">克 我方</span>' + x.hits.map(p=>chip(p[0],'bad',p[1])).join('') : ''}
-      <div class="line2"><span class="muted small">最怕 →</span> ${x.best.length?x.best.map(p=>chip(p[0],'good',p[1])).join(' '):`<span class="small muted">${x.nodata?'这个英雄暂无克制数据':'没有明显克制它的英雄'}</span>`}</div></div>`;
+    const focus = x.focus ? '<span class="tag focus" title="对我方威胁最大：可优先评估或换人应对">重点针对</span>' : '';
+    const threat = x.n ? `<span class="threat ${x.t>0?'neg':'pos'}" title="降权后的统计指数合计，仅供参考">威胁 ${fmt(x.t)}</span>` : '';
+    return `<div class="ans">${chip(x.e)}${threat}${focus}${x.hits.length ? ' <span class="small muted">敌方统计占优于我方</span>' + x.hits.map(p=>chip(p[0],'bad',p[1])).join('') : ''}
+      <div class="line2"><span class="muted small">统计应对 →</span> ${x.best.length?x.best.map(p=>chip(p[0],'good',p[1])).join(' '):`<span class="small muted">${x.nodata?'这个英雄暂无克制数据':'没有明显统计优势的应对英雄'}</span>`}</div></div>`;
   }).join('');
 }
-const threatsSub = t => t.hasAllies ? '按对我方的威胁排序 · 每个敌人最怕谁' : '每个敌人最怕谁（选了我方英雄后会按威胁排序）';
+const threatsSub = t => t.hasAllies ? '按对我方的威胁排序 · 对每个敌人的统计应对' : '对每个敌人的统计应对（选了我方英雄后会按威胁排序）';
 /** 换人建议（p = OW.recommend.swapPlan()） */
 function swapHtml(p){
   const {mine, role, cur, best, diff} = p, poolOn = Hs.poolOn();
@@ -282,6 +298,6 @@ function bindRankPicker(root){
 }
 
 Object.assign(ui, {poolGridHtml, poolCountText, histStatHtml, rankPickerHtml, bindRankPicker});
-Object.assign(ui, {toast, chip, tierTag, poolTag, recentTag, perkLine, reasonChips, renderTeam, TEAM_CN,
+Object.assign(ui, {counterTip,toast, chip, tierTag, poolTag, recentTag, perkLine, reasonChips, renderTeam, TEAM_CN,
   recRowsHtml, threatsHtml, threatsSub, swapHtml, styleLine, swapLogHtml, matchView, drawShot, PREFS, setPref, prefsHtml, bindPrefs, prefsSummary});
 })();

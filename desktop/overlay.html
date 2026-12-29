@@ -156,13 +156,16 @@ function render(d){
     row.append(el('span', 'rk', String(i + 1)), nm, el('span', 'sc ' + (p.score >= 0 ? 'pos' : 'neg'), fmt(p.score)));
     if(full){
       const why = el('div', 'why');
-      if(p.good.length){ why.append('克 '); why.append(el('span', 'g', p.good.join('、'))); }
-      if(p.bad.length){ if(why.childNodes.length) why.append(' · '); why.append('怕 '); why.append(el('span', 'b', p.bad.join('、'))); }
+      if(p.good.length){ why.append('对拼优 '); why.append(el('span', 'g', p.good.join('、'))); }
+      if(p.bad.length){ if(why.childNodes.length) why.append(' · '); why.append('对拼劣 '); why.append(el('span', 'b', p.bad.join('、'))); }
+      if(p.statsGood?.length){ if(why.childNodes.length) why.append(' · '); why.append('统计优 '); why.append(el('span', 'g', p.statsGood.join('、'))); }
+      if(p.statsBad?.length){ if(why.childNodes.length) why.append(' · '); why.append('统计劣 '); why.append(el('span', 'b', p.statsBad.join('、'))); }
+      if(p.mixed?.length){ if(why.childNodes.length) why.append(' · '); why.append('团战关联 ' + p.mixed.join('、')); }
       if(p.map){ if(why.childNodes.length) why.append(' · '); why.append('本图 ' + fmt(p.map) + '%'); }
       if(p.duo){ if(why.childNodes.length) why.append(' · '); why.append('双坦 '); why.append(el('span', p.duo.v > 0 ? 'g' : 'b', p.duo.mates.join('、') + ' ' + fmt(p.duo.v))); }
       if(s.opening && p.syn && p.syn.length){ if(why.childNodes.length) why.append(' · '); why.append('搭 '); why.append(el('span', 'g', p.syn.join('、'))); }
       if(s.opening && p.fit){ if(why.childNodes.length) why.append(' · '); why.append('合队友' + p.fit); }
-      if(!why.childNodes.length) why.append(s.opening ? '和地图、队友都没有明显的加减分' : '没有明显的克制关系');
+      if(!why.childNodes.length) why.append(s.opening ? '和地图、队友都没有明显的加减分' : '没有明显的对位统计差异');
       row.append(why);
       if(p.perks && !p.cur) row.append(perkEl(p.perks, false));
     }
@@ -174,7 +177,7 @@ function render(d){
     if(s.focus){
       const f = el('div', 'focus');
       f.append('重点针对 ', el('b', null, s.focus.cn));
-      if(s.focus.hits.length) f.append('（克 ' + s.focus.hits.join('、') + '）');
+      if(s.focus.hits.length) f.append('（统计占优于 ' + s.focus.hits.join('、') + '）');
       body.append(f);
     }
     if(s.check) body.append(el('div', 'foot warn', `有 ${s.check} 个头像没认准，点托盘图标打开主界面改正`));
