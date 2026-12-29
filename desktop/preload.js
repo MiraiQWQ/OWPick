@@ -28,4 +28,5 @@ contextBridge.exposeInMainWorld('owDesk', {
   preview: () => ipcRenderer.send('desk:preview'),
   adjust: () => ipcRenderer.send('desk:adjust'),
   hideOverlay: () => ipcRenderer.send('desk:hide'),
+  openStream: () => ipcRenderer.send('desk:stream'),
 });

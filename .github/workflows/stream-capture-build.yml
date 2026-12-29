@@ -1,0 +1,50 @@
+name: Windows 直播功能测试打包
+
+# 仅功能验证分支运行；生成下载用安装包，不创建或发布 Release。
+on:
+  push:
+    branches: [owpick-stream-capture]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 检查全部功能测试
+        run: node --test "tests/*.test.js"
+      - name: 安装桌面版依赖
+        working-directory: desktop
+        run: npm ci
+      - name: 打包 Windows 安装程序
+        working-directory: desktop
+        run: npm run dist
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: 检查安装包与更新文件
+        shell: pwsh
+        run: |
+          $version = (Get-Content desktop/package.json | ConvertFrom-Json).version
+          $base = "desktop/release/OWPick-Setup-$version.exe"
+          foreach ($file in @($base, "$base.blockmap", "desktop/release/latest.yml")) {
+            if (!(Test-Path $file) -or (Get-Item $file).Length -eq 0) { throw "Missing file: $file" }
+            Get-Item $file | Select-Object Name, Length
+          }
+          Get-FileHash $base -Algorithm SHA256
+      - name: 保存测试安装包
+        uses: actions/upload-artifact@v4
+        with:
+          name: OWPick-Windows-1.5.0
+          path: |
+            desktop/release/OWPick-Setup-*.exe
+            desktop/release/OWPick-Setup-*.exe.blockmap
+            desktop/release/latest.yml
+          if-no-files-found: error
+          retention-days: 14

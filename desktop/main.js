@@ -2,7 +2,7 @@
 /* OWPick 桌面版
    - 主窗口是桌面专用的主界面 desktop/app.html（识别、推荐、记录的代码和网页版共用 ../core/）。关掉窗口只是藏起来，后台照样能截图识别
    - 游戏里按住 Tab（打开记分板）再按 I（可以在设置里改）：截下鼠标所在的那块屏幕，交给主界面识别
-   - 主界面识别完把“该选谁”的摘要传回来，画在一个透明、置顶、鼠标点不到、录屏截不到的小窗口（悬浮窗）上
+   - 主界面识别完把“该选谁”的摘要传回来，画在一个透明、置顶、鼠标点不到、可选是否允许录屏的小窗口（悬浮窗）上
    - 托盘图标：打开主界面、立即截图、再看上次推荐、隐藏悬浮窗、调整悬浮窗位置、退出
    只截屏、自己开窗口显示，不读游戏内存、不改游戏文件。游戏要用“无边框窗口”模式，独占全屏时任何窗口都盖不到游戏上
    发布形式：安装包 OWPick-Setup-版本号.exe（NSIS 安装向导，中文界面，可以自己选安装位置，默认 %LOCALAPPDATA%\Programs\owpick-desktop；
@@ -31,9 +31,10 @@ const HOME = `${SCHEME}://app/desktop/app.html`;
    secs     显示多久（秒，0 = 一直显示，到下次截图或按显示 / 隐藏快捷键）
    detail   brief = 精简（地图、胜率、前 3 推荐、换人提示、你的威能）；full = 详细（再加理由、推荐英雄的威能、重点针对、待确认头像数）
    hotkey   截图识别快捷键      toggleKey 显示 / 隐藏悬浮窗快捷键（'' = 不用）
+   captureOverlay 允许直播与录屏捕获悬浮窗（默认关）
    autoStart 开机自动启动 */
 const SET_FILE = path.join(app.getPath('userData'), 'desktop-settings.json');
-const DEFAULTS = {pos:'left', spots:{}, scale:1, opacity:1, secs:20, detail:'full', hotkey:'Tab+I', toggleKey:'Tab+K', autoStart:false, welcomed:false};
+const DEFAULTS = {pos:'left', spots:{}, scale:1, opacity:1, secs:20, detail:'full', captureOverlay:false, hotkey:'Tab+I', toggleKey:'Tab+K', autoStart:false, welcomed:false};
 const settings = Object.assign({}, DEFAULTS, readJson(SET_FILE));
 function readJson(f){ try{ return JSON.parse(fs.readFileSync(f, 'utf8')); }catch{ return {}; } }
 function saveSettings(){ try{ fs.mkdirSync(path.dirname(SET_FILE), {recursive:true}); fs.writeFileSync(SET_FILE, JSON.stringify(settings, null, 1)); }catch{} }
@@ -50,7 +51,8 @@ app.on('second-instance', ()=>showMain());
 /* 网页用自定义协议加载：file:// 下浏览器不让读内置头像模板（tpl/），localStorage 也要一个固定的来源（和以前一样是 owpick://app，老数据还在） */
 protocol.registerSchemesAsPrivileged([{scheme:SCHEME, privileges:{standard:true, secure:true, supportFetchAPI:true, corsEnabled:true, stream:true}}]);
 
-let main = null, overlay = null, tray = null, quitting = false;
+let main = null, overlay = null, streamWindow = null, tray = null, quitting = false;
+let streamReady = false, streamLast = null;
 let hideTimer = null, overlayDisplay = null, waiting = false, lastSummary = null, adjusting = false, lastOverlay = null;
 
 function createMain(){
@@ -75,21 +77,22 @@ function showMain(page){
 const OV_W = 340;
 function createOverlay(){
   overlay = new BrowserWindow({
-    width:OV_W, height:200, show:false, frame:false, transparent:true, resizable:false, movable:false,
+    width:OV_W, height:200, title:'OWPick 悬浮窗', show:false, frame:false, transparent:true, resizable:false, movable:false,
     alwaysOnTop:true, skipTaskbar:true, focusable:false, hasShadow:false, fullscreenable:false,
     webPreferences:{ preload: path.join(__dirname, 'overlay-preload.js'), contextIsolation:true, nodeIntegration:false, backgroundThrottling:false },
   });
   overlay.setAlwaysOnTop(true, 'screen-saver');
   overlay.setIgnoreMouseEvents(true);   // 鼠标直接穿过去点到游戏
-  overlay.setContentProtection(true);   // 截图 / 录屏时不把悬浮窗自己截进去
+  overlay.setContentProtection(settings.captureOverlay !== true);   // 默认不让其他软件捕获
   overlay.loadFile(path.join(__dirname, 'overlay.html'));
   overlay.webContents.on('did-finish-load', applyLook);
 }
-/** 大小 / 透明度立即生效 */
+/** 大小 / 透明度 / 录屏可见性立即生效 */
 function applyLook(){
   if(!overlay) return;
   overlay.webContents.setZoomFactor(settings.scale);
   overlay.setOpacity(settings.opacity);
+  overlay.setContentProtection(settings.captureOverlay !== true);
 }
 let lastH = 200;
 const curDisplay = () => overlayDisplay || screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
@@ -112,8 +115,8 @@ function sendOverlay(data){
   lastOverlay = data;
   overlay.webContents.send('overlay:data', Object.assign({pos:settings.pos === 'right' ? 'right' : 'left', detail:settings.detail, hotkey:hotkeyText, toggleKey:toggleText}, data));
 }
-function showOverlay(data){
-  if(!overlay || adjusting) return;
+function showOverlay(data, fromCapture=false){
+  if(!overlay || adjusting || (capturing && !fromCapture)) return;
   sendOverlay(data);
   if(!overlay.isVisible()) overlay.showInactive(); // 不抢游戏的焦点
   overlay.setAlwaysOnTop(true, 'screen-saver');
@@ -129,10 +132,10 @@ function showLast(){
   else showOverlay({kind:'info', text:`还没有推荐：游戏里按住 Tab 再按 ${hotkeyText.replace('Tab+', '')}`});
 }
 /** 显示 / 隐藏快捷键 */
-function toggleOverlay(){ if(adjusting) return; if(overlay.isVisible()) hideOverlay(); else showLast(); }
+function toggleOverlay(){ if(adjusting || capturing) return; if(overlay.isVisible()) hideOverlay(); else showLast(); }
 /** 调整位置模式：悬浮窗临时可以拖动，拖好点“完成”，位置按显示器记下来 */
 function startAdjust(){
-  if(!overlay || adjusting) return;
+  if(!overlay || adjusting || capturing) return;
   overlayDisplay = curDisplay();
   if(!lastSummary) sendOverlay({kind:'info', text:'这里会显示推荐'}); else sendOverlay({kind:'result', summary:lastSummary});
   adjusting = true; clearTimeout(hideTimer);
@@ -160,27 +163,81 @@ function endAdjust(save=true){
   notifyMain();
 }
 
+/* ---------- 独立直播捕获窗口 ----------
+   普通、有标题、实色背景的窗口，给 OBS 等“窗口捕获”单独添加。
+   它不置顶、不抢焦点、不随游戏悬浮窗的计时器关闭；关掉窗口即可停止输出。 */
+function renderStream(){
+  if(!streamWindow || streamWindow.isDestroyed() || !streamReady) return;
+  const data = streamLast || {kind:'info', text:'等待识别：游戏里打开记分板并使用截图快捷键'};
+  streamWindow.webContents.send('overlay:data', Object.assign({pos:'left', detail:settings.detail, hotkey:hotkeyText, toggleKey:toggleText}, data));
+}
+function sendStream(data){ streamLast = data; renderStream(); }
+function openStreamWindow(){
+  if(streamWindow && !streamWindow.isDestroyed()){
+    if(streamWindow.isMinimized()) streamWindow.restore();
+    streamWindow.showInactive();
+    renderStream();
+    return;
+  }
+  streamReady = false;
+  const win = new BrowserWindow({
+    width:OV_W, height:600, useContentSize:true, minWidth:280, minHeight:200,
+    show:false, title:'OWPick 直播画面', backgroundColor:'#0d1119', autoHideMenuBar:true,
+    icon: path.join(__dirname, 'icon.png'),
+    webPreferences:{ preload:path.join(__dirname, 'overlay-preload.js'), contextIsolation:true, nodeIntegration:false, backgroundThrottling:false },
+  });
+  streamWindow = win;
+  win.webContents.on('did-finish-load', ()=>{
+    if(streamWindow !== win || win.isDestroyed()) return;
+    streamReady = true; renderStream(); win.showInactive();
+  });
+  win.on('closed', ()=>{ if(streamWindow === win){ streamWindow = null; streamReady = false; } });
+  win.loadFile(path.join(__dirname, 'overlay.html'), {query:{stream:'1'}});
+}
+
 /* ---------- 截图 ---------- */
 let capturing = false, lastFire = 0;
 async function capture(){
   const now = Date.now();
   if(capturing || adjusting || now - lastFire < 800) return;
   capturing = true; lastFire = now;
+  let hiddenStream = null;
   try{
     // 游戏里鼠标锁在游戏画面中间，所以截鼠标所在的那块屏幕
     const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
     const size = {width:Math.round(d.size.width * d.scaleFactor), height:Math.round(d.size.height * d.scaleFactor)};
+    // 允许录屏时，识别自己的截图仍不能包含推荐面板。只暂时隐藏正在截取的显示器上的窗口。
+    let hid = false;
+    const onTargetDisplay = win=>{
+      const b = win.getBounds(), a = d.bounds;
+      return b.x < a.x + a.width && b.x + b.width > a.x && b.y < a.y + a.height && b.y + b.height > a.y;
+    };
+    if(settings.captureOverlay === true && overlay && overlay.isVisible() && onTargetDisplay(overlay)){
+      clearTimeout(hideTimer); overlay.hide(); hid = true;
+    }
+    if(streamWindow && !streamWindow.isDestroyed() && streamWindow.isVisible() && !streamWindow.isMinimized()){
+      if(onTargetDisplay(streamWindow)){
+        hiddenStream = streamWindow; hiddenStream.hide(); hid = true;
+      }
+    }
+    // 等 Windows 桌面合成更新，避免刚隐藏的窗口仍出现在截图里。
+    if(hid) await new Promise(resolve=>setTimeout(resolve, 120));
     const srcs = await desktopCapturer.getSources({types:['screen'], thumbnailSize:size});
     const s = srcs.find(x=>String(x.display_id) === String(d.id)) || srcs[0];
     if(!s || s.thumbnail.isEmpty()) throw new Error('没截到屏幕');
     overlayDisplay = d; waiting = true;
     placeOverlay();
-    showOverlay({kind:'busy', text:'截好了，识别中…'});
+    const busy = {kind:'busy', text:'截好了，识别中…'};
+    showOverlay(busy, true); sendStream(busy);
     main.webContents.send('owpick:shot', s.thumbnail.toPNG());
   }catch(e){
     overlayDisplay = overlayDisplay || screen.getPrimaryDisplay();
-    showOverlay({kind:'error', text:'截图失败：' + e.message});
-  }finally{ capturing = false; }
+    const error = {kind:'error', text:'截图失败：' + e.message};
+    showOverlay(error, true); sendStream(error);
+  }finally{
+    if(hiddenStream && streamWindow === hiddenStream && !hiddenStream.isDestroyed()) hiddenStream.showInactive();
+    capturing = false;
+  }
 }
 
 /* ---------- 快捷键 ----------
@@ -272,16 +329,23 @@ function applyAutoStart(){
 /* ---------- 主界面传回来的消息 ---------- */
 ipcMain.on('owpick:summary', (_e, msg)=>{
   const s = msg && msg.summary ? msg.summary : msg, shot = !!(msg && msg.shot);
-  lastSummary = s;
+  lastSummary = s; sendStream({kind:'result', summary:s});
   if(adjusting){ sendOverlay({kind:'result', summary:s}); return; }
   // 刚截过图在等结果，或者悬浮窗正开着（主界面里改正了识别结果），就更新悬浮窗
   if((waiting && shot) || (overlay && overlay.isVisible() && !waiting)){ waiting = false; showOverlay({kind:'result', summary:s}); }
   tray && trayMenu();
 });
-ipcMain.on('owpick:toast', (_e, msg)=>{ if(overlay && overlay.isVisible()) overlay.webContents.send('overlay:toast', String(msg)); });
-ipcMain.on('owpick:noboard', ()=>{ waiting = false; showOverlay({kind:'error', text:`没找到记分板：按住 Tab 不放，再按 ${hotkeyText.replace('Tab+', '')}`}); });
-ipcMain.on('overlay:size', (_e, h)=>placeOverlay(h));
-ipcMain.on('overlay:adjustDone', (_e, save)=>endAdjust(save !== false));
+ipcMain.on('owpick:toast', (_e, msg)=>{
+  if(overlay && overlay.isVisible()) overlay.webContents.send('overlay:toast', String(msg));
+  if(streamWindow && streamReady && !streamWindow.isDestroyed()) streamWindow.webContents.send('overlay:toast', String(msg));
+});
+ipcMain.on('owpick:noboard', ()=>{
+  waiting = false;
+  const error = {kind:'error', text:`没找到记分板：按住 Tab 不放，再按 ${hotkeyText.replace('Tab+', '')}`};
+  showOverlay(error); sendStream(error);
+});
+ipcMain.on('overlay:size', (e, h)=>{ if(overlay && e.sender === overlay.webContents) placeOverlay(h); });
+ipcMain.on('overlay:adjustDone', (e, save)=>{ if(overlay && e.sender === overlay.webContents) endAdjust(save !== false); });
 /** 给主界面的设置（加上现在实际生效的快捷键） */
 const publicSettings = () => Object.assign({}, settings, {hotkeyText, toggleText, hookOk, update, updateState, updateProgress, updateErr, autoUpdate: !!updater, hotkeys: HOTKEYS, adjusting, version: app.getVersion(), packaged: app.isPackaged});
 /* ---------- 检查更新 ----------
@@ -412,6 +476,7 @@ ipcMain.handle('desk:setSettings', (_e, patch)=>{
   if('opacity' in patch) settings.opacity = clamp(patch.opacity, 0.4, 1, 1);
   if('secs' in patch && [0, 10, 20, 40].includes(+patch.secs)) settings.secs = +patch.secs;
   if('detail' in patch && ['brief','full'].includes(patch.detail)) settings.detail = patch.detail;
+  if(typeof patch.captureOverlay === 'boolean') settings.captureOverlay = patch.captureOverlay;
   if('hotkey' in patch && HOTKEYS.includes(patch.hotkey) && patch.hotkey !== settings.toggleKey) settings.hotkey = patch.hotkey;
   if('toggleKey' in patch && (patch.toggleKey === '' || HOTKEYS.includes(patch.toggleKey)) && patch.toggleKey !== settings.hotkey) settings.toggleKey = patch.toggleKey;
   if('autoStart' in patch){ settings.autoStart = !!patch.autoStart; applyAutoStart(); }
@@ -419,6 +484,7 @@ ipcMain.handle('desk:setSettings', (_e, patch)=>{
   saveSettings(); applyHotkeys(); applyLook();
   // 悬浮窗开着就马上按新设置重画（位置、大小、精简 / 详细）
   if(overlay && overlay.isVisible()){ placeOverlay(); if(lastOverlay) sendOverlay(lastOverlay); }
+  renderStream();
   if(tray){ trayMenu(); tray.setToolTip(`OWPick：游戏里按住 Tab 再按 ${hotkeyText.replace('Tab+', '')}`); }
   notifyMain();
   return publicSettings();
@@ -427,6 +493,7 @@ ipcMain.on('desk:capture', ()=>capture());
 ipcMain.on('desk:preview', ()=>showLast());
 ipcMain.on('desk:adjust', ()=>startAdjust());
 ipcMain.on('desk:hide', ()=>hideOverlay());
+ipcMain.on('desk:stream', ()=>openStreamWindow());
 
 /* ---------- 托盘 ---------- */
 function trayMenu(){
@@ -440,6 +507,7 @@ function trayMenu(){
     {label:`立即截图识别（游戏里按 ${hotkeyText}）`, click: capture},
     {label:'再看一眼上次的推荐' + (toggleText ? `（${toggleText}）` : ''), enabled: !!lastSummary, click: showLast},
     {label:'隐藏悬浮窗', click: hideOverlay},
+    {label:'打开独立直播窗口', click: openStreamWindow},
     {label:'调整悬浮窗位置…', click: startAdjust},
     {type:'separator'},
     {label:'设置…', click: ()=>showMain('settings')},
