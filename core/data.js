@@ -404,7 +404,7 @@ function initData(){
 }
 
 /* ---------- 地图权重 ---------- */
-const MAP_W = 2.5;   // 地图加成（百分点）× 2.5 = 加进推荐分的分数：大约相当于一组明显的克制关系
+const MAP_W = 2.5;   // 地图加成（百分点）的原始权重，识别敌人后并入辅助调整
 const MODE_CN ={control:'占领', escort:'运载目标', hybrid:'攻击 / 护送', push:'机动推进', flashpoint:'闪点作战', clash:'交锋', 'payload-race':'运载竞速', assault:'攻防作战', stadium:'角斗领域（快速 / 竞技里没有）'};
 const ARCH_CN = ['远程消耗', '推进', '突进'];
 const SUB_CN = {initiator:'先手型', stalwart:'阵地型', bruiser:'重锤型', sharpshooter:'狙击型', flanker:'侧袭型', specialist:'专家型',

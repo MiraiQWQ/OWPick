@@ -34,6 +34,12 @@ const BASE_CFG = {slots: 5, role: 'all', excl: true, fill: true, synOn: false, t
 function setup({data = {}, cfg = {}, globals} = {}){
   const env = load({cfg: {...BASE_CFG, ...cfg}, globals});
   assert.equal(env.OW.data.useData(fakeData(data), '测试'), true);
+  // 假英雄没有网站资料。为职业、排序与换人测试显式提供明确目标，真实证据检查见 review.test.js。
+  const pair=env.OW.review.pair;
+  env.OW.review.pair=(a,b)=>{
+    const p=pair(a,b);
+    return {...p,clear:p.score>=1};
+  };
   return {...env, R: env.OW.recommend, D: env.OW.data, cfg: env.OW.cfg};
 }
 const ids = rows => rows.map(r => r.h.id);
@@ -153,7 +159,7 @@ test('recList：只看英雄池（poolOnly 且池里有英雄）', () => {
   const {R, cfg, setLineup} = setup({cfg: {fill: false}, data: {counter: ALL_VS_D4}});
   setLineup({ally: [], enemy: ['d4']});
   cfg.poolOnly = true;
-  assert.equal(R.recList().rows.length, N - 1, '池是空的时候 poolOnly 不起作用');
+  assert.equal(R.recList().rows.length, 0, '空池不扩大范围');
   cfg.pool = ['d2', 's2', 't3'];
   eq(R.recList().cands.map(h => h.id).sort(), ['d2', 's2', 't3']);
   eq(ids(R.recList().rows).sort(), ['d2', 's2', 't3']);
@@ -257,7 +263,7 @@ test('段位：只换版本强度，克制分不变；6v6 没有分段位数据�
   near(D.heroStat('d1').wr, 51);
 });
 
-test('evalHero 5v5：克制 + 地图 + 搭配 + 强度 + 风格 + 熟练度，score 正好是各项之和', () => {
+test('evalHero 5v5：克制 + 地图 + 搭配 + 强度 + 风格 + 熟练度，辅助项不能压过克制分', () => {
   const {R, D, setLineup} = setup({
     cfg: {synOn: true, tierOn: true, styleOn: true, famOn: true, mapOn: true, map: 'm1', pool: ['d1']},
     // 风格：对面两个都是纯远程消耗，d1 是纯突进（突进克消耗）
@@ -280,8 +286,8 @@ test('evalHero 5v5：克制 + 地图 + 搭配 + 强度 + 风格 + 熟练度，sc
   near(r.se, 1);               // 纯突进打纯消耗 = 1，× STYLE_W 2 = 2
   near(r.fb, 2.4);             // 手动加进池、还没记录：4 × 0.6
   near(r.db, 0);               // 5v5 不算双坦
-  near(r.score, scoreOf(r, R, D), 'score 应该等于各项之和');
-  near(r.score, 2 + 3 + 3 + 3 + 2 + 2.4, '手算的总分');
+  near(r.contextRaw, scoreOf(r, R, D)-r.counter);
+  near(r.score, 2 + .45*13.4/16.4, '克制为主，辅助总计不超过 0.45');
   assert.equal(r.sm, 0, '对面主风格是远程消耗');
 });
 
@@ -309,8 +315,8 @@ test('evalHero 6v6：双坦搭配（duos.js）计入，坦克之间不用搭档�
   let r = R.evalHero('t2', R.recCtx());
   near(r.sy, 1, '坦克 + 坦克的搭档协同在 6v6 不算，只剩 s1 的');
   near(r.db, 2);
-  near(r.score, 1 + 1 * R.SYN_W + 2 * R.DUO_W);
-  near(r.score, scoreOf(r, R, D));
+  near(r.contextRaw, 1 * R.SYN_W + 2 * R.DUO_W);
+  near(r.score, 1 + .45*r.contextRaw/(3+r.contextRaw));
   setLineup({ally: ['t2', 't1', 't3'], enemy: ['d4'], me: 0, n: 6});
   r = R.evalHero('t2', R.recCtx());
   near(r.db, (2 - 1) / 2, '两个坦克队友取平均');
@@ -331,7 +337,7 @@ test('swapPlan：同职业最好的高出 SWAP_MIN（2）分才建议换', () =>
   eq(sw.roles, ['damage'], '只和同职业比（支援 s1 分再高也不算）');
   assert.equal(plan(2.9).kind, 'close', '高不到 2 分：差不多');
   assert.equal(plan(1).kind, 'stay', '一样高：不用换');
-  assert.equal(plan(0.5).kind, 'stay', '自己就是最好的');
+  assert.equal(plan(0.5).kind, 'none', '微弱优势不进入换人备选');
 });
 
 test('swapPlan：自己没有克制数据 → nodata；没有可换的 → none；没标自己 / 没有敌人 → null', () => {
@@ -407,9 +413,10 @@ test('openingInfo：对面没认出人且有队友 → noenemy；时间 ≤ 60 �
   assert.equal(R.openingInfo().why, 'noenemy');
   setLineup({ally: ['d1'], enemy: [], me: 0});
   assert.equal(R.openingInfo(), null, '除了自己没有队友、也没选地图：不算开局，照旧提示先认敌人');
-  let st = setLineup({ally: ['t1'], enemy: ['d4']});
+  let st = setLineup({ally: ['t1'], enemy: []});
   st.clock = 30;
   eq(R.openingInfo(), {why: 'clock', sec: 30});
+  st = setLineup({ally:['t1'],enemy:['d4']});
   st.clock = 61;
   assert.equal(R.openingInfo(), null, '过了 1 分钟、对面也认出来了：正常按克制');
   st.clock = 0;
@@ -419,15 +426,16 @@ test('openingInfo：对面没认出人且有队友 → noenemy；时间 ≤ 60 �
 
 test('开局推荐：不算克制，按队友搭配挑；对面定了（时间过了）再按克制', () => {
   const {R, setLineup} = setup({data: {counter: [['d1', 'd4', 5]], syn: [['s2', 't1', 5]]}, cfg: {synOn: true}});
-  const st = setLineup({ally: ['t1'], enemy: ['d4']});
+  let st = setLineup({ally: ['t1'], enemy: []});
   st.clock = 20;
   let res = R.recList();
   assert.ok(res.ctx.opening);
   eq(res.enemies, [], '开局时对面还会换，不拿来算克制');
-  eq(res.ctx.seen, ['d4'], '认出的敌人另外留着');
+  eq(res.ctx.seen, []);
   assert.equal(ids(res.rows)[0], 's2', '和队友 t1 搭的 s2 排第一');
   assert.ok(res.rows.every(r => r.counter === 0));
-  st.clock = 200;
+  st = setLineup({ally:['t1'],enemy:['d4']});
+  st.clock = 20;
   res = R.recList();
   assert.equal(ids(res.rows)[0], 'd1', '过了开局：克 d4 的 d1 排第一');
 });

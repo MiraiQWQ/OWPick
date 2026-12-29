@@ -23,25 +23,25 @@ test('55 人双向核对结果完整、互逆，英雄卡覆盖其余所有对�
       assert.equal(OW.review.status(b,a),inverse[state]);
     }
   }
-  assert.deepEqual(counts,{good:267,bad:267,singleGood:734,singleBad:734,split:74,unknown:894});
+  assert.deepEqual(counts,{good:220,bad:220,singleGood:443,singleBad:443,split:22,unknown:1622});
   assert.equal(OW.review.status('hudson','dva'),'unknown');
-  assert.equal(OW.review.status('dva','baptiste'),'split');
+  assert.equal(OW.review.status('tracer','mercy'),'split');
 });
 test('宗师跨模式只显示经验方向，分歧不加入推荐理由，保持原始对位',()=>{
   const {OW,setLineup}=fixture();
   for(const n of [5,6]){
     OW.cfg.slots=n;
-    setLineup({enemy:['baptiste','echo'],n});
-    const before=OW.data.counterEvidence('dva','echo');
+    setLineup({enemy:['mercy','ana'],n});
+    const before=OW.data.counterEvidence('tracer','ana');
     OW.data.setRank(7);
     const result=OW.recommend.recList();
     const advice=OW.recommend.rankAdvice(result.rows);
     const name=id=>OW.data.H[id].cn;
-    const match=t=>t.hero===name('dva')&&t.enemy===name('baptiste');
+    const match=t=>t.hero===name('tracer')&&t.enemy===name('mercy');
     assert.ok(advice.disagreements.some(match));
     assert.ok(!advice.tips.some(match));
-    assert.ok(advice.tips.some(t=>t.hero===name('dva')&&t.enemy===name('echo')));
-    assert.deepEqual(OW.data.counterEvidence('dva','echo'),before);
+    assert.ok(advice.tips.some(t=>t.hero===name('tracer')&&t.enemy===name('ana')));
+    assert.deepEqual(OW.data.counterEvidence('tracer','ana'),before);
     assert.match(OW.ui.recRowsHtml(result),/两站有分歧/);
     OW.data.setRank(null);
   }
@@ -54,7 +54,7 @@ test('两站一致优先，单站保持原权重，机制补足差额，分歧�
   assert.equal(R.pair('mercy','ashe').score,-1.2);
   assert.equal(R.pair('zarya','dva').mechanic,0);
   assert.equal(R.pair('zarya','mercy').score,0);
-  const split=R.assess('dva','baptiste',{raw:2,score:2},{direction:-1,reason:'条件'});
+  const split=R.assess('tracer','mercy',{raw:2,score:2},{direction:-1,reason:'条件'});
   assert.equal(split.score,0);
   assert.match(split.reason,/统计偏向本方.*机制偏向对手/);
 });
@@ -127,10 +127,63 @@ test('仅统计倾向低于半分时按中性，保留原始证据和两站标�
   assert.equal(p.score,0);
   assert.equal(R.pair('ramattra','anran').score,0);
   assert.equal(R.pair('widowmaker','wrecking-ball').score,-2.5);
-  assert.equal(R.pair('ana','baptiste').score,-1.35);
+  assert.equal(R.pair('ana','baptiste').score,0);
   setLineup({enemy:['wrecking-ball']});
   const row=OW.recommend.evalHero('widowmaker',OW.recommend.recCtx());
   assert.match(OW.ui.reasonChips(row),/两站一致/);
   OW.cfg.slots=6;
   assert.equal(R.pair('anran','ramattra').score,-.8);
+});
+
+test('无解释的轻微评分不投票，有理由的 6 比 4 仍可参与',()=>{
+  const {OW}=fixture();
+  for(const n of [5,6]){
+    OW.cfg.slots=n;
+    for(const [a,b] of [['hazard','mercy'],['mercy','hazard']]){
+      const p=OW.review.pair(a,b);
+      assert.equal(p.review,null);
+      assert.equal(p.score,0);
+      assert.equal(p.clear,false);
+      assert.notEqual(p.ev.raw,0);
+    }
+    assert.equal(OW.review.status('dva','baptiste'),'singleGood');
+    assert.equal(OW.review.status('winston','mercy'),'singleGood');
+    assert.notEqual(OW.review.status('anran','emre'),'unknown');
+  }
+});
+test('全英雄逐一作为对手，推荐、逐个应对和悬浮窗只列明确目标',()=>{
+  const {OW,setLineup}=fixture(),R=OW.recommend;
+  Object.assign(OW.cfg,{openOn:true,rankLo:null,rankHi:null});
+  for(const n of [5,6]){
+    OW.cfg.slots=n;
+    for(const {id} of data.heroes){
+      const state=setLineup({enemy:[id],n}); state.clock=15;
+      const res=R.recList(), picks=R.deskSummary(55).picks;
+      assert.equal(res.ctx.opening,null);
+      for(const row of res.rows){
+        const p=OW.review.pair(row.h.id,id);
+        assert.ok(row.targets.includes(id) && row.matchupScore>=1 && p.score>=1);
+        assert.ok(p.review?.state==='good'||p.me?.score>0||
+          (p.review?.state==='singleGood' && p.ev.kind==='duel' && p.stat>=.3));
+        assert.ok(Math.abs(row.contextScore)<=.45);
+      }
+      const names=res.rows.map(r=>r.h.cn).sort();
+      assert.deepEqual(picks.map(p=>p.cn).sort(),names);
+      for(const p of picks) assert.ok(p.targets.includes(OW.data.H[id].cn));
+      for(const [a] of R.threats([id],res.cands).list[0].best) assert.ok(OW.review.pair(a,id).clear);
+    }
+  }
+});
+test('无明显克制时不凑数，也不因地图、强度、英雄池或队友搭配硬推换人',()=>{
+  const {OW,setLineup}=fixture(),R=OW.recommend;
+  Object.assign(OW.cfg,{poolOnly:true,pool:['hazard'],map:'ilios',mapOn:true,openOn:true,tierOn:true});
+  const state=setLineup({enemy:['mercy'],ally:['zarya','ana'],me:0});
+  state.clock=10;
+  assert.equal(R.recList().rows.length,0);
+  assert.equal(R.swapPlan(R.recCtx()).kind,'none');
+  assert.equal(R.deskSummary().picks.length,0);
+  assert.match(OW.ui.recRowsHtml(R.recList()),/暂无明显克制/);
+  OW.cfg.pool=[];
+  assert.equal(R.deskSummary().picks.length,0);
+  assert.match(OW.ui.recRowsHtml(R.recList()),/英雄池为空/);
 });

@@ -75,13 +75,13 @@ function reasonChips(r, maxEach=99){
     .sort((a,b)=>Math.abs(ev(b[0]).raw)-Math.abs(ev(a[0]).raw)).slice(0, Math.min(2,maxEach));
   const sg = r.syn.filter(p=>Math.abs(p[1])>=0.8).sort((a,b)=>b[1]-a[1]);
   const out = [];
-  if(r.mb) out.push(`<span class="chip map ${r.mb<0?'neg':''}" title="这个英雄在本图的胜率比它平时${r.mb>0?'高':'低'} ${Math.abs(r.mb).toFixed(1)} 个百分点（已按场次打折），推荐分 ${fmt(r.mb*D.MAP_W)}">本图胜率 ${fmt(r.mb)}%</span>`);
-  if(Math.abs(r.tb) >= 1.5) out.push(`<span class="chip ${r.tb>0?'good':'bad'}" title="这个英雄当前版本的整体胜率 ${r.st.wr.toFixed(1)}%，比 50% ${r.tb>0?'高':'低'} ${Math.abs(r.tb).toFixed(1)} 个百分点，推荐分 ${fmt(r.tb*R.TIER_W)}">版本${r.tb>0?'强势':'弱势'} ${fmt(r.tb)}%</span>`);
+  if(r.mb) out.push(`<span class="chip map ${r.mb<0?'neg':''}" title="这个英雄在本图的胜率比它平时${r.mb>0?'高':'低'} ${Math.abs(r.mb).toFixed(1)} 个百分点（已按场次打折），辅助原值 ${fmt(r.mb*D.MAP_W)}">本图胜率 ${fmt(r.mb)}%</span>`);
+  if(Math.abs(r.tb) >= 1.5) out.push(`<span class="chip ${r.tb>0?'good':'bad'}" title="这个英雄当前版本的整体胜率 ${r.st.wr.toFixed(1)}%，比 50% ${r.tb>0?'高':'低'} ${Math.abs(r.tb).toFixed(1)} 个百分点，辅助原值 ${fmt(r.tb*R.TIER_W)}">版本${r.tb>0?'强势':'弱势'} ${fmt(r.tb)}%</span>`);
   if(Math.abs(r.se) >= 0.3 && r.sm >= 0){
     const m = D.heroStyle(r.h.id), i = m.indexOf(Math.max(...m));
-    out.push(`<span class="chip ${r.se>0?'good':'bad'}" title="按阵容风格的猜拳关系（消耗克推进、推进克突进、突进克消耗），这个英雄偏${D.STYLE_CN[i]}，对面偏${D.STYLE_CN[r.sm]}，推荐分 ${fmt(r.se*R.STYLE_W)}">${r.se>0?'风格克':'风格被克'} · 对面${D.STYLE_SHORT[r.sm]}</span>`);
+    out.push(`<span class="chip ${r.se>0?'good':'bad'}" title="按阵容风格的猜拳关系（消耗克推进、推进克突进、突进克消耗），这个英雄偏${D.STYLE_CN[i]}，对面偏${D.STYLE_CN[r.sm]}，辅助原值 ${fmt(r.se*R.STYLE_W)}">${r.se>0?'风格克':'风格被克'} · 对面${D.STYLE_SHORT[r.sm]}</span>`);
   }
-  if(r.af && Math.abs(r.af) >= 0.3 && r.am >= 0) out.push(`<span class="chip ${r.af>0?'good':'bad'}" title="开局推荐：队友打法偏${D.STYLE_CN[r.am]}，这个英雄${r.af>0?'合得来':'不太搭'}，推荐分 ${fmt(r.af*R.FIT_W)}">${r.af>0?'合队友':'不合队友'} · ${D.STYLE_SHORT[r.am]}</span>`);
+  if(r.af && Math.abs(r.af) >= 0.3 && r.am >= 0) out.push(`<span class="chip ${r.af>0?'good':'bad'}" title="开局推荐：队友打法偏${D.STYLE_CN[r.am]}，这个英雄${r.af>0?'合得来':'不太搭'}，辅助原值 ${fmt(r.af*R.FIT_W)}">${r.af>0?'合队友':'不合队友'} · ${D.STYLE_SHORT[r.am]}</span>`);
   for(const [label, list, cls] of [['对拼占优',good.filter(duel),'good'],['对拼劣势',bad.filter(duel),'bad'],
                                    ['统计占优',good.filter(p=>!duel(p)),'good'],['统计劣势',bad.filter(p=>!duel(p)),'bad'],
                                    ['团战关联（不计分）',indirect,'']]){
@@ -91,6 +91,8 @@ function reasonChips(r, maxEach=99){
     const rows=Object.entries(r.reviews||{}).filter(([,v])=>v.label===label);
     if(rows.length) out.unshift('<span class="small muted">'+label+'</span>'+rows.slice(0,maxEach).map(([e,v])=>chip(e,v.score>0?'good':'bad',null,'',(v.score>0?'本方占优':'对手占优')+' · '+v.reason+(v.conflict?' 原始统计方向相反':''))).join(''));
   }
+  if(r.targets?.length) out.unshift('<b class="pos">明确针对 '+r.targets.map(id=>esc(H[id].cn)).join('、')+'</b>');
+  if(r.targets?.length && r.contextScore) out.push('<span class="small muted" title="地图、版本、熟练度和队友搭配等合并后最多调整 0.45 分">辅助调整 '+fmt(r.contextScore)+'</span>');
   if(r.experience){
     const detail=Object.entries(r.reviews).filter(([,v])=>v.score).map(([e,v])=>H[e].cn+' · '+v.label+' '+fmt(v.score)).join(' / ');
     out.push('<span class="chip" title="'+esc(detail)+'">经验 '+fmt(r.experience)+'</span>');
@@ -100,7 +102,7 @@ function reasonChips(r, maxEach=99){
     for(const [id,m] of hints) out.push('<span class="small muted">机制'+(m.direction>0?'优':'劣')+'</span> '+chip(id,m.direction>0?'good':'bad',null,'',mechanicTip(m)));
     if(hints.length && r.mechanic) out.push('<span class="small muted" title="仅计未被经验分覆盖的机制优势或劣势，合计最多 ±3">'+(!r.statKnown && !r.experience?'仅机制，无统计 · ':'')+'机制 '+fmt(r.mechanic)+'</span>');
   }
-  if(r.duo && r.duo.length && Math.abs(r.db) >= 0.5) out.push(`<span class="small muted" title="6v6 双坦搭配（duos.js 经验分），推荐分 ${fmt(r.db*R.DUO_W)}">双坦</span>` + r.duo.map(p=>chip(p[0], p[1]>0?'good':'bad', p[1])).join(''));
+  if(r.duo && r.duo.length && Math.abs(r.db) >= 0.5) out.push(`<span class="small muted" title="6v6 双坦搭配（duos.js 经验分），辅助原值 ${fmt(r.db*R.DUO_W)}">双坦</span>` + r.duo.map(p=>chip(p[0], p[1]>0?'good':'bad', p[1])).join(''));
   if(sg.length) out.push(`<span class="small muted" title="同队时比各自平时多赢 / 少赢的百分点，推荐分合计 ${fmt(r.sy*R.SYN_W)}">搭档</span>` + sg.map(p=>chip(p[0], p[1]>0?'good':'bad', p[1], '%')).join(''));
   return out.join(' ') || '<span class="small muted">没有明显的对位统计差异或搭配</span>';
 }
@@ -163,12 +165,14 @@ function reviewHtml(id){
 ui.reviewHtml = reviewHtml;
 function recRowsHtml(res, limit=8){
   const DATA = D.DATA;
-  const advice = R.rankAdvice(res.rows);
+  const advice = res.ctx?.opening ? null : R.rankAdvice(res.rows);
   function group(label,items,format){
     if(!items.length) return '';
     return '<div class="small">'+label+'</div>'+items.slice(0,3).map(format).join('')
       +(items.length>3?'<details class="small"><summary>另有 '+(items.length-3)+' 组</summary>'+items.slice(3).map(format).join('')+'</details>':'');
   }
+  if(cfg.poolOnly && !Hs.poolIds().length) return '<p class="muted">英雄池为空，请先添加会玩的英雄。</p>';
+  if(!res.rows.length && !res.ctx?.opening) return '<p class="muted">'+(Hs.poolOn()?'当前英雄池':'当前候选')+'中暂无明显克制的英雄。</p>';
   const note = advice ? '<div class="small warn">'+esc(advice.notice)+'</div>'
     + group('经验参考 · CounterPickGG 与 OW Counters',advice.tips,t=>'<div class="small"><b>'+esc(t.hero)+' 对 '+esc(t.enemy)+'</b> '+esc(t.reason)
         +(t.conflict?'（全段位统计方向相反）':'')+'</div>')
@@ -190,7 +194,7 @@ function threatsHtml(t){
     const focus = x.focus ? '<span class="tag focus" title="对我方威胁最大：可优先评估或换人应对">重点针对</span>' : '';
     const threat = x.n ? `<span class="threat ${x.t>0?'neg':'pos'}" title="经验、机制与统计的对位分合计">威胁 ${fmt(x.t)}</span>` : '';
     return `<div class="ans">${chip(x.e)}${threat}${focus}${x.hits.length ? ' <span class="small muted">敌方对位占优于我方</span>' + x.hits.map(p=>chip(p[0],'bad',p[1])).join('') : ''}
-      <div class="line2"><span class="muted small">综合应对 →</span> ${x.best.length?x.best.map(p=>chip(p[0],'good',p[1])).join(' '):`<span class="small muted">${x.nodata?'这个英雄暂无克制数据':'没有明显对位优势的应对英雄'}</span>`}</div>${x.mechanics?.length?`<div class="line2"><span class="muted small">机制应对（参考） →</span> ${x.mechanics.map(p=>chip(p[0],'good',null,'',mechanicTip(p[1]))).join(' ')}</div>`:''}</div>`;
+      <div class="line2"><span class="muted small">综合应对 →</span> ${x.best.length?x.best.map(p=>chip(p[0],'good',p[1])).join(' '):`<span class="small muted">${x.nodata?'这个英雄暂无克制数据':'暂无明显克制的英雄'}</span>`}</div>${x.mechanics?.length?`<div class="line2"><span class="muted small">机制应对（参考） →</span> ${x.mechanics.map(p=>chip(p[0],'good',null,'',mechanicTip(p[1]))).join(' ')}</div>`:''}</div>`;
   }).join('');
 }
 const threatsSub = t => t.hasAllies ? '按对我方的威胁排序 · 对每个敌人的综合应对' : '对每个敌人的综合应对（选了我方英雄后会按威胁排序）';
@@ -198,7 +202,8 @@ const threatsSub = t => t.hasAllies ? '按对我方的威胁排序 · 对每个�
 function swapHtml(p){
   const {mine, role, cur, best, diff} = p, poolOn = Hs.poolOn();
   let verdict;
-  if(p.kind === 'nodata') verdict = `<div class="verdict">${esc(H[mine].cn)} 暂时没有克制数据，下面是同职业里推荐分最高的。</div>`;
+  if(!best && !p.opening) verdict = '<div class="verdict stay">当前候选中暂无明显克制的换人选择。</div>';
+  else if(p.kind === 'nodata') verdict = `<div class="verdict">${esc(H[mine].cn)} 暂时没有克制数据，下面是同职业里推荐分最高的。</div>`;
   else if(p.over && p.kind === 'go') verdict = `<div class="verdict go">队友已经有够多${ROLE_CN[role]}了，建议改玩 <b class="hname" data-hero="${best.h.id}">${esc(best.h.cn)}</b>（${ROLE_CN[best.h.role]}）</div>`;
   else if(p.over) verdict = `<div class="verdict go">队友已经有够多${ROLE_CN[role]}了，建议换个缺人的职业${poolOn ? '（英雄池里没有合适的，可以取消「只看我的英雄池」）' : ''}</div>`;
   else if(p.kind === 'none') verdict = `<div class="verdict stay">${poolOn ? '英雄池里没有别的' + ROLE_CN[role] + '英雄可以换。' : '没有别的' + ROLE_CN[role] + '英雄可以换。'}</div>`;
@@ -256,14 +261,14 @@ function drawShot(c, maxW=900){
 const PREFS = [
   ['excl', '排除我方已选英雄', '队友已经选了的英雄不出现在推荐里'],
   ['fill', '优先补齐我方空位', '我方还有空位时，把缺的职业排在前面；已经满员的职业排到后面'],
-  ['mapOn', '参考地图胜率', '推荐分 = 克制分 + 英雄在本图的胜率差 × 2.5'],
+  ['mapOn', '参考地图胜率', '识别对手后，地图、搭配、强度、风格和熟练度合计最多调整 0.45 分'],
   ['mapAuto', '截图认地图', '读截图右上角的“模式 | 地图名”，自动选上地图。第一次要下载文字识别组件（几 MB），之后会缓存'],
   ['poolOnly', '只看我的英雄池', '推荐和换人建议只在你的英雄池里挑'],
-  ['famOn', '参考我的熟练度', '按截图里记下的你常玩的英雄加分：最常玩的 +4 分，玩得少的按比例少加；手动加入英雄池、还没记录的 +2.4'],
-  ['synOn', '参考队友搭配', '推荐分再加上和队友的搭配加成：两个英雄同队时比各自平时多赢的百分点 × 1.5（Counterwatch 搭档统计）', ()=>!D.hasSyn()],
-  ['tierOn', '参考版本强度', '推荐分再加上英雄当前版本的强弱：整体胜率比 50% 高 / 低的百分点 × 1（默认 Counterwatch 梯队榜、全段位；选了段位就用暴雪官网这个段位的胜率）', ()=>!D.hasStats()],
+  ['famOn', '参考我的熟练度', '按常用程度计算辅助原值，最常玩的 +4 分，玩得少的按比例少加；手动加入英雄池、还没记录的 +2.4'],
+  ['synOn', '参考队友搭配', '辅助项按队友搭配计算，两个英雄同队时比各自平时多赢的百分点 × 1.5（Counterwatch 搭档统计）', ()=>!D.hasSyn()],
+  ['tierOn', '参考版本强度', '辅助项参考版本强度，整体胜率比 50% 高 / 低的百分点 × 1（默认 Counterwatch 梯队榜、全段位；选了段位就用暴雪官网这个段位的胜率）', ()=>!D.hasStats()],
   ['styleOn', '参考阵容风格', '对面阵容明显偏远程消耗 / 抱团推进 / 突进时，克它的风格加分、被它克的减分（最多 ±2 分，经验分）'],
-  ['openOn', '开局推荐', '刚开局（截图右上角时间在 1 分钟以内，或者对面头像还都是问号）时，不看克制，按地图胜率、和队友的搭配、和队友打法合不合来推荐'],
+  ['openOn', '开局推荐', '还没识别出任何敌人时，不看克制，按地图胜率、和队友的搭配、和队友打法合不合来推荐'],
 ];
 /** 改一个推荐偏好。返回 false = 没改（比如英雄池是空的不能只看英雄池） */
 function setPref(key, on){

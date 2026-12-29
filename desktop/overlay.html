@@ -149,7 +149,7 @@ function render(d){
       item.append(el('b',null,i+1),p.cn);
       list.append(item);
     });
-    if(!list.childNodes.length) list.append('这个位置没有可推荐的英雄');
+    if(!list.childNodes.length) list.append(s.opening?'这个位置没有可推荐的英雄':'当前候选中暂无明显克制的英雄');
     body.append(list);
     if(s.me?.perks) body.append(perkEl(s.me.perks,false));
     return done();
@@ -184,7 +184,8 @@ function render(d){
     row.append(el('span', 'rk', String(i + 1)), nm, el('span', 'sc ' + (p.score >= 0 ? 'pos' : 'neg'), fmt(p.score)));
     if(full){
       const why = el('div', 'why');
-      if(p.good.length){ why.append('对拼优 '); why.append(el('span', 'g', p.good.join('、'))); }
+      if(p.targets?.length) why.append(el('span','g','针对 '+p.targets.join('、')));
+      if(p.good.length){ if(why.childNodes.length) why.append(' · '); why.append('对拼优 '); why.append(el('span', 'g', p.good.join('、'))); }
       if(p.bad.length){ if(why.childNodes.length) why.append(' · '); why.append('对拼劣 '); why.append(el('span', 'b', p.bad.join('、'))); }
       if(p.statsGood?.length){ if(why.childNodes.length) why.append(' · '); why.append('统计优 '); why.append(el('span', 'g', p.statsGood.join('、'))); }
       if(p.statsBad?.length){ if(why.childNodes.length) why.append(' · '); why.append('统计劣 '); why.append(el('span', 'b', p.statsBad.join('、'))); }
@@ -202,7 +203,7 @@ function render(d){
     }
     body.append(row);
   });
-  if(!s.picks.length) body.append(el('div', 'msg', '这个位置没有可推荐的英雄'));
+  if(!s.picks.length) body.append(el('div', 'msg', s.opening?'这个位置没有可推荐的英雄':'当前候选中暂无明显克制的英雄'));
   if(full){
     // 重点针对
     if(s.focus){
