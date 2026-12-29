@@ -1,6 +1,6 @@
-name: Windows 直播功能测试打包
+name: Windows 直播与克制数据测试打包
 
-# 仅功能验证分支运行；生成下载用安装包，不创建或发布 Release。
+# 仅功能验证分支运行：用现有数据生成器验证完整数据，输出安装包，不发布 Release。
 on:
   push:
     branches: [owpick-stream-capture]
@@ -10,7 +10,35 @@ permissions:
   contents: read
 
 jobs:
+  validate-data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 测试数据解析器
+        run: python -m unittest discover -s tests -p test_update_data.py
+      - name: 生成新版对位数据
+        run: python -u update_data.py
+      - name: 检查全部功能测试
+        run: node --test "tests/*.test.js"
+      - name: 保存已验证的数据
+        uses: actions/upload-artifact@v4
+        with:
+          name: OWPick-data-1.5.0
+          path: |
+            data.json
+            data.js
+          if-no-files-found: error
+          retention-days: 14
+
   build-windows:
+    needs: validate-data
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -18,11 +46,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - uses: actions/setup-python@v5
+      - name: 下载本次通过验证的增强数据
+        uses: actions/download-artifact@v4
         with:
-          python-version: "3.12"
-      - name: 测试数据解析器
-        run: python -m unittest discover -s tests -p test_update_data.py
+          name: OWPick-data-1.5.0
+          path: .
       - name: 检查全部功能测试
         run: node --test "tests/*.test.js"
       - name: 安装桌面版依赖
