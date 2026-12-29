@@ -23,7 +23,7 @@ function make({enhanced=false, mode6=false}={}){
 test('legacy data: no false direct fear of Mercy or Lifeweaver; raw score unchanged',()=>{
   const {D,R,setLineup}=make();
   assert.equal(D.M('ashe','mercy'),-2.7);
-  assert.ok(Math.abs(D.recM('ashe','mercy')+0.945)<1e-9);
+  assert.equal(D.recM('ashe','mercy'),0);
   assert.equal(D.counterEvidence('ashe','mercy').kind,'mixed');
   assert.equal(D.counterEvidence('ashe','lifeweaver').kind,'mixed');
   assert.equal(D.recM('winston','mercy'),5,'do not penalize genuine pressure against utility heroes');
@@ -36,11 +36,11 @@ test('enhanced data: duel opponent share 8% vs raw counter +2.7 is a mixed signa
   const e=D.counterEvidence('mercy','ashe'), inv=D.counterEvidence('ashe','mercy');
   assert.equal(e.kind,'mixed');assert.equal(e.raw,2.7);assert.equal(e.duel,8);assert.equal(e.team,55);assert.equal(e.n,2123);
   assert.equal(inv.duel,92);assert.equal(inv.team,45);assert.equal(inv.raw,-2.7);
-  assert.equal(e.score,-inv.score);
+  assert.equal(e.score+inv.score,0); assert.equal(e.score,0);
   const real=D.counterEvidence('winston','ashe');assert.equal(real.kind,'duel');assert.equal(real.score,6.1);
   const low=D.counterEvidence('ashe','hanzo');assert.equal(low.kind,'unclear');assert.equal(low.score,2);
   setLineup({ally:['ashe'],enemy:['mercy','winston'],me:0});
-  const row=R.evalHero('ashe',R.recCtx()); assert.ok(row.counter < -9 && row.counter > -11);
+  const row=R.evalHero('ashe',R.recCtx()); assert.ok(Math.abs(row.counter+.6)<1e-9); assert.ok(R.evalHero('ashe',{...R.recCtx(),enemies:['mercy']}).score>0);
   assert.equal(row.partEvidence.mercy.kind,'mixed');
 });
 test('6v6 evidence stays aligned to selected matrix, missing pair falls back to 5v5',()=>{

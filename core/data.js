@@ -13,6 +13,7 @@ const clearObj = o => { for(const k of Object.keys(o)) delete o[k]; };
 let dataLabel = '';
 function useData(d, label){
   if(!d || !Array.isArray(d.heroes) || !Array.isArray(d.matrix)) return false;
+  peerCache.clear();
   DATA = d; HEROES.length = 0; HEROES.push(...d.heroes); clearObj(H); clearObj(IDX);
   d.heroes.forEach((h,i)=>{ IDX[h.id]=i; });
   HEROES.forEach(h=>{ H[h.id]=h; });
@@ -105,12 +106,30 @@ function metaTable(d, mode, local=false){
   return {m, idx};
 }
 const pct = x => typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= 100 ? x : null;
+// 同模式、同对手的同职业参照。删除本对位，避免用自己验证自己。
+const peerCache = new Map();
+function peerMedian(table,mode,a,b){
+  if(!table || !H[a] || !H[b]) return null;
+  const key = mode+'|'+a+'|'+b;
+  if(peerCache.has(key)) return peerCache.get(key);
+  const values=[];
+  for(const h of HEROES){
+    if(h.id===a || h.id===b || h.role!==H[a].role) continue;
+    const row=tget(table,h.id,b);
+    if(pct(row?.[0])!=null && Number.isFinite(row[2]) && row[2]>=200) values.push(row[0]);
+  }
+  values.sort((x,y)=>x-y);
+  const mid=values.length>>1;
+  const value=values.length<5 ? null : values.length%2 ? values[mid] : (values[mid-1]+values[mid])/2;
+  peerCache.set(key,value);
+  return value;
+}
 function counterEvidence(a, b){
   const raw = M(a,b); if(raw == null) return null;
   const mode6 = is6() && tget(MAT6,a,b) != null;
   const m = tget(mode6 ? META6 : META5,a,b);
   const duel = pct(m?.[0]), team = pct(m?.[1]);
-  const n = typeof m?.[2] === 'number' && Number.isFinite(m[2]) && m[2] > 0 ? m[2] : null;
+  const n = typeof m?.[2] === 'number' && Number.isFinite(m[2]) && m[2] >= 0 ? m[2] : null;
   const winner = raw > 0 ? a : b;
   const winningDuel = duel == null ? null : raw > 0 ? duel : 100-duel;
   let kind = 'stat', weight = 1;
@@ -125,7 +144,32 @@ function counterEvidence(a, b){
     weight *= Math.min(1, n/200);
     if(n < 200 && kind === 'duel') kind = 'unclear';
   }
-  return {raw, score:raw*weight, kind, duel, team, n, mode:mode6?'6v6':'5v5', weight};
+  // 阵容粗估继续使用原有统计分，不混入经验和技能判断。
+  const teamScore=raw*weight, mode=mode6?'6v6':'5v5', table=mode6?META6:META5;
+  const peer=duel==null?null:peerMedian(table,mode,a,b);
+  const opposite=duel==null?null:peerMedian(table,mode,b,a);
+  const reverse=tget(table,b,a);
+  const rn=Number.isFinite(reverse?.[2]) && reverse[2]>=0 ? reverse[2] : null;
+  const sample=n==null || rn==null ? null : Math.min(n,rn);
+  const mismatch=duel!=null && pct(reverse?.[0])!=null && Math.abs(duel+reverse[0]-100)>1;
+  if(raw && peer!=null && opposite!=null){
+    // 互杀比例受职责影响很大。两侧比较都支持才标作相对交火优势。
+    const sign=Math.sign(raw);
+    const left=sign*(duel-peer), right=sign*(duel+opposite-100);
+    const extreme=peer>=85 || peer<=15 || opposite>=85 || opposite<=15;
+    if(Math.min(left,right)>=3 && sample>=200) kind='duel';
+    else if(extreme || Math.max(left,right)<=-3 || winningDuel<45) kind='mixed';
+    else kind='unclear';
+    weight=kind==='duel'?1:kind==='mixed'?0:.5;
+    weight*=sample==null ? .5 : Math.min(1,sample/200);
+  }else if(kind==='mixed') weight=0;
+  else if(kind==='duel' && (sample==null || sample<200)) {
+    kind='unclear';
+    weight=sample==null ? .5 : sample/200;
+  }
+  if(mismatch || sample===0 || n===0 || rn===0){ kind='unclear'; weight=0; }
+  const score=weight ? raw*weight : 0;
+  return {raw,score,teamScore,kind,duel,team,n,mode,weight,peer,opposite,sample};
 }
 const recM = (a,b) => counterEvidence(a,b)?.score ?? null;
 /* 独立的、稀疏的技能机制规则；分值是 OWPick 保守经验权重，不是比赛数据。
@@ -134,6 +178,10 @@ const recM = (a,b) => counterEvidence(a,b)?.score ?? null;
 const MECHANIC_REVIEW = '2026-12-29';
 const MECHANIC_CAP = 3;
 const MECHANIC_ROWS = [
+  ['ashe','mercy',1.2,'位置依赖','开镜盯住天使飞行落点，她贴近队友时用炸药同时施压。需要视野和命中率，隔墙治疗时优势很小。'],
+  ['soldier-76','mercy',0.8,'位置依赖','能持续跟枪时可压低飞行中的天使血量。她贴着掩体短飞时，别追出队友视野。'],
+  ['cassidy','mercy',0.8,'位置依赖','在中距离盯住天使飞行落点，远距离伤害衰减会削弱压制。'],
+  ['widowmaker','mercy',1.0,'位置依赖','远处瞄准开阔的飞行路线和复活点。天使能借墙转移时需要换角度。'],
   ['mei','dva',0.6,'技能交互','近距离用主武器穿过矩阵，等她推进落地再用冰墙隔开支援。远距离冰锥会被矩阵挡住。'],
   ['zarya','dva',1.2,'技能交互','粒子炮主武器的光束不受防御矩阵阻挡；仍需接近有效射程。'],
   ['symmetra','dva',1.0,'技能交互','近距离主光束可绕过防御矩阵；蓄力弹不能，且要能安全接近。'],
@@ -396,7 +444,7 @@ const patchDir = p => p.g.reduce((s,g)=>s + g[1].reduce((t,l)=>t+(l[1]||0), 0), 
 const heroPerks = id => (DATA.info && DATA.info[id] && DATA.info[id].pk) || window.OWPICK_DATA?.info?.[id]?.pk || null;
 /** 页面底部那段数据来源说明 */
 function footText(){
-  return `克制分数来自 ${DATA.source||'本地数据'}：正数表示统计占优，不等于直接克制或胜率。按真实对局的击杀交换和团战统计，证据不一致或样本较少时已降低推荐权重。`
+  return `对位优先参考 CounterPickGG 与 OW Counters，再看技能机制。实战统计来自 ${DATA.source||'本地数据'}，仅作补充。团战关联不计入克制分。`
     + (has6() ? ' 5v5 和 6v6 各用各自的克制表（6v6 样本不够的组合用 5v5 的）。' : ' 6v6 暂时用的是 5v5 的克制表。')
     + (STATS ? (rankActive() ? ` 版本强度来自暴雪官网英雄统计（${rankText()}），克制关系仍是全段位的。` : ' 版本强度来自 Counterwatch 梯队榜。') + '阵容风格是经验分。' : '') + (DATA.estimated&&DATA.estimated.length ? ` ${DATA.estimated.map(id=>H[id]?.cn).join('、')} 的样本还不够，用的是按技能估算的值。` : '');
 }

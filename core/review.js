@@ -149,6 +149,23 @@
     "sombra|widowmaker",
     "sombra|zenyatta"
 ]);
+  // 公开说明重复提到的作战条件。无方向，不改变判断或权重。
+  const conditions=new Map();
+  for(const [hint,keys] of [
+    ['观察腾空时有多久暴露在枪线内，提前看落点附近的掩体。', 'anran|jetpack-cat anran|juno anran|mercy anran|pharah ashe|echo ashe|jetpack-cat ashe|junkrat ashe|juno ashe|mercy ashe|pharah baptiste|jetpack-cat baptiste|junkrat baptiste|mercy bastion|jetpack-cat brigitte|echo brigitte|jetpack-cat brigitte|pharah cassidy|echo cassidy|jetpack-cat cassidy|junkrat cassidy|juno cassidy|mercy cassidy|pharah dmon|echo dmon|jetpack-cat dmon|mercy dmon|pharah doctrine|jetpack-cat doctrine|junkrat doctrine|mercy doctrine|pharah domina|jetpack-cat domina|mercy domina|pharah doomfist|echo doomfist|jetpack-cat doomfist|junkrat doomfist|juno doomfist|pharah dva|echo dva|jetpack-cat dva|juno dva|mercy dva|pharah echo|emre echo|hanzo echo|hazard echo|junker-queen echo|juno echo|mei echo|mizuki echo|pharah echo|reaper echo|reinhardt echo|shion echo|torbjorn echo|tracer echo|vendetta echo|venture echo|wrecking-ball emre|jetpack-cat emre|junkrat emre|pharah freja|junkrat freja|torbjorn genji|pharah hanzo|juno hanzo|pharah hazard|pharah illari|mercy jetpack-cat|junker-queen jetpack-cat|junkrat jetpack-cat|juno jetpack-cat|mei jetpack-cat|mizuki jetpack-cat|pharah jetpack-cat|reaper jetpack-cat|reinhardt jetpack-cat|soldier-76 jetpack-cat|symmetra jetpack-cat|vendetta jetpack-cat|widowmaker junker-queen|junkrat junker-queen|mercy junker-queen|pharah junkrat|juno junkrat|mauga junkrat|mercy junkrat|pharah junkrat|soldier-76 junkrat|widowmaker juno|mauga juno|mei juno|mercy juno|pharah juno|reinhardt juno|widowmaker juno|zenyatta kiriko|pharah mauga|mercy mauga|pharah mei|mercy mei|pharah mercy|reaper mercy|soldier-76 mercy|tracer mercy|widowmaker mizuki|pharah pharah|reaper pharah|reinhardt pharah|shion pharah|symmetra pharah|torbjorn pharah|tracer pharah|vendetta pharah|venture pharah|wrecking-ball pharah|zenyatta'],
+    ['看屏障的位置和剩余时间，避免关键技能被挡。', 'ana|dmon ana|hazard ana|sigma ana|winston anran|brigitte anran|doomfist ashe|domina ashe|winston ashe|zarya bastion|dmon bastion|domina bastion|reinhardt bastion|winston bastion|zarya brigitte|dmon brigitte|ramattra brigitte|shion brigitte|sigma brigitte|symmetra brigitte|winston cassidy|dmon dmon|ramattra dmon|sigma dmon|zarya doctrine|zarya domina|ramattra domina|reinhardt domina|winston domina|zarya doomfist|mauga dva|zarya echo|zarya freja|winston freja|zarya hanzo|winston hazard|mauga hazard|zarya hazard|zenyatta illari|winston junker-queen|zarya junkrat|zarya juno|zarya lifeweaver|zarya mauga|reinhardt mauga|winston pharah|zarya ramattra|reinhardt ramattra|winston ramattra|wuyang reaper|winston reinhardt|sigma reinhardt|sombra reinhardt|symmetra reinhardt|torbjorn roadhog|zenyatta shion|zarya sierra|sigma sierra|winston sierra|zarya sigma|soldier-76 sigma|symmetra sigma|winston sigma|wuyang sigma|zarya sojourn|zarya sombra|symmetra symmetra|zarya torbjorn|winston torbjorn|zarya widowmaker|zarya winston|zarya wuyang|zarya'],
+    ['区分光束与弹道攻击，先确认光束的有效距离。', 'cassidy|symmetra dva|mei dva|symmetra genji|mei genji|symmetra genji|zarya hanzo|symmetra reinhardt|zarya'],
+    ['注意拦截或反弹的持续时间，别把关键技能交在防御窗口里。', 'ana|dva ana|genji anran|genji ashe|dva ashe|sierra bastion|genji brigitte|dva doomfist|widowmaker dva|freja dva|hanzo dva|illari dva|junkrat dva|sojourn dva|soldier-76 dva|sombra dva|widowmaker dva|zenyatta genji|hanzo genji|sojourn genji|widowmaker genji|winston hanzo|vendetta orisa|zarya roadhog|winston sigma|vendetta'],
+    ['注意短时间爆发，过空地前先确认下一处掩体。', 'ana|bastion anran|orisa ashe|bastion ashe|hanzo ashe|widowmaker baptiste|echo baptiste|hanzo baptiste|widowmaker bastion|echo bastion|emre bastion|hanzo bastion|wuyang cassidy|hanzo doctrine|echo doctrine|wrecking-ball emre|roadhog emre|widowmaker hanzo|illari hanzo|lucio hanzo|mei hanzo|roadhog hazard|roadhog hazard|widowmaker illari|widowmaker mauga|reaper mauga|roadhog mauga|sojourn mei|venture reaper|roadhog roadhog|shion roadhog|sierra roadhog|sojourn shion|torbjorn'],
+    ['先看负面效果能否被解除，再决定何时交关键技能。', 'ana|anran anran|kiriko anran|mei anran|moira anran|reaper anran|zarya ashe|kiriko ashe|tracer ashe|venture kiriko|sierra kiriko|venture moira|sierra'],
+    ['看掩体能否切断对方视野。', 'doomfist|sierra'],
+    ['留意治疗能否跟上伤害，以及禁疗或自保技能是否可用。', 'ana|kiriko ana|roadhog ana|sombra ana|zarya domina|roadhog illari|reaper junker-queen|kiriko junker-queen|sombra mei|zarya shion|winston'],
+    ['先确认接近目标的路线，以及交完位移后能否安全撤离。', 'ana|freja ana|hanzo ana|vendetta ana|venture ana|widowmaker ana|wuyang anran|cassidy anran|doctrine anran|sigma ashe|hazard ashe|wrecking-ball cassidy|moira cassidy|reaper cassidy|sierra cassidy|tracer cassidy|vendetta cassidy|venture cassidy|wrecking-ball dmon|doctrine dmon|kiriko dmon|mei dmon|moira dmon|shion dmon|symmetra doctrine|dva doctrine|genji doctrine|sombra doctrine|tracer doctrine|vendetta doctrine|winston domina|mei domina|widowmaker doomfist|mei dva|emre dva|kiriko dva|mizuki dva|sierra emre|mei emre|wrecking-ball freja|zenyatta genji|moira genji|sigma genji|torbjorn hanzo|hazard hanzo|wrecking-ball hanzo|zenyatta hazard|orisa hazard|sombra hazard|torbjorn lifeweaver|winston mei|vendetta mei|widowmaker mercy|shion moira|sigma moira|wrecking-ball orisa|sigma orisa|winston orisa|wrecking-ball pharah|winston roadhog|sombra roadhog|vendetta roadhog|wrecking-ball shion|sigma shion|zenyatta sigma|tracer sigma|venture soldier-76|winston sombra|tracer sombra|winston symmetra|vendetta symmetra|venture torbjorn|tracer torbjorn|venture torbjorn|wrecking-ball vendetta|zenyatta venture|zenyatta widowmaker|winston widowmaker|wrecking-ball widowmaker|zenyatta winston|zenyatta'],
+    ['先看交战距离，贴身与远距离的优势可能相反。', 'ana|tracer anran|widowmaker ashe|brigitte ashe|cassidy ashe|genji ashe|illari ashe|roadhog baptiste|dmon brigitte|freja brigitte|junkrat brigitte|mauga brigitte|widowmaker brigitte|wuyang dmon|lifeweaver dmon|reaper dmon|reinhardt doctrine|reinhardt doctrine|roadhog domina|lucio domina|reaper domina|tracer domina|vendetta doomfist|torbjorn freja|reaper freja|venture genji|lifeweaver genji|soldier-76 genji|zenyatta illari|tracer junker-queen|mizuki junker-queen|orisa junkrat|reinhardt lifeweaver|reaper lifeweaver|vendetta lifeweaver|venture lucio|sigma mizuki|reinhardt mizuki|vendetta orisa|ramattra reaper|zenyatta reinhardt|wuyang sombra|torbjorn tracer|zenyatta'],
+    ['留意位移或持续施法被打断的时机。', 'ashe|lucio brigitte|doomfist doomfist|orisa genji|lucio junker-queen|lucio lucio|reinhardt mauga|sigma'],
+  ]){
+    for(const key of keys.split(' ')) conditions.set(key.split('|').sort().join('|'),hint);
+  }
   function status(a,b){
     const D = window.OW.data;
     if(a===b || !D.H[a] || !D.H[b]) return 'unknown';
@@ -159,21 +176,32 @@
     if([a,b].some(id=>D.modePatches(id).some(p=>p.k==='balance' && p.d>date))) return 'stale';
     return result;
   }
-  // 推荐分的保守经验调整，不参与原始矩阵、对拼分类和粗估胜率。
+  // 两站决定经验方向，技能理由与经验只取一次，统计最后微调。
   function assess(a,b,ev=window.OW.data.counterEvidence(a,b),me=window.OW.data.mechanicalEvidence(a,b)){
     const state=status(a,b);
     if(state==='unknown'||state==='stale') return null;
     const rule=me && !me.stale ? me : null;
-    const stats=!ev ? '暂无对位统计' : ev.score===0 ? '统计持平' :
-      (ev.kind==='mixed'?'团战关联':'对位统计')+(ev.score>0?'偏向本方':'偏向对手');
-    const why=rule ? '机制'+(rule.direction>0?'偏向本方':'偏向对手')+' · '+rule.reason : '';
+    const stats=!ev ? '暂无对位统计' : ev.kind==='mixed' ? '仅有团战关联' :
+      !ev.score ? '统计持平' : '统计偏向'+(ev.score>0?'本方':'对手');
+    const why=rule ? '机制'+(rule.direction>0?'偏向本方':'偏向对手')+' · '+rule.reason : (conditions.get([a,b].sort().join('|'))||'');
     if(state==='split') return {state,score:0,label:'两站分歧',reason:[stats,why].filter(Boolean).join('，')};
     const low=state.startsWith('single');
     const direction=state==='good'||state==='singleGood'?1:-1;
     const conflict=!!ev && ev.raw*direction<0;
-    // 统计反向时进一步减半，避免掩盖实战差异。已有机制只按机制计算。
-    const score=rule ? 0 : direction*(low ? .2 : .4)*(conflict ? .5 : 1);
+    const score=direction*(low?1:2);
     return {state,score,conflict,label:low?'单站参考':'两站一致',reason:why};
   }
-  window.OW.review = {date,status,assess};
+  function pair(a,b){
+    const D=window.OW.data, ev=D.counterEvidence(a,b), me=D.mechanicalEvidence(a,b);
+    const review=assess(a,b,ev,me);
+    const base=review?.score??0, rule=me?.score??0;
+    // 有方向时只保留超出经验值的同向机制分。方向冲突不作双重判断。
+    const mechanic=!base ? rule : rule*base>0 ? Math.sign(rule)*Math.max(0,Math.abs(rule)-Math.abs(base)) : 0;
+    const primary=base+mechanic;
+    const limit=primary ? Math.min(.4,Math.abs(primary)/2) : ev?.duel!=null ? .8 : Infinity;
+    const stat=ev ? Math.max(-limit,Math.min(limit,ev.score)) : 0;
+    const score=ev || primary ? primary+stat : null;
+    return {ev,me,review,mechanic,experience:base,stat,score};
+  }
+  window.OW.review = {date,status,assess,pair};
 })();

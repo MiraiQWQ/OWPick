@@ -188,7 +188,8 @@ function render(d){
       if(p.bad.length){ if(why.childNodes.length) why.append(' · '); why.append('对拼劣 '); why.append(el('span', 'b', p.bad.join('、'))); }
       if(p.statsGood?.length){ if(why.childNodes.length) why.append(' · '); why.append('统计优 '); why.append(el('span', 'g', p.statsGood.join('、'))); }
       if(p.statsBad?.length){ if(why.childNodes.length) why.append(' · '); why.append('统计劣 '); why.append(el('span', 'b', p.statsBad.join('、'))); }
-      if(p.mixed?.length){ if(why.childNodes.length) why.append(' · '); why.append('团战关联 ' + p.mixed.join('、')); }
+      if(p.mixed?.length){ if(why.childNodes.length) why.append(' · '); why.append('团战关联（不计分） ' + p.mixed.join('、')); }
+      if(p.sources?.length){ if(why.childNodes.length) why.append(' · '); why.append(p.sources.slice(0,2).join('、')); }
       if(p.experience){ if(why.childNodes.length) why.append(' · '); why.append('经验 '+(p.experience>0?'+':'')+p.experience.toFixed(1)); }
       if(p.mechanics?.length){ if(why.childNodes.length) why.append(' · '); why.append(p.mechanicOnly?'仅机制参考 ':'机制参考 '); for(const m of p.mechanics){ const e=el('span',m.positive?'g':'b',(m.positive?'优 ':'劣 ')+m.cn+' '); e.title=m.reason+' · '+m.reviewed; why.append(e); } }
       if(p.map){ if(why.childNodes.length) why.append(' · '); why.append('本图 ' + fmt(p.map) + '%'); }

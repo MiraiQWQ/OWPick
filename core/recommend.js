@@ -7,7 +7,7 @@
 const OW = window.OW;
 const {cfg, ROLE_CN, ROLE_ORDER} = OW.util;
 const D = OW.data, H = D.H, HEROES = D.HEROES, Hs = OW.history;
-const {recM: M, counterEvidence, S, heroStat, heroStyle, teamStyle, styleEdge, mapBonus, mapActive, curMap, MAP_W, MODE_CN, ARCH_CN} = D;
+const {counterEvidence, S, heroStat, heroStyle, teamStyle, styleEdge, mapBonus, mapActive, curMap, MAP_W, MODE_CN, ARCH_CN} = D;
 const st8 = () => OW.session.state;
 
 /** 我方阵容各职业还缺几个（5 人 1-2-2，6 人 2-2-2），没有空位时返回 null。
@@ -81,7 +81,7 @@ function recCtx(){
     useDuo: D.is6() && cfg.synOn,
   };
 }
-// 同一对位已有独立机制时只计机制。分歧时沿用实战和机制，不替任一站投票。
+// 经验优先，机制仅补足差额。分歧时沿用实战和机制，不替任一站投票。
 function rankAdvice(rows){
   const range = D.rankRange();
   if(!range || range[1] < 7) return null;
@@ -95,23 +95,20 @@ function rankAdvice(rows){
       if(r.state==='singleGood') singles.push(pair);
     }
   }
-  return {notice:'下方综合排名参考全段位对位。',tips,singles,disagreements};
+  return {notice:'优先参考两站经验与技能机制，全段位统计仅作补充。',tips,singles,disagreements};
 }
+const M=(a,b)=>OW.review.pair(a,b).score;
 function evalHero(id, ctx){
   const reviews = {}; let experience = 0;
   let counter = 0, known = 0, statKnown = 0, mechanic = 0, sy = 0; const parts = [], syn = [], partEvidence = {}, mechanics = [];
   for(const e of ctx.enemies){
-    const ev = counterEvidence(id, e), me = D.mechanicalEvidence(id,e);
-    if(ev){ const v=ev.score; counter += v*roleW(e); statKnown++; parts.push([e, v]); partEvidence[e]=ev; }
-    if(me){ mechanics.push([e,me]); mechanic += me.score*roleW(e); }
-    const review = OW.review.assess(id,e,ev,me);
-    if(review && !reviews[e]){
-      reviews[e]=review;
-      experience+=review.score;
-    }
-    if(ev || (me && !me.stale) || review?.score) known++;
+    const pair=OW.review.pair(id,e);
+    const {ev,me,review,stat}=pair, w=roleW(e);
+    if(ev){ counter+=stat*w; statKnown++; parts.push([e,stat]); partEvidence[e]={...ev,score:stat}; }
+    if(me){ mechanics.push([e,me]); mechanic+=pair.mechanic*w; }
+    if(review){ reviews[e]=review; experience+=pair.experience*w; }
+    if(pair.score!=null) known++;
   }
-  experience = Math.max(-1.5,Math.min(1.5,Math.round(experience*10)/10));
   mechanic = Math.max(-D.MECHANIC_CAP,Math.min(D.MECHANIC_CAP,mechanic));
   if(ctx.useSyn) for(const a of ctx.mates){ const v = S(id, a); if(v!=null){ sy += v; syn.push([a, v]); } }
   const mb = ctx.useMap ? mapBonus(id) : 0;
@@ -221,7 +218,7 @@ function matchup(){
   const A = state.ally.map(s=>s.hero).filter(x=>H[x]), E = state.enemy.map(s=>s.hero).filter(x=>H[x]);
   if(!A.length || !E.length) return null;
   let cs = 0, cw = 0;
-  for(const a of A) for(const e of E){ const v = M(a, e); if(v!=null){ const w = roleW(a)*roleW(e); cs += v*w; cw += w; } }
+  for(const a of A) for(const e of E){ const v = counterEvidence(a,e)?.teamScore; if(v!=null){ const w = roleW(a)*roleW(e); cs += v*w; cw += w; } }
   const parts = [['对位统计', cw ? cs/cw*MATCH_K.counter : 0, '我方每个人对敌方每个人的降权后对位指数平均（坦克加权，非实测胜率）']];
   // 搭配是队内两两相加：6 人有 15 对、5 人 10 对，按对数折算成 5 人的量级，6v6 不会被放大
   const pairK = 10 / (state.ally.length*(state.ally.length-1)/2);
@@ -316,9 +313,8 @@ function swapImpact(){
   }
   if(!after.length) return [];
   const value = id=>{
-    const stat = counterEvidence(mine,id), rule = D.mechanicalEvidence(mine,id);
-    if(!stat && (!rule || rule.stale)) return null;
-    return ((stat?.score ?? 0) + (rule?.score ?? 0))*roleW(id);
+    const v=M(mine,id);
+    return v==null ? null : v*roleW(id);
   };
   const old = before.map(value), now = after.map(value);
   const sum = a=>a.reduce((x,y)=>x+y,0);
@@ -328,8 +324,9 @@ function swapImpact(){
   const names = ids=>ids.map(id=>H[id].cn).join('、');
   const lines = ['对面 '+names(before)+' → '+names(after)+'，你的'+H[mine].cn+effect];
   for(const id of after){
-    const rule = D.mechanicalEvidence(mine,id);
-    if(rule && !rule.stale) lines.push(H[id].cn+' · '+rule.reason.split(/[；。]/)[0]);
+    const {me,review}=OW.review.pair(mine,id);
+    const hint=me && !me.stale ? me.reason : review?.reason;
+    if(hint) lines.push(H[id].cn+' · '+hint.split(/[；。]/)[0]);
   }
   return lines;
 }
@@ -350,15 +347,16 @@ function deskSummary(n=3){
     const st = heroStat(r.h.id);
     return {cn:r.h.cn, role:r.h.role, score:+r.score.toFixed(1), tier: st && st.t || '', cur: r.h.id === mine,
       games: Hs.famStats().games[r.h.id] || 0, pool: Hs.inPool(r.h.id),
-      good: names(r.parts.filter(p=>p[1]>=2 && r.partEvidence[p[0]].kind==='duel').sort((a,b)=>b[1]-a[1]).slice(0,2)),
-      bad: names(r.parts.filter(p=>p[1]<=-2 && r.partEvidence[p[0]].kind==='duel').sort((a,b)=>a[1]-b[1]).slice(0,1)),
-      statsGood: names(r.parts.filter(p=>p[1]>=2 && r.partEvidence[p[0]].kind!=='duel' && r.partEvidence[p[0]].kind!=='mixed').sort((a,b)=>b[1]-a[1]).slice(0,2)),
-      statsBad: names(r.parts.filter(p=>p[1]<=-2 && r.partEvidence[p[0]].kind!=='duel' && r.partEvidence[p[0]].kind!=='mixed').sort((a,b)=>a[1]-b[1]).slice(0,1)),
+      good: names(r.parts.filter(p=>p[1]>=.3 && r.partEvidence[p[0]].kind==='duel').sort((a,b)=>b[1]-a[1]).slice(0,2)),
+      bad: names(r.parts.filter(p=>p[1]<=-.3 && r.partEvidence[p[0]].kind==='duel').sort((a,b)=>a[1]-b[1]).slice(0,1)),
+      statsGood: names(r.parts.filter(p=>p[1]>=.3 && r.partEvidence[p[0]].kind!=='duel' && r.partEvidence[p[0]].kind!=='mixed').sort((a,b)=>b[1]-a[1]).slice(0,2)),
+      statsBad: names(r.parts.filter(p=>p[1]<=-.3 && r.partEvidence[p[0]].kind!=='duel' && r.partEvidence[p[0]].kind!=='mixed').sort((a,b)=>a[1]-b[1]).slice(0,1)),
       mixed: r.parts.filter(p=>r.partEvidence[p[0]].kind==='mixed' && Math.abs(r.partEvidence[p[0]].raw)>=2)
-        .sort((a,b)=>Math.abs(r.partEvidence[b[0]].raw)-Math.abs(r.partEvidence[a[0]].raw)).slice(0,1).map(p=>H[p[0]].cn + ' ' + (p[1]>=0?'+':'') + p[1].toFixed(1)),
+        .sort((a,b)=>Math.abs(r.partEvidence[b[0]].raw)-Math.abs(r.partEvidence[a[0]].raw)).slice(0,1).map(p=>H[p[0]].cn),
       mechanics: r.mechanics.filter(p=>!p[1].stale).sort((a,b)=>Math.abs(b[1].score)-Math.abs(a[1].score)).slice(0,2)
         .map(([e,m])=>({cn:H[e].cn, positive:m.direction>0, kind:m.kind, reason:m.reason, reviewed:m.reviewed})),
       experience:r.experience,
+      sources:Object.entries(r.reviews).filter(([,v])=>v.score).map(([e,v])=>v.label+' '+(v.score>0?'优 ':'劣 ')+H[e].cn),
       mechanicOnly: !r.statKnown && !r.experience && !!r.mechanics.some(p=>!p[1].stale),
       map: r.mb ? +r.mb.toFixed(1) : 0,
       duo: r.duo.length && Math.abs(r.db) >= 0.5 ? {mates: r.duo.map(p=>H[p[0]].cn), v: +r.db.toFixed(1)} : null,

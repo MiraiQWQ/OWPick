@@ -53,11 +53,13 @@ function perkLine(id){
 /** 统计证据提示：保留上游原值及样本；原始击杀占比只提供方向参考。 */
 function counterTip(e){
   if(!e) return '';
-  return '原始统计指数 '+fmt(e.raw)+'，推荐计分 '+fmt(e.score)+'（非胜率）'
+  return '原始统计指数 '+fmt(e.raw)+'，统计贡献 '+fmt(e.score)+'（非胜率）'
+    + ' · '+e.mode
     + (e.duel==null?'':' · 我方英雄占互相击杀 '+e.duel+'%')
+    + (e.peer==null?'':' · 同职业对该对手的互杀占比中位数 '+e.peer+'%')
     + (e.team==null?'':' · 敌方同场死亡占比 '+e.team+'%')
     + (e.n==null?'':' · '+e.n+' 位贡献玩家')
-    + (e.kind==='mixed'?' · 直接对拼证据与综合指数不一致或未证实，不能视为直接克制':' · 统计相关性，不证明直接机制克制');
+    + (e.kind==='mixed'?' · 综合统计无法确认直接优势，不计入对位分':' · 统计相关性，不证明直接机制克制');
 }
 /** 技能机制与实测统计分开显示，不把经验分标成胜率。 */
 function mechanicTip(m){
@@ -67,8 +69,8 @@ function mechanicTip(m){
 function reasonChips(r, maxEach=99){
   const ev = id=>r.partEvidence[id];
   const duel = p=>ev(p[0]).kind==='duel', mixed = p=>ev(p[0]).kind==='mixed';
-  const good = r.parts.filter(p=>p[1]>=2 && !mixed(p)).sort((a,b)=>b[1]-a[1]).slice(0, maxEach);
-  const bad = r.parts.filter(p=>p[1]<=-2 && !mixed(p)).sort((a,b)=>a[1]-b[1]).slice(0, maxEach);
+  const good = r.parts.filter(p=>p[1]>=.3 && !mixed(p)).sort((a,b)=>b[1]-a[1]).slice(0, maxEach);
+  const bad = r.parts.filter(p=>p[1]<=-.3 && !mixed(p)).sort((a,b)=>a[1]-b[1]).slice(0, maxEach);
   const indirect = r.parts.filter(p=>mixed(p) && Math.abs(ev(p[0]).raw)>=2)
     .sort((a,b)=>Math.abs(ev(b[0]).raw)-Math.abs(ev(a[0]).raw)).slice(0, Math.min(2,maxEach));
   const sg = r.syn.filter(p=>Math.abs(p[1])>=0.8).sort((a,b)=>b[1]-a[1]);
@@ -82,8 +84,12 @@ function reasonChips(r, maxEach=99){
   if(r.af && Math.abs(r.af) >= 0.3 && r.am >= 0) out.push(`<span class="chip ${r.af>0?'good':'bad'}" title="开局推荐：队友打法偏${D.STYLE_CN[r.am]}，这个英雄${r.af>0?'合得来':'不太搭'}，推荐分 ${fmt(r.af*R.FIT_W)}">${r.af>0?'合队友':'不合队友'} · ${D.STYLE_SHORT[r.am]}</span>`);
   for(const [label, list, cls] of [['对拼占优',good.filter(duel),'good'],['对拼劣势',bad.filter(duel),'bad'],
                                    ['统计占优',good.filter(p=>!duel(p)),'good'],['统计劣势',bad.filter(p=>!duel(p)),'bad'],
-                                   ['团战关联（降权）',indirect,'']]){
-    if(list.length) out.push('<span class="small muted">'+label+'</span>' + list.map(p=>chip(p[0],cls,p[1],'',counterTip(ev(p[0])))).join(''));
+                                   ['团战关联（不计分）',indirect,'']]){
+    if(list.length) out.push('<span class="small muted">'+label+'</span>' + list.map(p=>chip(p[0],cls,mixed(p)?null:p[1],'',counterTip(ev(p[0])))).join(''));
+  }
+  for(const [label,sign] of [['单站参考',1],['两站一致',2]]){
+    const rows=Object.entries(r.reviews||{}).filter(([,v])=>Math.abs(v.score)===sign);
+    if(rows.length) out.unshift('<span class="small muted">'+label+'</span>'+rows.slice(0,maxEach).map(([e,v])=>chip(e,v.score>0?'good':'bad',null,'',(v.score>0?'本方占优':'对手占优')+' · '+v.reason+(v.conflict?' 原始统计方向相反':''))).join(''));
   }
   if(r.experience){
     const detail=Object.entries(r.reviews).filter(([,v])=>v.score).map(([e,v])=>H[e].cn+' · '+v.label+' '+fmt(v.score)).join(' / ');
@@ -92,7 +98,7 @@ function reasonChips(r, maxEach=99){
   if(r.mechanics?.length){
     const hints = r.mechanics.filter(p=>!p[1].stale).slice(0,maxEach);
     for(const [id,m] of hints) out.push('<span class="small muted">机制'+(m.direction>0?'优':'劣')+'</span> '+chip(id,m.direction>0?'good':'bad',null,'',mechanicTip(m)));
-    if(hints.length) out.push('<span class="small muted" title="独立经验分合计最多 ±3；不改统计指数">'+(!r.statKnown && !r.experience?'仅机制，无统计 · ':'')+'机制 '+fmt(r.mechanic)+'</span>');
+    if(hints.length && r.mechanic) out.push('<span class="small muted" title="仅计未被经验分覆盖的机制优势或劣势，合计最多 ±3">'+(!r.statKnown && !r.experience?'仅机制，无统计 · ':'')+'机制 '+fmt(r.mechanic)+'</span>');
   }
   if(r.duo && r.duo.length && Math.abs(r.db) >= 0.5) out.push(`<span class="small muted" title="6v6 双坦搭配（duos.js 经验分），推荐分 ${fmt(r.db*R.DUO_W)}">双坦</span>` + r.duo.map(p=>chip(p[0], p[1]>0?'good':'bad', p[1])).join(''));
   if(sg.length) out.push(`<span class="small muted" title="同队时比各自平时多赢 / 少赢的百分点，推荐分合计 ${fmt(r.sy*R.SYN_W)}">搭档</span>` + sg.map(p=>chip(p[0], p[1]>0?'good':'bad', p[1], '%')).join(''));
@@ -143,10 +149,14 @@ function reviewHtml(id){
   for(const h of D.HEROES) if(h.id!==id) groups[OW.review.status(id,h.id)].push(h.id);
   const labels = {good:'两站看好本英雄',bad:'两站看好对手',singleGood:'单站看好本英雄',singleBad:'单站看好对手',split:'两站有分歧',stale:'补丁后待复核',unknown:'无明确经验方向 · 参考实战'};
   return '<section class="hc-sec"><h3>对位经验 <span class="sub">CounterPickGG × OW Counters</span></h3>'
-    + '<p class="small muted">两站一致时更有参考价值，单站意见权重较低。分歧时看实战和技能机制。核对日期 '+OW.review.date+'</p>'
+    + '<p class="small muted">正分对本英雄有利，负分对对手有利。悬停查看依据。核对日期 '+OW.review.date+'</p>'
     + Object.entries(groups).filter(([,ids])=>ids.length).map(([key,ids])=>{
       const title=labels[key]+' · '+ids.length;
-      const chips='<div class="chips">'+ids.map(e=>chip(e,['good','bad'].includes(key)?key:'',null,'',OW.review.assess(id,e)?.reason)).join(' ')+'</div>';
+      const chips='<div class="chips">'+ids.map(e=>{
+        const p=OW.review.pair(id,e);
+        const why=[p.review?.reason,p.review?.conflict?'原始统计方向相反':'',counterTip(p.ev && {...p.ev,score:p.stat})].filter(Boolean).join(' · ');
+        return chip(e,['good','bad'].includes(key)?key:'',p.score,'',why);
+      }).join(' ')+'</div>';
       return key==='unknown' ? '<details><summary>'+title+'</summary>'+chips+'</details>' : '<div class="small">'+title+'</div>'+chips;
     }).join('')+'</section>';
 }
@@ -178,12 +188,12 @@ function recRowsHtml(res, limit=8){
 function threatsHtml(t){
   return t.list.map(x=>{
     const focus = x.focus ? '<span class="tag focus" title="对我方威胁最大：可优先评估或换人应对">重点针对</span>' : '';
-    const threat = x.n ? `<span class="threat ${x.t>0?'neg':'pos'}" title="降权后的统计指数合计，仅供参考">威胁 ${fmt(x.t)}</span>` : '';
-    return `<div class="ans">${chip(x.e)}${threat}${focus}${x.hits.length ? ' <span class="small muted">敌方统计占优于我方</span>' + x.hits.map(p=>chip(p[0],'bad',p[1])).join('') : ''}
-      <div class="line2"><span class="muted small">统计应对 →</span> ${x.best.length?x.best.map(p=>chip(p[0],'good',p[1])).join(' '):`<span class="small muted">${x.nodata?'这个英雄暂无克制数据':'没有明显统计优势的应对英雄'}</span>`}</div>${x.mechanics?.length?`<div class="line2"><span class="muted small">机制应对（参考） →</span> ${x.mechanics.map(p=>chip(p[0],'good',null,'',mechanicTip(p[1]))).join(' ')}</div>`:''}</div>`;
+    const threat = x.n ? `<span class="threat ${x.t>0?'neg':'pos'}" title="经验、机制与统计的对位分合计">威胁 ${fmt(x.t)}</span>` : '';
+    return `<div class="ans">${chip(x.e)}${threat}${focus}${x.hits.length ? ' <span class="small muted">敌方对位占优于我方</span>' + x.hits.map(p=>chip(p[0],'bad',p[1])).join('') : ''}
+      <div class="line2"><span class="muted small">综合应对 →</span> ${x.best.length?x.best.map(p=>chip(p[0],'good',p[1])).join(' '):`<span class="small muted">${x.nodata?'这个英雄暂无克制数据':'没有明显对位优势的应对英雄'}</span>`}</div>${x.mechanics?.length?`<div class="line2"><span class="muted small">机制应对（参考） →</span> ${x.mechanics.map(p=>chip(p[0],'good',null,'',mechanicTip(p[1]))).join(' ')}</div>`:''}</div>`;
   }).join('');
 }
-const threatsSub = t => t.hasAllies ? '按对我方的威胁排序 · 对每个敌人的统计应对' : '对每个敌人的统计应对（选了我方英雄后会按威胁排序）';
+const threatsSub = t => t.hasAllies ? '按对我方的威胁排序 · 对每个敌人的综合应对' : '对每个敌人的综合应对（选了我方英雄后会按威胁排序）';
 /** 换人建议（p = OW.recommend.swapPlan()） */
 function swapHtml(p){
   const {mine, role, cur, best, diff} = p, poolOn = Hs.poolOn();
