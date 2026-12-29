@@ -28,7 +28,7 @@ test('mechanics only: recommendations display explicit qualitative evidence with
   const {D,R,setLineup}=make();
   setLineup({ally:['zarya'],enemy:['dva'],me:0});
   const row=R.evalHero('zarya',R.recCtx()), p=plain(R.deskSummary(8)).picks.find(p=>p.cn==='zarya');
-  assert.equal(row.statKnown,0);assert.equal(row.counter,0);assert.equal(row.parts.length,0);assert.equal(row.mechanic,0);assert.equal(row.experience,3);
+  assert.equal(row.statKnown,0);assert.equal(row.counter,0);assert.equal(row.parts.length,0);assert.equal(row.mechanic,0);assert.ok(Math.abs(row.experience-3.15)<1e-9);
   assert.equal(row.known,1);assert.equal(p.mechanicOnly,false);assert.ok(p.sources.length);assert.equal(p.mechanics[0].kind,'技能交互');
   assert.equal(D.counterEvidence('zarya','dva'),null);
   assert.equal(R.matchup().win,50,'mechanical weights never used as calibrated win percentage');
@@ -37,7 +37,7 @@ test('mechanical score cap and future balance patch suspend the pair without fab
   const {D,R,setLineup}=make({patches:{dva:[{p:'test',d:'2027-01-01',m:'5v5',k:'balance',g:[]}]}});
   assert.equal(D.mechanicalEvidence('zarya','dva').stale,true);assert.equal(D.mechanicalEvidence('zarya','dva').score,0);
   setLineup({enemy:['genji','genji','genji','genji','genji']});
-  const row=R.evalHero('zarya',R.recCtx());assert.equal(row.mechanic,0);assert.equal(row.experience,10);
+  const row=R.evalHero('zarya',R.recCtx());assert.equal(row.mechanic,0);assert.equal(row.experience,10.5);
   setLineup({enemy:['dva']});
   assert.equal(R.evalHero('zarya',R.recCtx()).known,0);
 });

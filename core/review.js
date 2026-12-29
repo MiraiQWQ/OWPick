@@ -177,18 +177,19 @@
     return result;
   }
   // 两站决定经验方向，技能理由与经验只取一次，统计最后微调。
+  const neutralBelow=.5;
   function assess(a,b,ev=window.OW.data.counterEvidence(a,b),me=window.OW.data.mechanicalEvidence(a,b)){
     const state=status(a,b);
     if(state==='unknown'||state==='stale') return null;
     const rule=me && !me.stale ? me : null;
     const stats=!ev ? '暂无对位统计' : ev.kind==='mixed' ? '仅有团战关联' :
-      !ev.score ? '统计持平' : '统计偏向'+(ev.score>0?'本方':'对手');
+      Math.abs(ev.score)<neutralBelow ? '统计差异很小，按中性处理' : '统计偏向'+(ev.score>0?'本方':'对手');
     const why=rule ? '机制'+(rule.direction>0?'偏向本方':'偏向对手')+' · '+rule.reason : (conditions.get([a,b].sort().join('|'))||'');
     if(state==='split') return {state,score:0,label:'两站分歧',reason:[stats,why].filter(Boolean).join('，')};
     const low=state.startsWith('single');
     const direction=state==='good'||state==='singleGood'?1:-1;
     const conflict=!!ev && ev.raw*direction<0;
-    const score=direction*(low?1:2);
+    const score=direction*(low ? 1 : 2.1);
     return {state,score,conflict,label:low?'单站参考':'两站一致',reason:why};
   }
   function pair(a,b){
@@ -199,7 +200,9 @@
     const mechanic=!base ? rule : rule*base>0 ? Math.sign(rule)*Math.max(0,Math.abs(rule)-Math.abs(base)) : 0;
     const primary=base+mechanic;
     const limit=primary ? Math.min(.4,Math.abs(primary)/2) : ev?.duel!=null ? .8 : Infinity;
-    const stat=ev ? Math.max(-limit,Math.min(limit,ev.score)) : 0;
+    // 只过滤缺少经验和机制支持的微弱统计倾向，不改变有依据的对位。
+    const stat=ev && (primary || Math.abs(ev.score)>=neutralBelow)
+      ? Math.max(-limit,Math.min(limit,ev.score)) : 0;
     const score=ev || primary ? primary+stat : null;
     return {ev,me,review,mechanic,experience:base,stat,score};
   }

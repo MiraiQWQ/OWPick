@@ -47,9 +47,9 @@ test('宗师跨模式只显示经验方向，分歧不加入推荐理由，保�
   }
 });
 
-test('两站一致优先，单站权重减半，机制补足差额，分歧显示依据',()=>{
+test('两站一致优先，单站保持原权重，机制补足差额，分歧显示依据',()=>{
   const {OW}=fixture(), R=OW.review;
-  assert.equal(R.pair('dva','echo').experience,2);
+  assert.equal(R.pair('dva','echo').experience,2.1);
   assert.equal(R.pair('ashe','mercy').experience,1);
   assert.equal(R.pair('mercy','ashe').score,-1.2);
   assert.equal(R.pair('zarya','dva').mechanic,0);
@@ -117,4 +117,20 @@ test('复核前暂停经验加分，贡献人数为零或正反方向不符时�
   assert.equal(D.counterEvidence('ashe','mercy').score,0);
   OW.cfg.slots=6;
   assert.equal(OW.review.pair('ashe','mercy').score,1.2);
+});
+
+test('仅统计倾向低于半分时按中性，保留原始证据和两站标签',()=>{
+  const {OW,setLineup}=fixture();
+  const R=OW.review;
+  const p=R.pair('anran','ramattra');
+  assert.equal(p.ev.score,-.45);
+  assert.equal(p.score,0);
+  assert.equal(R.pair('ramattra','anran').score,0);
+  assert.equal(R.pair('widowmaker','wrecking-ball').score,-2.5);
+  assert.equal(R.pair('ana','baptiste').score,-1.35);
+  setLineup({enemy:['wrecking-ball']});
+  const row=OW.recommend.evalHero('widowmaker',OW.recommend.recCtx());
+  assert.match(OW.ui.reasonChips(row),/两站一致/);
+  OW.cfg.slots=6;
+  assert.equal(R.pair('anran','ramattra').score,-.8);
 });

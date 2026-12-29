@@ -87,8 +87,8 @@ function reasonChips(r, maxEach=99){
                                    ['团战关联（不计分）',indirect,'']]){
     if(list.length) out.push('<span class="small muted">'+label+'</span>' + list.map(p=>chip(p[0],cls,mixed(p)?null:p[1],'',counterTip(ev(p[0])))).join(''));
   }
-  for(const [label,sign] of [['单站参考',1],['两站一致',2]]){
-    const rows=Object.entries(r.reviews||{}).filter(([,v])=>Math.abs(v.score)===sign);
+  for(const label of ['单站参考','两站一致']){
+    const rows=Object.entries(r.reviews||{}).filter(([,v])=>v.label===label);
     if(rows.length) out.unshift('<span class="small muted">'+label+'</span>'+rows.slice(0,maxEach).map(([e,v])=>chip(e,v.score>0?'good':'bad',null,'',(v.score>0?'本方占优':'对手占优')+' · '+v.reason+(v.conflict?' 原始统计方向相反':''))).join(''));
   }
   if(r.experience){
