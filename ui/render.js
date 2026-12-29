@@ -85,10 +85,14 @@ function reasonChips(r, maxEach=99){
                                    ['团战关联（降权）',indirect,'']]){
     if(list.length) out.push('<span class="small muted">'+label+'</span>' + list.map(p=>chip(p[0],cls,p[1],'',counterTip(ev(p[0])))).join(''));
   }
+  if(r.experience){
+    const detail=Object.entries(r.reviews).filter(([,v])=>v.score).map(([e,v])=>H[e].cn+' · '+v.label+' '+fmt(v.score)).join(' / ');
+    out.push('<span class="chip" title="'+esc(detail)+'">经验 '+fmt(r.experience)+'</span>');
+  }
   if(r.mechanics?.length){
     const hints = r.mechanics.filter(p=>!p[1].stale).slice(0,maxEach);
     for(const [id,m] of hints) out.push('<span class="small muted">机制'+(m.direction>0?'优':'劣')+'</span> '+chip(id,m.direction>0?'good':'bad',null,'',mechanicTip(m)));
-    if(hints.length) out.push('<span class="small muted" title="独立经验分合计最多 ±3；不改统计指数">'+(!r.statKnown?'仅机制，无统计 · ':'')+'机制 '+fmt(r.mechanic)+'</span>');
+    if(hints.length) out.push('<span class="small muted" title="独立经验分合计最多 ±3；不改统计指数">'+(!r.statKnown && !r.experience?'仅机制，无统计 · ':'')+'机制 '+fmt(r.mechanic)+'</span>');
   }
   if(r.duo && r.duo.length && Math.abs(r.db) >= 0.5) out.push(`<span class="small muted" title="6v6 双坦搭配（duos.js 经验分），推荐分 ${fmt(r.db*R.DUO_W)}">双坦</span>` + r.duo.map(p=>chip(p[0], p[1]>0?'good':'bad', p[1])).join(''));
   if(sg.length) out.push(`<span class="small muted" title="同队时比各自平时多赢 / 少赢的百分点，推荐分合计 ${fmt(r.sy*R.SYN_W)}">搭档</span>` + sg.map(p=>chip(p[0], p[1]>0?'good':'bad', p[1], '%')).join(''));
@@ -135,14 +139,14 @@ function renderTeam(el, team, opts={}){
 /* ---------- 推荐列表 ---------- */
 /** res = OW.recommend.recList() 的结果 */
 function reviewHtml(id){
-  const groups = {good:[],bad:[],split:[],stale:[],unknown:[]};
+  const groups = {good:[],bad:[],singleGood:[],singleBad:[],split:[],stale:[],unknown:[]};
   for(const h of D.HEROES) if(h.id!==id) groups[OW.review.status(id,h.id)].push(h.id);
-  const labels = {good:'两站看好本英雄',bad:'两站看好对手',split:'两站有分歧',stale:'补丁后待复核',unknown:'证据不足'};
+  const labels = {good:'两站看好本英雄',bad:'两站看好对手',singleGood:'单站看好本英雄',singleBad:'单站看好对手',split:'两站有分歧',stale:'补丁后待复核',unknown:'无明确经验方向 · 参考实战'};
   return '<section class="hc-sec"><h3>对位经验 <span class="sub">CounterPickGG × OW Counters</span></h3>'
-    + '<p class="small muted">仅作经验参考，缺少共同判断不代表势均力敌。核对日期 '+OW.review.date+'</p>'
+    + '<p class="small muted">两站一致时更有参考价值，单站意见权重较低。分歧时看实战和技能机制。核对日期 '+OW.review.date+'</p>'
     + Object.entries(groups).filter(([,ids])=>ids.length).map(([key,ids])=>{
       const title=labels[key]+' · '+ids.length;
-      const chips='<div class="chips">'+ids.map(e=>chip(e,['good','bad'].includes(key)?key:'')).join(' ')+'</div>';
+      const chips='<div class="chips">'+ids.map(e=>chip(e,['good','bad'].includes(key)?key:'',null,'',OW.review.assess(id,e)?.reason)).join(' ')+'</div>';
       return key==='unknown' ? '<details><summary>'+title+'</summary>'+chips+'</details>' : '<div class="small">'+title+'</div>'+chips;
     }).join('')+'</section>';
 }
@@ -158,8 +162,9 @@ function recRowsHtml(res, limit=8){
   const note = advice ? '<div class="small warn">'+esc(advice.notice)+'</div>'
     + group('经验参考 · CounterPickGG 与 OW Counters',advice.tips,t=>'<div class="small"><b>'+esc(t.hero)+' 对 '+esc(t.enemy)+'</b> '+esc(t.reason)
         +(t.conflict?'（全段位统计方向相反）':'')+'</div>')
-    + group('两站有分歧 · 暂不判断',advice.disagreements,t=>'<div class="small">'+esc(t.hero)+' 对 '+esc(t.enemy)+'</div>')
-    + (!advice.tips.length && !advice.disagreements.length ? '<div class="small muted">当前对位证据不足，暂无两站一致的建议。</div>' : '') : '';
+    + group('单站参考 · 权重较低',advice.singles,t=>'<div class="small">'+esc(t.hero)+' 对 '+esc(t.enemy)+(t.conflict?'（统计方向相反）':'')+' '+esc(t.reason)+'</div>')
+    + group('两站有分歧 · 参考实战和机制',advice.disagreements,t=>'<div class="small">'+esc(t.hero)+' 对 '+esc(t.enemy)+' · '+esc(t.reason)+'</div>')
+    + (!advice.tips.length && !advice.singles.length && !advice.disagreements.length ? '<div class="small muted">暂无明确经验优势，请参考实战统计。</div>' : '') : '';
   return note + (res.rows.slice(0, limit).map((r,i)=>{
     const id = r.h.id;
     const est = DATA.estimated && DATA.estimated.includes(id) ? ' <span class="small muted">(估算)</span>' : '';
@@ -204,7 +209,8 @@ const hhmm = t => new Date(t).toTimeString().slice(0,5);
 function swapLogHtml(){
   const log = Ss.swapLog;
   if(!log.length) return '';
-  return '<div class="slog"><div class="small muted">换人动态（和上一张截图比）</div>' + log.slice(0,6).map(x=>`<div class="small">
+  const impact = R.swapImpact().map(line=>'<div>'+esc(line)+'</div>').join('');
+  return '<div class="slog">'+impact+'<div class="small muted">换人动态（和上一张截图比）</div>' + log.slice(0,6).map(x=>`<div class="small">
     <span class="muted">${hhmm(x.t)}</span> ${x.team==='enemy' ? '<b class="neg">敌方</b>' : '<b class="ally">我方</b>'}${x.me?'（你）':''} ${chip(x.from)} → ${chip(x.to)}</div>`).join('') + '</div>';
 }
 /** 这局形势：返回 {show, sub, html} */

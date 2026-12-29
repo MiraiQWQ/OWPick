@@ -29,7 +29,7 @@ const HOME = `${SCHEME}://app/desktop/app.html`;
    pos      悬浮窗位置：left / right / custom（custom 时按显示器记在 spots 里：{显示器 id: {x, y}}，相对显示器工作区左上角）
    scale    悬浮窗大小（0.7 ~ 1.6）   opacity 不透明度（0.4 ~ 1）
    secs     显示多久（秒，0 = 一直显示，到下次截图或按显示 / 隐藏快捷键）
-   detail   brief = 精简（地图、胜率、前 3 推荐、换人提示、你的威能）；full = 详细（再加理由、推荐英雄的威能、重点针对、待确认头像数）
+   detail   brief = 精简（前三个英雄名、你的威能）；full = 详细（再加理由、推荐英雄的威能、重点针对、待确认头像数）
    hotkey   截图识别快捷键      toggleKey 显示 / 隐藏悬浮窗快捷键（'' = 不用）
    captureOverlay 允许直播与录屏捕获悬浮窗（默认关）
    autoStart 开机自动启动（默认关）   gameStart 启动游戏时自动启动（默认开，Windows 安装版） */

@@ -232,7 +232,7 @@ table.games button{font-size:12px;padding:4px 12px}
         <div class="set"><div class="lbl">大小</div><div class="ctl"><input type="range" id="setScale" min="70" max="160" step="5"><span class="val" id="valScale"></span></div></div>
         <div class="set"><div class="lbl">不透明度</div><div class="ctl"><input type="range" id="setOpacity" min="40" max="100" step="5"><span class="val" id="valOpacity"></span></div></div>
         <div class="set"><div class="lbl">显示多久</div><div class="ctl"><div class="seg" id="setSecs"><button data-v="10">10 秒</button><button data-v="20">20 秒</button><button data-v="40">40 秒</button><button data-v="0">一直显示</button></div></div></div>
-        <div class="set"><div class="lbl">显示内容<small>精简：地图、胜率、前 3 推荐、换人提示和你的威能；详细再加理由</small></div><div class="ctl"><div class="seg" id="setDetail"><button data-v="brief">精简</button><button data-v="full">详细</button></div></div></div>
+        <div class="set"><div class="lbl">显示内容<small>精简只显示前三名和你的威能，详细版还会说明敌方换人对你的影响</small></div><div class="ctl"><div class="seg" id="setDetail"><button data-v="brief">精简</button><button data-v="full">详细</button></div></div></div>
         <div class="set"><div class="lbl">直播 / 录屏<small>让显示器捕获把游戏悬浮窗一起录进去</small></div><div class="ctl"><label><input type="checkbox" id="setCaptureOverlay"> 允许捕获悬浮窗</label><button id="btnStream">打开独立直播窗口</button></div></div>
         <div class="set"><div class="lbl"></div><div class="ctl"><button id="btnPreview2">预览悬浮窗</button><button id="btnHideOv">隐藏悬浮窗</button><button id="btnResetSpot" hidden>忘掉自定义位置</button></div></div>
         <p class="note">「一直显示」时，悬浮窗一直留在屏幕上，每次截图自动刷新；按「显示 / 隐藏」快捷键收起来。悬浮窗鼠标点不到、不抢游戏焦点，默认不被录屏捕获。使用显示器捕获时可勾选允许捕获；只捕获游戏窗口时请单独添加「OWPick 直播画面」窗口作为来源。独立直播窗口会持续显示当前推荐，关闭它即可停止输出。</p>

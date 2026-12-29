@@ -27,6 +27,12 @@ body.adjust #adjust{display:block}
 #adjust .btns{display:flex;gap:6px;margin-top:6px;-webkit-app-region:no-drag}
 #adjust button{flex:1;font:inherit;font-weight:800;border:0;border-radius:3px;padding:5px 0;cursor:pointer;background:rgba(255,255,255,.14);color:var(--text)}
 #adjust button.ok{background:var(--accent);color:#1a1205}
+.shortlist{display:flex;align-items:baseline;gap:6px 14px;flex-wrap:wrap;font-weight:700;font-size:15px}
+.shortlist span{white-space:nowrap}
+.shortlist b{font:italic 800 13px var(--fh);margin-right:4px;color:var(--muted)}
+.shortlist span:first-child,.shortlist span:first-child b{color:var(--accent);font-size:17px}
+.shortlist + .pk{border-top:1px solid var(--line);margin-top:5px;padding-top:5px}
+.impact{margin-top:4px;font-size:13px}
 .head{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}
 .brand{font:italic 800 14px/1 var(--fh);letter-spacing:.5px}
 .brand b{color:var(--accent)}
@@ -110,6 +116,7 @@ function perkEl(pk, why){
   return box;
 }
 
+let briefResult = false;
 function render(d){
   document.body.classList.toggle('right', d.pos === 'right');
   const full = d.detail !== 'brief';
@@ -124,7 +131,8 @@ function render(d){
     w.title = '粗略估计';
     head.append(w);
   }
-  body.append(head);
+  briefResult = !full && d.kind === 'result' && !!s;
+  if(!briefResult) body.append(head);
 
   if(d.kind !== 'result' || !s){
     body.append(el('div', 'msg' + (d.kind === 'error' ? ' err' : ''), d.text || ''));
@@ -134,22 +142,36 @@ function render(d){
     body.append(el('div', 'msg err', '没认出敌方英雄：点托盘图标打开主界面看看'));
     return done();
   }
+  if(briefResult){
+    const list = el('div','shortlist');
+    s.picks.slice(0,3).forEach((p,i)=>{
+      const item = el('span');
+      item.append(el('b',null,i+1),p.cn);
+      list.append(item);
+    });
+    if(!list.childNodes.length) list.append('这个位置没有可推荐的英雄');
+    body.append(list);
+    if(s.me?.perks) body.append(perkEl(s.me.perks,false));
+    return done();
+  }
   // 开局推荐：对面还没定，按地图和队友挑
   if(s.opening) body.append(el('div', 'open', '开局推荐 · ' + s.opening + (full ? '，先按地图和队友挑，对面定了再按一次' : '')));
   // 换人建议
   if(s.me && s.swap){
     const sw = el('div', 'swap ' + s.swap.kind);
     sw.append(el('div', 'you', '你现在：' + s.me.cn), el('div', 'v', s.swap.text));
+    for(const line of s.impact || []) sw.append(el('div','impact',line));
     if(s.me.perks) sw.append(perkEl(s.me.perks, full));
     body.append(sw);
   }
   if(s.rankAdvice){
     body.append(el('div','sec','宗师数据样本不足 · 对位统计用全段位'));
-    const tip = s.rankAdvice.tips[0];
-    if(tip) body.append(el('div','why','两站经验 · '+tip.hero+' 对 '+tip.enemy+
+    const tip = s.rankAdvice.tips[0] || s.rankAdvice.singles[0] || s.rankAdvice.disagreements[0];
+    const label = s.rankAdvice.tips.length?'两站一致':s.rankAdvice.singles.length?'单站参考':'两站有分歧';
+    if(tip) body.append(el('div','why',label+' · '+tip.hero+' 对 '+tip.enemy+
       (tip.conflict?'（统计方向相反）':'')+(full && tip.reason?' · '+tip.reason:'')));
   }
-  // 建议选（精简只要名字和分数，详细再加理由）
+  // 详细版推荐和理由
   body.append(el('div', 'sec', '建议选 · ' + s.roleCn + (s.usePool ? ' · 你的英雄池' : '')));
   s.picks.slice(0, 3).forEach((p, i)=>{
     const row = el('div', 'pick' + (i === 0 ? ' top' : ''));
@@ -167,6 +189,7 @@ function render(d){
       if(p.statsGood?.length){ if(why.childNodes.length) why.append(' · '); why.append('统计优 '); why.append(el('span', 'g', p.statsGood.join('、'))); }
       if(p.statsBad?.length){ if(why.childNodes.length) why.append(' · '); why.append('统计劣 '); why.append(el('span', 'b', p.statsBad.join('、'))); }
       if(p.mixed?.length){ if(why.childNodes.length) why.append(' · '); why.append('团战关联 ' + p.mixed.join('、')); }
+      if(p.experience){ if(why.childNodes.length) why.append(' · '); why.append('经验 '+(p.experience>0?'+':'')+p.experience.toFixed(1)); }
       if(p.mechanics?.length){ if(why.childNodes.length) why.append(' · '); why.append(p.mechanicOnly?'仅机制参考 ':'机制参考 '); for(const m of p.mechanics){ const e=el('span',m.positive?'g':'b',(m.positive?'优 ':'劣 ')+m.cn+' '); e.title=m.reason+' · '+m.reviewed; why.append(e); } }
       if(p.map){ if(why.childNodes.length) why.append(' · '); why.append('本图 ' + fmt(p.map) + '%'); }
       if(p.duo){ if(why.childNodes.length) why.append(' · '); why.append('双坦 '); why.append(el('span', p.duo.v > 0 ? 'g' : 'b', p.duo.mates.join('、') + ' ' + fmt(p.duo.v))); }
@@ -198,6 +221,7 @@ function render(d){
 function done(){ if(!isStream) requestAnimationFrame(()=>ov.size($('#box').getBoundingClientRect().height)); }
 ov.onData(render);
 ov.onToast(m=>{
+  if(briefResult) return;
   // 只显示和识别结果有关的提示（换人、认出地图、需要确认），其余的不打扰
   if(/换人|新的一局|认出地图|需要确认|没找到|切换/.test(m)){ $('#toast').textContent = m; done(); }
 });

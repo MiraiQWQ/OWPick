@@ -455,3 +455,24 @@ test('deskSummary 开局：给出开局说明，不估胜率，理由里有搭�
   assert.equal(s.picks[0].fit, '消耗');
   assert.ok(s.swap, '标了自己：开局也给换不换的建议');
 });
+
+test('换人影响只比较当前英雄，抵消互换位置，数据不全不下结论', ()=>{
+  const {R,setLineup} = setup({data:{counter:[['d1','s1',3],['d1','s2',-3]]}});
+  const state = setLineup({ally:['d1'],me:0,enemy:['s2']});
+  eq(R.swapImpact(),[]);
+  const slot = state.enemy[0];
+  slot.swapFrom = 's1';
+  assert.match(R.deskSummary().impact[0],/假s1 → 假s2.*假d1对位更吃力/);
+  Object.assign(slot,{hero:'s1',swapFrom:'s2'});
+  assert.match(R.swapImpact()[0],/更有利/);
+  Object.assign(state.enemy[1],{hero:'s2',swapFrom:'s1'});
+  eq(R.swapImpact(),[]);
+  state.enemy[1].swapFrom = '';
+  slot.swapFrom = 's3';
+  assert.match(R.swapImpact()[0],/数据不足/);
+  slot.kept = true;
+  eq(R.swapImpact(),[]);
+  slot.kept = false;
+  state.me = -1;
+  eq(R.swapImpact(),[]);
+});

@@ -81,33 +81,37 @@ function recCtx(){
     useDuo: D.is6() && cfg.synOn,
   };
 }
-// 对照结果只作提示，不向统计、机制或胜率重复加分。
+// 同一对位已有独立机制时只计机制。分歧时沿用实战和机制，不替任一站投票。
 function rankAdvice(rows){
   const range = D.rankRange();
   if(!range || range[1] < 7) return null;
-  const tips = [], disagreements = [];
+  const tips = [], singles = [], disagreements = [];
   for(const row of rows){
     if(cfg.poolOnly && !Hs.inPool(row.h.id)) continue;
-    for(const enemy of new Set(row.reviewEnemies)){
-      const state = OW.review.status(row.h.id,enemy);
-      const pair = {hero:row.h.cn,enemy:H[enemy].cn};
-      if(state==='split') disagreements.push(pair);
-      if(state!=='good') continue;
-      const m = D.mechanicalEvidence(row.h.id,enemy);
-      tips.push({...pair,reason:m?.direction===1 && !m.stale ? m.reason : '',
-        conflict:row.partEvidence[enemy]?.raw < 0});
+    for(const [enemy,r] of Object.entries(row.reviews)){
+      const pair = {hero:row.h.cn,enemy:H[enemy].cn,reason:r.reason,conflict:r.conflict};
+      if(r.state==='split') disagreements.push(pair);
+      if(r.state==='good') tips.push(pair);
+      if(r.state==='singleGood') singles.push(pair);
     }
   }
-  return {notice:'下方综合排名参考全段位对位。',tips,disagreements};
+  return {notice:'下方综合排名参考全段位对位。',tips,singles,disagreements};
 }
 function evalHero(id, ctx){
+  const reviews = {}; let experience = 0;
   let counter = 0, known = 0, statKnown = 0, mechanic = 0, sy = 0; const parts = [], syn = [], partEvidence = {}, mechanics = [];
   for(const e of ctx.enemies){
     const ev = counterEvidence(id, e), me = D.mechanicalEvidence(id,e);
     if(ev){ const v=ev.score; counter += v*roleW(e); statKnown++; parts.push([e, v]); partEvidence[e]=ev; }
     if(me){ mechanics.push([e,me]); mechanic += me.score*roleW(e); }
-    if(ev || (me && !me.stale)) known++;
+    const review = OW.review.assess(id,e,ev,me);
+    if(review && !reviews[e]){
+      reviews[e]=review;
+      experience+=review.score;
+    }
+    if(ev || (me && !me.stale) || review?.score) known++;
   }
+  experience = Math.max(-1.5,Math.min(1.5,Math.round(experience*10)/10));
   mechanic = Math.max(-D.MECHANIC_CAP,Math.min(D.MECHANIC_CAP,mechanic));
   if(ctx.useSyn) for(const a of ctx.mates){ const v = S(id, a); if(v!=null){ sy += v; syn.push([a, v]); } }
   const mb = ctx.useMap ? mapBonus(id) : 0;
@@ -121,7 +125,7 @@ function evalHero(id, ctx){
   // 开局：和队友打法风格合不合（队友风格明显时才算）；开局不看克制，known 记 1，免得被“没有克制数据”筛掉
   const ah = ctx.aStyle && ctx.aStyle.main >= 0 ? heroStyle(id) : null, af = ah ? styleFit(ah, ctx.aStyle.v) : 0;
   if(ctx.opening) known = 1;
-  return {h:H[id], reviewEnemies:ctx.enemies, score: counter + mechanic + mb*MAP_W + sy*SYN_W + tb*TIER_W + se*STYLE_W + fb + db*DUO_W + af*FIT_W, counter, known, statKnown, mechanic, mechanics, parts, partEvidence, mb, sy, syn, tb, se, st, fb, duo, db, af,
+  return {h:H[id], reviews, experience, score: counter + mechanic + experience + mb*MAP_W + sy*SYN_W + tb*TIER_W + se*STYLE_W + fb + db*DUO_W + af*FIT_W, counter, known, statKnown, mechanic, mechanics, parts, partEvidence, mb, sy, syn, tb, se, st, fb, duo, db, af,
     sm: hs ? ctx.eStyle.main : -1, am: ah ? ctx.aStyle.main : -1};
 }
 /** 推荐列表：按职业筛选（cfg.role）、排除队友（cfg.excl）、只看英雄池、缺的职业优先（cfg.fill）。
@@ -300,6 +304,36 @@ function perkBrief(id){
   return out;
 }
 
+// 只比较本次变化的敌方对位，抵消两人互换位置。
+function swapImpact(){
+  const mine = myHero();
+  if(!mine || openingInfo()) return [];
+  const changes = st8().enemy.filter(s=>H[s.swapFrom] && H[s.hero] && s.swapFrom!==s.hero && !s.kept);
+  const before = changes.map(s=>s.swapFrom), after = changes.map(s=>s.hero);
+  for(let i=before.length-1;i>=0;i--){
+    const j = after.indexOf(before[i]);
+    if(j>=0){ before.splice(i,1); after.splice(j,1); }
+  }
+  if(!after.length) return [];
+  const value = id=>{
+    const stat = counterEvidence(mine,id), rule = D.mechanicalEvidence(mine,id);
+    if(!stat && (!rule || rule.stale)) return null;
+    return ((stat?.score ?? 0) + (rule?.score ?? 0))*roleW(id);
+  };
+  const old = before.map(value), now = after.map(value);
+  const sum = a=>a.reduce((x,y)=>x+y,0);
+  const delta = sum(now)-sum(old);
+  const effect = old.includes(null) || now.includes(null) ? '的对位数据不足，暂时无法比较'
+    : Math.abs(delta)<SWAP_MIN ? '对位变化不大' : delta>0 ? '对位更有利' : '对位更吃力';
+  const names = ids=>ids.map(id=>H[id].cn).join('、');
+  const lines = ['对面 '+names(before)+' → '+names(after)+'，你的'+H[mine].cn+effect];
+  for(const id of after){
+    const rule = D.mechanicalEvidence(mine,id);
+    if(rule && !rule.stale) lines.push(H[id].cn+' · '+rule.reason.split(/[；。]/)[0]);
+  }
+  return lines;
+}
+
 /** 桌面版悬浮窗要显示的内容：选什么（优先英雄池里的）、要不要换、重点针对谁、胜率、威能推荐（你在用的英雄和推荐的英雄）。
    n = 推荐几个（悬浮窗精简 3 个、详细 3 个加理由，主界面可以多要几个） */
 function deskSummary(n=3){
@@ -324,7 +358,8 @@ function deskSummary(n=3){
         .sort((a,b)=>Math.abs(r.partEvidence[b[0]].raw)-Math.abs(r.partEvidence[a[0]].raw)).slice(0,1).map(p=>H[p[0]].cn + ' ' + (p[1]>=0?'+':'') + p[1].toFixed(1)),
       mechanics: r.mechanics.filter(p=>!p[1].stale).sort((a,b)=>Math.abs(b[1].score)-Math.abs(a[1].score)).slice(0,2)
         .map(([e,m])=>({cn:H[e].cn, positive:m.direction>0, kind:m.kind, reason:m.reason, reviewed:m.reviewed})),
-      mechanicOnly: !r.statKnown && !!r.mechanics.some(p=>!p[1].stale),
+      experience:r.experience,
+      mechanicOnly: !r.statKnown && !r.experience && !!r.mechanics.some(p=>!p[1].stale),
       map: r.mb ? +r.mb.toFixed(1) : 0,
       duo: r.duo.length && Math.abs(r.db) >= 0.5 ? {mates: r.duo.map(p=>H[p[0]].cn), v: +r.db.toFixed(1)} : null,
       // 开局推荐的理由：和哪些队友搭（同队多赢 0.8 个百分点以上）、和队友打法合不合
@@ -356,7 +391,7 @@ function deskSummary(n=3){
     opening: ctx.opening ? openingText(ctx.opening) : '',
     enemies: ctx.enemies.map(e=>({cn:H[e].cn, role:H[e].role})),
     me: mine ? {cn:H[mine].cn, role:H[mine].role, perks: perkBrief(mine)} : null,
-    roleCn: rolesCn(roles), usePool, picks, swap, rankAdvice:rankAdvice(rows),
+    roleCn: rolesCn(roles), usePool, picks, swap, impact:swapImpact(), rankAdvice:rankAdvice(rows),
     focus: focus && {cn:focus.cn, hits:focus.hits},
     check: state.ally.concat(state.enemy).filter(OW.session.needsCheck).length,
     famN: Hs.famStats().n,
@@ -366,7 +401,7 @@ function deskSummary(n=3){
 
 OW.recommend = {
   SYN_W, TIER_W, STYLE_W, DUO_W, SWAP_MIN, MATCH_K, PERK_CLOSE, TIER_CN, PERK_RULES, PERK_TRAITS,
-  allyNeeds, tankW, roleW, myHero, recCtx, evalHero, recList, rankAdvice, recSubText, useMapText, threats, swapPlan,
+  allyNeeds, tankW, roleW, myHero, recCtx, evalHero, recList, rankAdvice, recSubText, useMapText, threats, swapPlan, swapImpact,
   OPEN_SEC, FIT_W, openingInfo, openingText, styleFit,
   teamSynSum, teamDuo, matchup, styleName, hasTrait, perkCond, perkPlan, perkBrief, deskSummary,
 };

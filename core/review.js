@@ -1,4 +1,4 @@
-// 两站交叉核对结论，非原始评分。只保存共同方向和无方向的分歧，详见 docs/分段位验证.md。
+// 两站交叉核对结论，非原始评分。保留共识、单站方向和无方向的分歧，详见 docs/分段位验证.md。
 'use strict';
 (function(){
   const date = '2026-12-29';
@@ -53,6 +53,63 @@
     "zarya": ["anran", "dva", "genji", "orisa", "sigma"],
     "zenyatta": ["hazard", "mauga", "orisa", "ramattra", "reinhardt", "roadhog"],
   };
+  // 合并两个来源后仅有一个明确方向的对位。不保存网站评分或评语。
+  const single = {
+    "ana": ["brigitte", "doctrine", "junker-queen", "mei", "mercy", "orisa", "pharah", "reinhardt", "shion", "torbjorn"],
+    "anran": ["doctrine", "doomfist", "emre", "genji", "illari", "sierra", "sigma", "widowmaker", "zenyatta"],
+    "ashe": ["ana", "bastion", "brigitte", "doctrine", "domina", "junker-queen", "mauga", "mei", "mercy", "roadhog", "shion", "sierra", "soldier-76", "symmetra", "zenyatta"],
+    "baptiste": ["ana", "bastion", "brigitte", "dmon", "echo", "illari", "jetpack-cat", "junker-queen", "junkrat", "juno", "lucio", "mei", "mercy", "orisa", "sierra", "soldier-76", "torbjorn", "tracer", "venture"],
+    "bastion": ["hazard", "jetpack-cat", "lifeweaver", "mei", "mercy", "moira", "pharah", "shion", "symmetra", "vendetta", "wrecking-ball", "zarya"],
+    "brigitte": ["anran", "doctrine", "doomfist", "hazard", "sierra", "sigma", "venture", "winston", "zarya"],
+    "cassidy": ["baptiste", "brigitte", "doomfist", "genji", "junkrat", "juno", "lifeweaver", "mei", "moira", "reaper", "soldier-76", "symmetra", "venture", "winston", "wrecking-ball", "zenyatta"],
+    "dmon": ["anran", "brigitte", "cassidy", "doctrine", "domina", "dva", "emre", "illari", "juno", "kiriko", "mercy", "moira", "shion", "sigma", "sojourn", "soldier-76", "wuyang", "zarya"],
+    "doctrine": ["baptiste", "bastion", "echo", "jetpack-cat", "junkrat", "juno", "lifeweaver", "mei", "mercy", "orisa", "pharah", "reinhardt", "torbjorn", "zarya"],
+    "domina": ["doctrine", "doomfist", "genji", "jetpack-cat", "mercy", "pharah", "roadhog", "sierra", "torbjorn", "wrecking-ball"],
+    "doomfist": ["bastion", "dmon", "doctrine", "hanzo", "reinhardt", "soldier-76", "zenyatta"],
+    "dva": ["ana", "ashe", "cassidy", "doctrine", "domina", "jetpack-cat", "mauga", "orisa", "reinhardt", "sigma", "sombra", "venture", "winston"],
+    "echo": ["ana", "anran", "bastion", "hanzo", "hazard", "junker-queen", "mauga", "orisa", "pharah", "ramattra", "reinhardt", "roadhog", "sigma", "symmetra", "torbjorn", "tracer", "winston", "wrecking-ball", "wuyang", "zenyatta"],
+    "emre": ["bastion", "echo", "junkrat", "mei", "roadhog", "sierra"],
+    "freja": ["ana", "baptiste", "bastion", "doctrine", "hanzo", "hazard", "junker-queen", "junkrat", "lifeweaver", "mauga", "mei", "ramattra", "reaper", "reinhardt", "roadhog", "sojourn", "sombra", "symmetra", "torbjorn", "tracer", "venture", "wrecking-ball", "zenyatta"],
+    "genji": ["baptiste", "junkrat", "kiriko", "lifeweaver", "mizuki", "sigma"],
+    "hanzo": ["ana", "ashe", "baptiste", "doctrine", "illari", "kiriko", "mauga", "mei", "mizuki", "orisa", "ramattra", "roadhog", "sierra", "sojourn", "soldier-76", "symmetra", "torbjorn", "zenyatta"],
+    "hazard": ["ashe", "dmon", "doctrine", "genji", "hanzo", "illari", "junker-queen", "juno", "kiriko", "lifeweaver", "shion", "sojourn", "soldier-76", "winston"],
+    "illari": ["ashe", "bastion", "brigitte", "freja", "mauga", "mercy", "orisa", "ramattra", "reaper", "roadhog", "soldier-76", "torbjorn", "tracer", "venture", "wrecking-ball"],
+    "jetpack-cat": ["anran", "brigitte", "doomfist", "junker-queen", "junkrat", "mei", "mizuki", "pharah", "reaper", "sigma", "symmetra", "vendetta", "venture", "wrecking-ball", "wuyang"],
+    "junker-queen": ["cassidy", "domina", "doomfist", "dva", "hanzo", "roadhog", "sigma", "symmetra", "vendetta", "wrecking-ball"],
+    "junkrat": ["ana", "bastion", "dmon", "doomfist", "junker-queen", "mei", "sierra", "symmetra", "torbjorn", "tracer", "vendetta", "zenyatta"],
+    "juno": ["ana", "anran", "doomfist", "echo", "freja", "genji", "hanzo", "junker-queen", "junkrat", "mercy", "reaper", "reinhardt", "sierra", "venture", "wrecking-ball", "zenyatta"],
+    "kiriko": ["ashe", "bastion", "mei", "orisa", "reaper", "roadhog", "sierra", "sombra", "widowmaker"],
+    "lifeweaver": ["ana", "dmon", "reinhardt", "shion"],
+    "lucio": ["ana", "ashe", "brigitte", "dmon", "domina", "doomfist", "echo", "freja", "genji", "hanzo", "hazard", "junker-queen", "junkrat", "juno", "mei", "ramattra", "reaper", "reinhardt", "sigma", "tracer", "vendetta", "venture", "widowmaker", "zenyatta"],
+    "mauga": ["baptiste", "brigitte", "cassidy", "domina", "jetpack-cat", "junker-queen", "junkrat", "juno", "lifeweaver", "lucio", "mercy", "moira", "pharah", "reinhardt", "roadhog", "shion", "torbjorn", "vendetta", "venture", "zarya"],
+    "mei": ["anran", "dmon", "domina", "doomfist", "hazard", "mauga", "orisa", "reaper", "reinhardt", "shion", "sierra", "tracer", "vendetta", "winston", "wrecking-ball", "zarya"],
+    "mercy": ["anran", "doomfist", "genji", "hazard", "junker-queen", "junkrat", "mei", "pharah", "reaper", "reinhardt", "sigma", "wuyang", "zenyatta"],
+    "mizuki": ["doomfist", "dva", "junker-queen", "junkrat", "mauga", "reinhardt", "sombra", "vendetta"],
+    "moira": ["brigitte", "doctrine", "doomfist", "dva", "echo", "freja", "hazard", "junker-queen", "junkrat", "juno", "mercy", "reaper", "reinhardt", "shion", "vendetta", "venture", "winston", "wrecking-ball"],
+    "orisa": ["anran", "brigitte", "cassidy", "dmon", "genji", "junkrat", "lifeweaver", "mauga", "reinhardt", "roadhog", "shion", "sierra", "sojourn", "torbjorn", "venture", "widowmaker", "winston", "wrecking-ball"],
+    "pharah": ["anran", "genji", "hanzo", "hazard", "kiriko", "lifeweaver", "moira", "sigma", "tracer", "winston", "wrecking-ball", "zenyatta"],
+    "ramattra": ["bastion", "cassidy", "doomfist", "dva", "hazard", "junker-queen", "juno", "lifeweaver", "mei", "roadhog", "torbjorn", "venture", "zarya"],
+    "reaper": ["bastion", "dmon", "doctrine", "junkrat", "lifeweaver", "mauga", "ramattra", "sierra", "sigma", "soldier-76", "sombra", "wrecking-ball", "zarya", "zenyatta"],
+    "reinhardt": ["ashe", "brigitte", "cassidy", "dmon", "domina", "genji", "hanzo", "hazard", "illari", "kiriko", "sigma", "soldier-76", "venture", "winston", "zarya"],
+    "roadhog": ["anran", "brigitte", "cassidy", "dmon", "dva", "hazard", "junkrat", "reinhardt", "shion", "symmetra", "vendetta", "venture"],
+    "shion": ["doctrine", "echo", "emre", "freja", "hanzo", "illari", "mercy", "pharah", "sierra", "sigma", "sojourn", "sombra", "zenyatta"],
+    "sierra": ["ana", "bastion", "doctrine", "doomfist", "echo", "hazard", "junker-queen", "lifeweaver", "mauga", "mizuki", "pharah", "reinhardt", "roadhog", "sombra", "torbjorn", "vendetta", "wrecking-ball", "zenyatta"],
+    "sigma": ["ana", "ashe", "cassidy", "doctrine", "emre", "illari", "junkrat", "mei", "orisa", "sierra", "sojourn", "soldier-76", "torbjorn", "wuyang", "zenyatta"],
+    "sojourn": ["ana", "baptiste", "bastion", "brigitte", "doctrine", "domina", "illari", "jetpack-cat", "junkrat", "juno", "lifeweaver", "mei", "pharah", "reinhardt", "roadhog", "sombra", "symmetra", "torbjorn", "zenyatta"],
+    "soldier-76": ["bastion", "doctrine", "junkrat", "lifeweaver", "mei", "mercy", "moira", "shion", "sierra", "torbjorn", "zenyatta"],
+    "sombra": ["anran", "ashe", "brigitte", "cassidy", "dmon", "domina", "doomfist", "genji", "hazard", "illari", "jetpack-cat", "junkrat", "juno", "lifeweaver", "mei", "mercy", "pharah", "ramattra", "reinhardt", "roadhog", "symmetra"],
+    "symmetra": ["anran", "brigitte", "dmon", "doomfist", "hazard", "lucio", "moira", "ramattra", "reaper", "reinhardt", "shion", "sierra", "vendetta", "venture", "winston"],
+    "torbjorn": ["anran", "bastion", "brigitte", "doomfist", "genji", "hazard", "moira", "reaper", "shion", "vendetta", "venture", "wrecking-ball"],
+    "tracer": ["domina", "doomfist", "hazard", "orisa", "reinhardt", "sojourn", "wrecking-ball", "zarya"],
+    "vendetta": ["ashe", "dva", "hanzo", "kiriko", "mercy", "sigma", "sojourn", "soldier-76", "sombra", "widowmaker", "winston", "wrecking-ball", "zenyatta"],
+    "venture": ["ana", "ashe", "bastion", "doctrine", "emre", "hanzo", "lifeweaver", "shion", "sigma", "sojourn", "soldier-76", "sombra", "wrecking-ball", "zenyatta"],
+    "widowmaker": ["ana", "baptiste", "brigitte", "doctrine", "domina", "freja", "hanzo", "lifeweaver", "mauga", "mizuki", "reinhardt", "roadhog", "symmetra", "wuyang"],
+    "winston": ["anran", "dmon", "freja", "shion", "zarya"],
+    "wrecking-ball": ["anran", "baptiste", "doctrine", "doomfist", "emre", "junkrat", "kiriko", "soldier-76", "zenyatta"],
+    "wuyang": ["ana", "bastion", "brigitte", "cassidy", "doctrine", "illari", "junker-queen", "kiriko", "lifeweaver", "mauga", "mei", "orisa", "ramattra", "reaper", "reinhardt", "sierra", "sombra", "torbjorn", "tracer", "zenyatta"],
+    "zarya": ["ana", "domina", "doomfist", "echo", "freja", "hazard", "junker-queen", "junkrat", "juno", "moira", "pharah", "shion", "sierra", "sombra", "symmetra", "torbjorn", "venture", "wrecking-ball", "wuyang"],
+    "zenyatta": ["bastion", "brigitte", "doctrine", "junker-queen", "torbjorn"],
+  };
   const split = new Set([
     "ana|dmon",
     "ana|moira",
@@ -96,10 +153,27 @@
     const D = window.OW.data;
     if(a===b || !D.H[a] || !D.H[b]) return 'unknown';
     const result = good[a]?.includes(b) ? 'good' : good[b]?.includes(a) ? 'bad' :
+      single[a]?.includes(b) ? 'singleGood' : single[b]?.includes(a) ? 'singleBad' :
       split.has([a,b].sort().join('|')) ? 'split' : 'unknown';
     if(result==='unknown') return result;
     if([a,b].some(id=>D.modePatches(id).some(p=>p.k==='balance' && p.d>date))) return 'stale';
     return result;
   }
-  window.OW.review = {date,status};
+  // 推荐分的保守经验调整，不参与原始矩阵、对拼分类和粗估胜率。
+  function assess(a,b,ev=window.OW.data.counterEvidence(a,b),me=window.OW.data.mechanicalEvidence(a,b)){
+    const state=status(a,b);
+    if(state==='unknown'||state==='stale') return null;
+    const rule=me && !me.stale ? me : null;
+    const stats=!ev ? '暂无对位统计' : ev.score===0 ? '统计持平' :
+      (ev.kind==='mixed'?'团战关联':'对位统计')+(ev.score>0?'偏向本方':'偏向对手');
+    const why=rule ? '机制'+(rule.direction>0?'偏向本方':'偏向对手')+' · '+rule.reason : '';
+    if(state==='split') return {state,score:0,label:'两站分歧',reason:[stats,why].filter(Boolean).join('，')};
+    const low=state.startsWith('single');
+    const direction=state==='good'||state==='singleGood'?1:-1;
+    const conflict=!!ev && ev.raw*direction<0;
+    // 统计反向时进一步减半，避免掩盖实战差异。已有机制只按机制计算。
+    const score=rule ? 0 : direction*(low ? .2 : .4)*(conflict ? .5 : 1);
+    return {state,score,conflict,label:low?'单站参考':'两站一致',reason:why};
+  }
+  window.OW.review = {date,status,assess};
 })();
