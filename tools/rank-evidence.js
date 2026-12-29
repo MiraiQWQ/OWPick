@@ -17,6 +17,9 @@ function estimate(batch, query, k = 100) {
     return { rank, rating, n, distance: Math.abs(index-i), usable: rating !== null && n >= 50 };
   });
   const target = rows[index];
+  if (query.rank === 'grandmaster') {
+    return {raw:target.rating,n:target.n,parts:[],score:null,confidence:'unknown',insufficient:true};
+  }
   const parts = [];
   const hasAll = Number.isFinite(batch.all);
   if (target.usable) {

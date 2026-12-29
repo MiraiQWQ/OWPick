@@ -81,6 +81,22 @@ function recCtx(){
     useDuo: D.is6() && cfg.synOn,
   };
 }
+// 仅标记人工核对过的方向，来源与日期见 docs/分段位验证.md。两站不重复计分。
+const reviewedPairs = new Set(['zarya|dva','symmetra|dva','mei|dva','ana|roadhog','ashe|pharah','dva|pharah']);
+function rankAdvice(rows){
+  const range = D.rankRange();
+  if(!range || range[1] < 7) return null;
+  const tips = [];
+  for(const row of rows){
+    if(cfg.poolOnly && !Hs.inPool(row.h.id)) continue;
+    for(const [enemy,m] of row.mechanics){
+      if(m.stale || m.direction < 0 || !reviewedPairs.has(row.h.id+'|'+enemy)) continue;
+      tips.push({hero:row.h.cn,enemy:H[enemy].cn,reason:m.reason,
+        conflict:row.partEvidence[enemy]?.raw < 0});
+    }
+  }
+  return {notice:'下方综合排名参考全段位对位。',tips};
+}
 function evalHero(id, ctx){
   let counter = 0, known = 0, statKnown = 0, mechanic = 0, sy = 0; const parts = [], syn = [], partEvidence = {}, mechanics = [];
   for(const e of ctx.enemies){
@@ -337,7 +353,7 @@ function deskSummary(n=3){
     opening: ctx.opening ? openingText(ctx.opening) : '',
     enemies: ctx.enemies.map(e=>({cn:H[e].cn, role:H[e].role})),
     me: mine ? {cn:H[mine].cn, role:H[mine].role, perks: perkBrief(mine)} : null,
-    roleCn: rolesCn(roles), usePool, picks, swap,
+    roleCn: rolesCn(roles), usePool, picks, swap, rankAdvice:rankAdvice(rows),
     focus: focus && {cn:focus.cn, hits:focus.hits},
     check: state.ally.concat(state.enemy).filter(OW.session.needsCheck).length,
     famN: Hs.famStats().n,
@@ -347,7 +363,7 @@ function deskSummary(n=3){
 
 OW.recommend = {
   SYN_W, TIER_W, STYLE_W, DUO_W, SWAP_MIN, MATCH_K, PERK_CLOSE, TIER_CN, PERK_RULES, PERK_TRAITS,
-  allyNeeds, tankW, roleW, myHero, recCtx, evalHero, recList, recSubText, useMapText, threats, swapPlan,
+  allyNeeds, tankW, roleW, myHero, recCtx, evalHero, recList, rankAdvice, recSubText, useMapText, threats, swapPlan,
   OPEN_SEC, FIT_W, openingInfo, openingText, styleFit,
   teamSynSum, teamDuo, matchup, styleName, hasTrait, perkCond, perkPlan, perkBrief, deskSummary,
 };

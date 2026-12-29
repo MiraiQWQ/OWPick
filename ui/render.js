@@ -136,7 +136,13 @@ function renderTeam(el, team, opts={}){
 /** res = OW.recommend.recList() 的结果 */
 function recRowsHtml(res, limit=8){
   const DATA = D.DATA;
-  return res.rows.slice(0, limit).map((r,i)=>{
+  const advice = R.rankAdvice(res.rows);
+  const note = advice ? '<div class="small warn">'+esc(advice.notice)+'</div>'
+    + (advice.tips.length ? '<div class="small">经验参考 · CounterPickGG 与 OW Counters</div>'
+      + advice.tips.map(t=>'<div class="small"><b>'+esc(t.hero)+' 对 '+esc(t.enemy)+'</b> '+esc(t.reason)
+        +(t.conflict?'（全段位统计方向相反）':'')+'</div>').join('')
+      : '<div class="small muted">当前候选暂无两站共同核对的对位建议。</div>') : '';
+  return note + res.rows.slice(0, limit).map((r,i)=>{
     const id = r.h.id;
     const est = DATA.estimated && DATA.estimated.includes(id) ? ' <span class="small muted">(估算)</span>' : '';
     return `<div class="rec"><div class="rank">${i+1}</div>
@@ -291,9 +297,10 @@ function rankPickerHtml(){
   if(!D.hasRank()) return '';
   const r = D.rankRange(), opt = (sel, list) => list.map(([v, t])=>`<option value="${v}"${String(sel)===String(v)?' selected':''}>${t}</option>`).join('');
   const ranks = D.RANK_CN.map((t,i)=>[i, t]);
-  return `<span class="rankpick" title="选段位后，版本强度（胜率、S/A/B 梯队）改用暴雪官网这个段位的数据（竞技职责排位）；克制关系没有分段位的公开数据，仍是全段位。6v6 没有分段位数据">`
+  return `<span class="rankpick" title="选段位后，版本强度（胜率、S/A/B 梯队）改用暴雪官网这个段位的数据（竞技职责排位）；对位统计按全段位计算。6v6 没有分段位数据">`
     + `<label>段位 <select data-rank="lo">${opt(r ? r[0] : '', [['', '全部'], ...ranks])}</select></label>`
     + (r ? `<label>~ <select data-rank="hi">${opt(r[1], ranks)}</select></label>` : '')
+    + (r && r[1]>=7 ? '<span class="small warn">宗师数据样本不足</span>' : '')
     + (r && D.is6() ? '<span class="small warn">6v6 没有分段位数据，按全段位算</span>' : '') + `</span>`;
 }
 /** 段位选择变了：lo 选「全部」就清掉；hi 比 lo 低时两个对调 */
@@ -301,7 +308,7 @@ function bindRankPicker(root){
   root.addEventListener('change', e=>{
     const w = e.target.dataset && e.target.dataset.rank; if(!w) return;
     const r = D.rankRange();
-    if(w === 'lo'){ if(e.target.value === '') D.setRank(null); else D.setRank(+e.target.value, r ? Math.max(+e.target.value, r[1]) : +e.target.value); }
+    if(w === 'lo'){ if(e.target.value === '') D.setRank(null); else D.setRank(+e.target.value, r && r[0] !== r[1] ? Math.max(+e.target.value, r[1]) : +e.target.value); }
     else D.setRank(r ? r[0] : 0, +e.target.value);
   });
 }

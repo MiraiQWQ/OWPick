@@ -32,14 +32,14 @@ test('smaller direction controls weight and minimum',()=>{
   assert.equal(r.score,-.7);
   assert.equal(r.confidence,'low');
 });
-test('grandmaster borrows master first then diamond without inventing raw data',()=>{
+test('grandmaster never inherits a numeric estimate',()=>{
   const ranks={master:row(2,300,300),diamond:row(-3,300,300)};
   const r=run(ranks,'grandmaster');
   assert.equal(r.raw,null);
-  assert.equal(r.confidence,'low');
-  assert.deepEqual(r.parts.map(p=>p.rank),['master','all']);
-  assert.equal(run({...ranks,master:null},'grandmaster').parts[0].rank,'diamond');
-  assert.equal(run({gold:ranks.master},'grandmaster').score,.6);
+  assert.equal(r.score,null);
+  assert.equal(r.insufficient,true);
+  assert.deepEqual(r.parts,[]);
+  assert.equal(run({diamond:ranks.diamond},'master').parts[0].rank,'diamond');
 });
 test('equally close neighbors share remaining weight by sample count',()=>{
   const r=run({silver:row(2,300,300),platinum:row(-2,100,100)});

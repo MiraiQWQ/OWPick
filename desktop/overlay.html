@@ -143,6 +143,12 @@ function render(d){
     if(s.me.perks) sw.append(perkEl(s.me.perks, full));
     body.append(sw);
   }
+  if(s.rankAdvice){
+    body.append(el('div','sec','宗师数据样本不足 · 对位统计用全段位'));
+    const tip = s.rankAdvice.tips[0];
+    if(tip) body.append(el('div','why','两站经验 · '+tip.hero+' 对 '+tip.enemy+
+      (tip.conflict?'（统计方向相反）':'')+(full?' · '+tip.reason:'')));
+  }
   // 建议选（精简只要名字和分数，详细再加理由）
   body.append(el('div', 'sec', '建议选 · ' + s.roleCn + (s.usePool ? ' · 你的英雄池' : '')));
   s.picks.slice(0, 3).forEach((p, i)=>{

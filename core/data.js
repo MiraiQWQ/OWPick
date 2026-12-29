@@ -134,6 +134,7 @@ const recM = (a,b) => counterEvidence(a,b)?.score ?? null;
 const MECHANIC_REVIEW = '2026-12-29';
 const MECHANIC_CAP = 3;
 const MECHANIC_ROWS = [
+  ['mei','dva',0.6,'技能交互','近距离用主武器穿过矩阵，等她推进落地再用冰墙隔开支援。远距离冰锥会被矩阵挡住。'],
   ['zarya','dva',1.2,'技能交互','粒子炮主武器的光束不受防御矩阵阻挡；仍需接近有效射程。'],
   ['symmetra','dva',1.0,'技能交互','近距离主光束可绕过防御矩阵；蓄力弹不能，且要能安全接近。'],
   ['zarya','genji',1.0,'技能交互','主武器光束不能被反弹；距离和源氏撤离技能仍重要。'],
