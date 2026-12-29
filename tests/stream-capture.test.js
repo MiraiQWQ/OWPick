@@ -136,3 +136,29 @@ test('同屏独立窗口在截图失败后也恢复，默认保护模式不闪�
   b.ipc.emit('owpick:noboard',{});
   assert.match(b.wins[2].sent.at(-1)[1].text,/没找到记分板/);
 });
+test('开机和游戏自启独立、默认分别关闭和开启，旧版设置保留',()=>{
+  const b=boot();
+  const state=b.handlers['desk:getSettings']();
+  assert.equal(state.autoStart,false); assert.equal(state.gameStart,true);
+  b.handlers['desk:setSettings']({}, {gameStart:false});
+  assert.equal(b.saved().gameStart,false); assert.equal(b.saved().autoStart,false);
+  b.handlers['desk:setSettings']({}, {autoStart:true});
+  assert.equal(b.saved().autoStart,true); assert.equal(b.saved().gameStart,false);
+  assert.equal(boot({autoStart:true}).handlers['desk:getSettings']().gameStart,true);
+  assert.equal(boot({autoStart:true}).handlers['desk:getSettings']().autoStart,true);
+  assert.equal(boot({gameStart:false}).handlers['desk:getSettings']().gameStart,false);
+});
+test('游戏启动检测任务仅启动检测器，关闭时停止并注销；支持含空格和引号的路径',()=>{
+  const b=boot(),exe="C:\\John's Games\\OWPick.exe",watcher="C:\\John's Games\\resources\\OWPickGameWatcher.exe";
+  const enable=b.run('gameStartScript(true,'+JSON.stringify(exe)+','+JSON.stringify(watcher)+')');
+  assert.match(enable,/OWPick Game Watcher/);
+  assert.match(enable,/New-ScheduledTaskAction -Execute \$watcher -Argument \$argsText/);
+  assert.ok(enable.includes("John''s Games"));
+  assert.match(enable,/New-ScheduledTaskTrigger -AtLogOn/);
+  assert.match(enable,/MultipleInstances IgnoreNew/);
+  assert.match(enable,/Start-ScheduledTask/);
+  const disable=b.run('gameStartScript(false,'+JSON.stringify(exe)+','+JSON.stringify(watcher)+')');
+  assert.match(disable,/Stop-ScheduledTask/);
+  assert.match(disable,/Unregister-ScheduledTask/);
+  assert.ok(!disable.includes('Start-ScheduledTask'));
+});

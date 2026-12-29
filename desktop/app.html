@@ -249,7 +249,8 @@ table.games button{font-size:12px;padding:4px 12px}
       <section class="card">
         <h2>启动与数据</h2>
         <div class="set"><div class="lbl">版本<small>每次打开和之后每小时自动检查，有新版只提示，点「下载并更新」才下载</small></div><div class="ctl"><span class="note" id="verInfo"></span><button id="btnInstallUpd" class="primary" hidden>下载并更新</button><button id="btnCheckUpd">检查更新</button><a id="lnkUpd" target="_blank" rel="noopener" hidden>打开下载页 →</a></div></div>
-        <div class="set"><div class="lbl">开机自动启动<small>开机后在托盘里待命</small></div><div class="ctl"><label><input type="checkbox" id="setAutoStart"> 开机自动启动</label></div></div>
+        <div class="set"><div class="lbl">开机自动启动<small>开机后 OWPick 本体就在托盘待命（默认关闭）</small></div><div class="ctl"><label><input type="checkbox" id="setAutoStart"> 开机自动启动</label></div></div>
+        <div class="set"><div class="lbl">开游戏自动启动<small>登录 Windows 后仅运行轻量检测器，打开守望先锋时启动 OWPick（默认开启）</small></div><div class="ctl"><label><input type="checkbox" id="setGameStart"> 开启</label><span id="gameStartStatus" class="note"></span></div></div>
         <div class="set"><div class="lbl">克制数据</div><div class="ctl"><span class="note" id="dataInfo" style="flex-basis:100%"></span><input type="url" id="dataUrl" placeholder="https://…/data.json"><button id="btnFetchData">立即更新</button><span class="note" id="dataStatus"></span></div></div>
         <div class="set"><div class="lbl">新英雄名单</div><div class="ctl"><label><input type="checkbox" id="autoRoster"> 联网检查新英雄（OverFast API）</label></div></div>
       </section>
@@ -315,7 +316,7 @@ const desk = window.owDesk || null;   // 直接用浏览器打开这个页面（
 const toast = (msg, more) => { const t = ui.toast(msg, more); if(desk) desk.toast(t); };
 ui.card.keepOpen = '#heroCard, .ow-pop, nav, #btnMap';
 ui.slotButton = (team, i) => document.querySelectorAll('#'+team+'Slots .pick')[i];
-let deskSet = {hotkeyText:'Tab+I', toggleText:'Tab+K', pos:'left', scale:1, opacity:1, secs:20, detail:'full', captureOverlay:false, autoStart:false, hotkeys:[]};
+let deskSet = {hotkeyText:'Tab+I', toggleText:'Tab+K', pos:'left', scale:1, opacity:1, secs:20, detail:'full', captureOverlay:false, autoStart:false, gameStart:true, hotkeys:[]};
 let shotTime = 0;
 
 /* ---------- 页面切换 ---------- */
@@ -470,6 +471,9 @@ function renderSettings(){
   document.querySelectorAll('#setSecs button').forEach(b=>b.classList.toggle('on', +b.dataset.v === s.secs));
   document.querySelectorAll('#setDetail button').forEach(b=>b.classList.toggle('on', b.dataset.v === s.detail));
   $('#setAutoStart').checked = !!s.autoStart;
+  $('#setGameStart').checked = s.gameStart === true;
+  $('#setGameStart').disabled = !s.gameStartAvailable;
+  $('#gameStartStatus').textContent = !s.gameStartAvailable ? '仅 Windows 安装版支持' : ({configuring:'配置中…',enabled:'检测器已启动',disabled:'已关闭',error:'配置失败，重开工具或重新切换开关可重试'}[s.gameStartState] || '');
   $('#setCaptureOverlay').checked = s.captureOverlay === true;
   $('#setCaptureOverlay').disabled = !desk; $('#btnStream').disabled = !desk;
   renderUpd();
@@ -500,6 +504,7 @@ $('#setOpacity').onchange = e=>setDesk({opacity:e.target.value/100});
 document.querySelectorAll('#setSecs button').forEach(b=>b.onclick = ()=>setDesk({secs:+b.dataset.v}));
 document.querySelectorAll('#setDetail button').forEach(b=>b.onclick = ()=>setDesk({detail:b.dataset.v}));
 $('#setAutoStart').onchange = e=>setDesk({autoStart:e.target.checked});
+$('#setGameStart').onchange = e=>setDesk({gameStart:e.target.checked});
 $('#setCaptureOverlay').onchange = e=>setDesk({captureOverlay:e.target.checked});
 $('#btnStream').onclick = ()=>desk && desk.openStream();
 $('#btnCheckUpd').onclick = ()=>{ if(desk) desk.checkUpdate(); };

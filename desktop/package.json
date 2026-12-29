@@ -7,6 +7,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
+    "predist": "node build-game-watcher.js",
     "dist": "electron-builder --win nsis --x64 --publish never"
   },
   "devDependencies": {
@@ -20,7 +21,6 @@
   "build": {
     "appId": "io.github.miraiqwq.owpick",
     "productName": "OWPick",
-    "electronDist": "node_modules/electron/dist",
     "npmRebuild": false,
     "electronLanguages": [
       "zh-CN",
@@ -41,6 +41,7 @@
       "node_modules/uiohook-napi/**"
     ],
     "extraResources": [
+      { "from": "OWPickGameWatcher.exe", "to": "OWPickGameWatcher.exe" },
       {
         "from": "..",
         "to": "web",

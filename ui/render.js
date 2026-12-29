@@ -59,6 +59,10 @@ function counterTip(e){
     + (e.n==null?'':' · '+e.n+' 位贡献玩家')
     + (e.kind==='mixed'?' · 直接对拼证据与综合指数不一致或未证实，不能视为直接克制':' · 统计相关性，不证明直接机制克制');
 }
+/** 技能机制与实测统计分开显示，不把经验分标成胜率。 */
+function mechanicTip(m){
+  return (m.stale?'待复核（未加分） · ':'机制参考 · '+m.kind+' · ') + m.reason + ' · 复核 '+m.reviewed+' · 非胜率';
+}
 /** 一行理由：本图胜率、版本强度、风格、对拼证据、统计关联、和哪个队友搭 */
 function reasonChips(r, maxEach=99){
   const ev = id=>r.partEvidence[id];
@@ -80,6 +84,11 @@ function reasonChips(r, maxEach=99){
                                    ['统计占优',good.filter(p=>!duel(p)),'good'],['统计劣势',bad.filter(p=>!duel(p)),'bad'],
                                    ['团战关联（降权）',indirect,'']]){
     if(list.length) out.push('<span class="small muted">'+label+'</span>' + list.map(p=>chip(p[0],cls,p[1],'',counterTip(ev(p[0])))).join(''));
+  }
+  if(r.mechanics?.length){
+    const hints = r.mechanics.filter(p=>!p[1].stale).slice(0,maxEach);
+    for(const [id,m] of hints) out.push('<span class="small muted">机制'+(m.direction>0?'优':'劣')+'</span> '+chip(id,m.direction>0?'good':'bad',null,'',mechanicTip(m)));
+    if(hints.length) out.push('<span class="small muted" title="独立经验分合计最多 ±3；不改统计指数">'+(!r.statKnown?'仅机制，无统计 · ':'')+'机制 '+fmt(r.mechanic)+'</span>');
   }
   if(r.duo && r.duo.length && Math.abs(r.db) >= 0.5) out.push(`<span class="small muted" title="6v6 双坦搭配（duos.js 经验分），推荐分 ${fmt(r.db*R.DUO_W)}">双坦</span>` + r.duo.map(p=>chip(p[0], p[1]>0?'good':'bad', p[1])).join(''));
   if(sg.length) out.push(`<span class="small muted" title="同队时比各自平时多赢 / 少赢的百分点，推荐分合计 ${fmt(r.sy*R.SYN_W)}">搭档</span>` + sg.map(p=>chip(p[0], p[1]>0?'good':'bad', p[1], '%')).join(''));
@@ -142,7 +151,7 @@ function threatsHtml(t){
     const focus = x.focus ? '<span class="tag focus" title="对我方威胁最大：可优先评估或换人应对">重点针对</span>' : '';
     const threat = x.n ? `<span class="threat ${x.t>0?'neg':'pos'}" title="降权后的统计指数合计，仅供参考">威胁 ${fmt(x.t)}</span>` : '';
     return `<div class="ans">${chip(x.e)}${threat}${focus}${x.hits.length ? ' <span class="small muted">敌方统计占优于我方</span>' + x.hits.map(p=>chip(p[0],'bad',p[1])).join('') : ''}
-      <div class="line2"><span class="muted small">统计应对 →</span> ${x.best.length?x.best.map(p=>chip(p[0],'good',p[1])).join(' '):`<span class="small muted">${x.nodata?'这个英雄暂无克制数据':'没有明显统计优势的应对英雄'}</span>`}</div></div>`;
+      <div class="line2"><span class="muted small">统计应对 →</span> ${x.best.length?x.best.map(p=>chip(p[0],'good',p[1])).join(' '):`<span class="small muted">${x.nodata?'这个英雄暂无克制数据':'没有明显统计优势的应对英雄'}</span>`}</div>${x.mechanics?.length?`<div class="line2"><span class="muted small">机制应对（参考） →</span> ${x.mechanics.map(p=>chip(p[0],'good',null,'',mechanicTip(p[1]))).join(' ')}</div>`:''}</div>`;
   }).join('');
 }
 const threatsSub = t => t.hasAllies ? '按对我方的威胁排序 · 对每个敌人的统计应对' : '对每个敌人的统计应对（选了我方英雄后会按威胁排序）';
@@ -298,6 +307,6 @@ function bindRankPicker(root){
 }
 
 Object.assign(ui, {poolGridHtml, poolCountText, histStatHtml, rankPickerHtml, bindRankPicker});
-Object.assign(ui, {counterTip,toast, chip, tierTag, poolTag, recentTag, perkLine, reasonChips, renderTeam, TEAM_CN,
+Object.assign(ui, {counterTip, mechanicTip,toast, chip, tierTag, poolTag, recentTag, perkLine, reasonChips, renderTeam, TEAM_CN,
   recRowsHtml, threatsHtml, threatsSub, swapHtml, styleLine, swapLogHtml, matchView, drawShot, PREFS, setPref, prefsHtml, bindPrefs, prefsSummary});
 })();

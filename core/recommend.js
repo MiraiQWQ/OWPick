@@ -82,8 +82,14 @@ function recCtx(){
   };
 }
 function evalHero(id, ctx){
-  let counter = 0, known = 0, sy = 0; const parts = [], syn = [], partEvidence = {};
-  for(const e of ctx.enemies){ const ev = counterEvidence(id, e); if(ev){ const v=ev.score; counter += v*roleW(e); known++; parts.push([e, v]); partEvidence[e]=ev; } }
+  let counter = 0, known = 0, statKnown = 0, mechanic = 0, sy = 0; const parts = [], syn = [], partEvidence = {}, mechanics = [];
+  for(const e of ctx.enemies){
+    const ev = counterEvidence(id, e), me = D.mechanicalEvidence(id,e);
+    if(ev){ const v=ev.score; counter += v*roleW(e); statKnown++; parts.push([e, v]); partEvidence[e]=ev; }
+    if(me){ mechanics.push([e,me]); mechanic += me.score*roleW(e); }
+    if(ev || (me && !me.stale)) known++;
+  }
+  mechanic = Math.max(-D.MECHANIC_CAP,Math.min(D.MECHANIC_CAP,mechanic));
   if(ctx.useSyn) for(const a of ctx.mates){ const v = S(id, a); if(v!=null){ sy += v; syn.push([a, v]); } }
   const mb = ctx.useMap ? mapBonus(id) : 0;
   const st = ctx.useTier ? heroStat(id) : null, tb = st ? st.wr - 50 : 0;
@@ -96,7 +102,7 @@ function evalHero(id, ctx){
   // 开局：和队友打法风格合不合（队友风格明显时才算）；开局不看克制，known 记 1，免得被“没有克制数据”筛掉
   const ah = ctx.aStyle && ctx.aStyle.main >= 0 ? heroStyle(id) : null, af = ah ? styleFit(ah, ctx.aStyle.v) : 0;
   if(ctx.opening) known = 1;
-  return {h:H[id], score: counter + mb*MAP_W + sy*SYN_W + tb*TIER_W + se*STYLE_W + fb + db*DUO_W + af*FIT_W, counter, known, parts, partEvidence, mb, sy, syn, tb, se, st, fb, duo, db, af,
+  return {h:H[id], score: counter + mechanic + mb*MAP_W + sy*SYN_W + tb*TIER_W + se*STYLE_W + fb + db*DUO_W + af*FIT_W, counter, known, statKnown, mechanic, mechanics, parts, partEvidence, mb, sy, syn, tb, se, st, fb, duo, db, af,
     sm: hs ? ctx.eStyle.main : -1, am: ah ? ctx.aStyle.main : -1};
 }
 /** 推荐列表：按职业筛选（cfg.role）、排除队友（cfg.excl）、只看英雄池、缺的职业优先（cfg.fill）。
@@ -147,6 +153,8 @@ function threats(enemies, cands){
   if(allies.length) list.sort((a,b)=>(b.n?b.t:-99)-(a.n?a.t:-99));
   list.forEach((x,i)=>{
     x.best = cands.map(h=>[h.id, M(h.id,x.e)]).filter(p=>p[1]!=null && p[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,5);
+    x.mechanics = cands.map(h=>[h.id,D.mechanicalEvidence(h.id,x.e)]).filter(p=>p[1] && !p[1].stale && p[1].direction>0)
+      .sort((a,b)=>b[1].score-a[1].score).slice(0,4);
     x.nodata = !!(H[x.e] && H[x.e].nodata);
     x.focus = i===0 && !!x.n && x.t >= 3;
   });
@@ -295,6 +303,9 @@ function deskSummary(n=3){
       statsBad: names(r.parts.filter(p=>p[1]<=-2 && r.partEvidence[p[0]].kind!=='duel' && r.partEvidence[p[0]].kind!=='mixed').sort((a,b)=>a[1]-b[1]).slice(0,1)),
       mixed: r.parts.filter(p=>r.partEvidence[p[0]].kind==='mixed' && Math.abs(r.partEvidence[p[0]].raw)>=2)
         .sort((a,b)=>Math.abs(r.partEvidence[b[0]].raw)-Math.abs(r.partEvidence[a[0]].raw)).slice(0,1).map(p=>H[p[0]].cn + ' ' + (p[1]>=0?'+':'') + p[1].toFixed(1)),
+      mechanics: r.mechanics.filter(p=>!p[1].stale).sort((a,b)=>Math.abs(b[1].score)-Math.abs(a[1].score)).slice(0,2)
+        .map(([e,m])=>({cn:H[e].cn, positive:m.direction>0, kind:m.kind, reason:m.reason, reviewed:m.reviewed})),
+      mechanicOnly: !r.statKnown && !!r.mechanics.some(p=>!p[1].stale),
       map: r.mb ? +r.mb.toFixed(1) : 0,
       duo: r.duo.length && Math.abs(r.db) >= 0.5 ? {mates: r.duo.map(p=>H[p[0]].cn), v: +r.db.toFixed(1)} : null,
       // 开局推荐的理由：和哪些队友搭（同队多赢 0.8 个百分点以上）、和队友打法合不合

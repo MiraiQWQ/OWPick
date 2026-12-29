@@ -32,9 +32,9 @@ const HOME = `${SCHEME}://app/desktop/app.html`;
    detail   brief = 精简（地图、胜率、前 3 推荐、换人提示、你的威能）；full = 详细（再加理由、推荐英雄的威能、重点针对、待确认头像数）
    hotkey   截图识别快捷键      toggleKey 显示 / 隐藏悬浮窗快捷键（'' = 不用）
    captureOverlay 允许直播与录屏捕获悬浮窗（默认关）
-   autoStart 开机自动启动 */
+   autoStart 开机自动启动（默认关）   gameStart 启动游戏时自动启动（默认开，Windows 安装版） */
 const SET_FILE = path.join(app.getPath('userData'), 'desktop-settings.json');
-const DEFAULTS = {pos:'left', spots:{}, scale:1, opacity:1, secs:20, detail:'full', captureOverlay:false, hotkey:'Tab+I', toggleKey:'Tab+K', autoStart:false, welcomed:false};
+const DEFAULTS = {pos:'left', spots:{}, scale:1, opacity:1, secs:20, detail:'full', captureOverlay:false, hotkey:'Tab+I', toggleKey:'Tab+K', autoStart:false, gameStart:true, welcomed:false};
 const settings = Object.assign({}, DEFAULTS, readJson(SET_FILE));
 function readJson(f){ try{ return JSON.parse(fs.readFileSync(f, 'utf8')); }catch{ return {}; } }
 function saveSettings(){ try{ fs.mkdirSync(path.dirname(SET_FILE), {recursive:true}); fs.writeFileSync(SET_FILE, JSON.stringify(settings, null, 1)); }catch{} }
@@ -326,6 +326,59 @@ function applyAutoStart(){
   }catch(e){ console.error('设置开机启动失败', e); }
 }
 
+/* ---------- 游戏启动时自动启动（独立于开机自动启动） ---------- */
+const GAME_TASK = 'OWPick Game Watcher';
+const gameWatcherPath = () => path.join(process.resourcesPath || '', 'OWPickGameWatcher.exe');
+const gameStartAvailable = () => process.platform === 'win32' && app.isPackaged && !SELFTEST;
+let gameStartState = '', gameStartApplying = false, gameStartPending = false;
+function gameStartScript(enabled, exe, watcher){
+  const name = psq(GAME_TASK);
+  const actionArg = psq('"' + exe + '"');
+  const lines = ['$ErrorActionPreference = "Stop"', '$name = '+name, '$old = Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue'];
+  if(!enabled) return lines.concat([
+    'if ($old) { Stop-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue; Unregister-ScheduledTask -TaskName $name -Confirm:$false }'
+  ]).join('; ');
+  return lines.concat([
+    '$watcher = '+psq(watcher), '$argsText = '+actionArg,
+    'if (!(Test-Path -LiteralPath $watcher -PathType Leaf)) { throw "Game watcher executable missing" }',
+    'if (!$old -or $old.Actions.Count -ne 1 -or $old.Actions[0].Execute -ne $watcher -or $old.Actions[0].Arguments -ne $argsText) { ' +
+      'if ($old) { Stop-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue }; ' +
+      '$u = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name; ' +
+      '$a = New-ScheduledTaskAction -Execute $watcher -Argument $argsText; ' +
+      '$t = New-ScheduledTaskTrigger -AtLogOn -User $u; ' +
+      '$p = New-ScheduledTaskPrincipal -UserId $u -LogonType Interactive -RunLevel Highest; ' +
+      '$s = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew; ' +
+      'Register-ScheduledTask -TaskName $name -Action $a -Trigger $t -Principal $p -Settings $s -Force | Out-Null }',
+    'if ((Get-ScheduledTask -TaskName $name).State -eq "Disabled") { Enable-ScheduledTask -TaskName $name | Out-Null }',
+    'if ((Get-ScheduledTask -TaskName $name).State -ne "Running") { Start-ScheduledTask -TaskName $name }',
+    'for ($i=0; $i -lt 20 -and (Get-ScheduledTask -TaskName $name).State -ne "Running"; $i++) { Start-Sleep -Milliseconds 100 }',
+    'if ((Get-ScheduledTask -TaskName $name).State -ne "Running") { throw "Game watcher did not start" }'
+  ]).join('; ');
+}
+function applyGameStart(){
+  if(!gameStartAvailable()) return;
+  gameStartPending = true;
+  if(gameStartApplying) return;
+  const run = ()=>{
+    if(!gameStartPending) return;
+    gameStartPending = false; gameStartApplying = true;
+    const desired = settings.gameStart === true;
+    gameStartState = 'configuring'; notifyMain();
+    const finish = err=>{
+      gameStartApplying = false;
+      if(gameStartPending || (settings.gameStart === true) !== desired){ gameStartPending = true; run(); return; }
+      gameStartState = err ? 'error' : desired ? 'enabled' : 'disabled';
+      if(err) console.error('配置游戏自启失败', err.message);
+      notifyMain();
+    };
+    try{
+      require('child_process').execFile('powershell', ['-NoProfile','-NonInteractive','-Command',gameStartScript(desired, exePath(), gameWatcherPath())],
+        {windowsHide:true, timeout:20000}, finish);
+    }catch(err){ finish(err); }
+  };
+  run();
+}
+
 /* ---------- 主界面传回来的消息 ---------- */
 ipcMain.on('owpick:summary', (_e, msg)=>{
   const s = msg && msg.summary ? msg.summary : msg, shot = !!(msg && msg.shot);
@@ -347,7 +400,7 @@ ipcMain.on('owpick:noboard', ()=>{
 ipcMain.on('overlay:size', (e, h)=>{ if(overlay && e.sender === overlay.webContents) placeOverlay(h); });
 ipcMain.on('overlay:adjustDone', (e, save)=>{ if(overlay && e.sender === overlay.webContents) endAdjust(save !== false); });
 /** 给主界面的设置（加上现在实际生效的快捷键） */
-const publicSettings = () => Object.assign({}, settings, {hotkeyText, toggleText, hookOk, update, updateState, updateProgress, updateErr, autoUpdate: !!updater, hotkeys: HOTKEYS, adjusting, version: app.getVersion(), packaged: app.isPackaged});
+const publicSettings = () => Object.assign({}, settings, {hotkeyText, toggleText, hookOk, gameStartAvailable:gameStartAvailable(), gameStartState, update, updateState, updateProgress, updateErr, autoUpdate: !!updater, hotkeys: HOTKEYS, adjusting, version: app.getVersion(), packaged: app.isPackaged});
 /* ---------- 检查更新 ----------
    启动 5 秒后和之后每小时查一次 GitHub 上最新的 Release（主界面常驻托盘，一开就是好几天，查得勤一点新版才能早点知道）。
    只查不下：查到新版只提示（主界面左上角、设置页、托盘菜单，托盘气泡每个版本弹一次），不会自己下载。
@@ -447,6 +500,11 @@ async function downloadAndInstall(){
     await updater.downloadUpdate(token);
     clearInterval(stallTimer);
     updateState = 'downloaded'; updateProgress = 100; updateChanged();
+    // Stop the installed watcher before replacing its executable; the next launch
+    // reuses the saved game-start setting. Ordinary quitting leaves it running.
+    if(gameStartAvailable()){
+      try{ await new Promise(resolve=>require('child_process').execFile('schtasks.exe', ['/End','/TN',GAME_TASK], {windowsHide:true,timeout:10000}, ()=>resolve())); }catch{}
+    }
     quitting = true;
     setTimeout(()=>updater.quitAndInstall(true, true), 1500);   // 让界面先显示“下好了，正在重启安装”；true, true = 静默安装、装完重新打开
   }catch(e){
@@ -479,9 +537,11 @@ ipcMain.handle('desk:setSettings', (_e, patch)=>{
   if(typeof patch.captureOverlay === 'boolean') settings.captureOverlay = patch.captureOverlay;
   if('hotkey' in patch && HOTKEYS.includes(patch.hotkey) && patch.hotkey !== settings.toggleKey) settings.hotkey = patch.hotkey;
   if('toggleKey' in patch && (patch.toggleKey === '' || HOTKEYS.includes(patch.toggleKey)) && patch.toggleKey !== settings.hotkey) settings.toggleKey = patch.toggleKey;
-  if('autoStart' in patch){ settings.autoStart = !!patch.autoStart; applyAutoStart(); }
+  if(typeof patch.autoStart === 'boolean'){ settings.autoStart = patch.autoStart; applyAutoStart(); }
+  if(typeof patch.gameStart === 'boolean') settings.gameStart = patch.gameStart;
   if(patch.resetSpot){ settings.spots = {}; if(settings.pos === 'custom') settings.pos = 'left'; }
   saveSettings(); applyHotkeys(); applyLook();
+  if(typeof patch.gameStart === 'boolean') applyGameStart();
   // 悬浮窗开着就马上按新设置重画（位置、大小、精简 / 详细）
   if(overlay && overlay.isVisible()){ placeOverlay(); if(lastOverlay) sendOverlay(lastOverlay); }
   renderStream();
@@ -541,11 +601,12 @@ app.whenReady().then(()=>{
   createMain(); createOverlay(); createTray(); startHotkey();
   // 每次启动都按当前 exe 的位置重新注册一次开机启动：从便携版换成安装版、换了安装位置，任务都会自动改过来
   if(settings.autoStart) applyAutoStart();
+  applyGameStart();  // 新用户默认启用游戏启动检测；显式关闭时清理旧任务。
   screen.on('display-metrics-changed', ()=>{ if(overlay && overlay.isVisible()) placeOverlay(); });
   if(SELFTEST) return;   // 自测不自动检查更新（--uishots 会自己调一次）
   setupUpdater();
   setTimeout(checkUpdate, 5000); setInterval(checkUpdate, UPDATE_EVERY);
-  if(process.argv.includes('--hidden')) return; // 开机自动启动：安安静静待在托盘里
+  if(process.argv.includes('--hidden')) return; // 开机或游戏自动启动：安安静静待在托盘里
   // 手动打开时直接显示主界面（以前只有第一次打开显示，之后缩在托盘里，不直观）
   if(!settings.welcomed){ settings.welcomed = true; saveSettings(); }
   main.once('ready-to-show', ()=>showMain());

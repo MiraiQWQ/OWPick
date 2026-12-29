@@ -79,6 +79,9 @@ function openCard(id){
       + (!groups.some(g=>g[1].length)?'<p class="small muted">没有明显的对位统计差异。</p>':'')
       + (D.curMap() && cfg.slots < 6 ? `<div class="small" style="margin-top:4px">在${esc(D.curMap().cn)}的胜率比平时 <b class="${mb>=0?'pos':'neg'}">${mb>=0?'+':''}${mb.toFixed(1)}%</b></div>` : '') + '</section>';
   }
+  const mechanics = D.HEROES.filter(x=>x.id!==id).map(x=>[x.id,D.mechanicalEvidence(id,x.id)]).filter(p=>p[1]);
+  if(mechanics.length) html += `<section class="hc-sec"><h3>技能机制参考 <span class="sub">非硬克、非胜率 · ${D.MECHANIC_REVIEW} 复核</span></h3><ul class="hc-tips">`
+    + mechanics.map(([e,m])=>`<li>${chip(e,m.stale?'':m.direction>0?'good':'bad',null,'',ui.mechanicTip(m))} <b>${m.stale?'待复核':m.direction>0?'机制优势':'机制劣势'}</b> · ${esc(m.reason)}</li>`).join('')+'</ul></section>';
   // 搭档：同队时比各自平时多赢 / 少赢的百分点
   const duo = D.HEROES.filter(x=>x.id!==id).map(x=>[x.id, D.S(id, x.id)]).filter(p=>p[1]!=null);
   if(duo.length){
