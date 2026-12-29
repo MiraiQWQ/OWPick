@@ -11,7 +11,7 @@ const vm = require('node:vm');
 
 const ROOT = path.join(__dirname, '..');
 const DATA_FILES = ['data.js', 'guides.js', 'perks.js', 'comps.js', 'duos.js'];   // 和 index.html 里的顺序一样
-const CORE = ['util', 'data', 'history', 'recommend'];
+const CORE = ['util', 'data', 'review', 'history', 'recommend'];
 
 /** 内存版 localStorage（只做 core 用到的 getItem / setItem / removeItem） */
 function memStorage(init){

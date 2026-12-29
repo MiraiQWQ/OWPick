@@ -1,0 +1,105 @@
+// 两站交叉核对结论，非原始评分。只保存共同方向和无方向的分歧，详见 docs/分段位验证.md。
+'use strict';
+(function(){
+  const date = '2026-12-29';
+  const good = {
+    "ana": ["bastion", "doomfist", "hazard", "mauga", "ramattra", "roadhog", "wrecking-ball"],
+    "anran": ["ana"],
+    "ashe": ["cassidy", "echo", "jetpack-cat", "junkrat", "juno", "pharah", "torbjorn", "zarya"],
+    "baptiste": ["pharah", "roadhog"],
+    "bastion": ["brigitte", "dmon", "domina", "reinhardt", "roadhog", "winston"],
+    "brigitte": ["dva", "genji", "shion", "tracer", "wrecking-ball"],
+    "cassidy": ["anran", "echo", "jetpack-cat", "lucio", "mercy", "pharah", "shion", "sierra", "tracer", "vendetta", "zarya"],
+    "dmon": ["widowmaker"],
+    "doctrine": ["ramattra", "roadhog"],
+    "doomfist": ["ashe", "widowmaker"],
+    "dva": ["echo", "emre", "freja", "hanzo", "hazard", "illari", "junkrat", "juno", "kiriko", "lifeweaver", "mercy", "pharah", "shion", "sierra", "sojourn", "soldier-76", "widowmaker", "wuyang", "zenyatta"],
+    "echo": ["brigitte", "dmon", "doomfist", "junkrat", "mei", "mizuki", "reaper", "vendetta", "venture"],
+    "emre": ["jetpack-cat", "pharah"],
+    "freja": ["brigitte", "pharah"],
+    "genji": ["ana", "ashe", "bastion", "doctrine", "emre", "freja", "hanzo", "sierra", "sojourn", "soldier-76", "widowmaker", "zenyatta"],
+    "hanzo": ["bastion", "cassidy", "sombra"],
+    "hazard": ["widowmaker"],
+    "illari": ["pharah"],
+    "jetpack-cat": ["dmon", "reinhardt"],
+    "junker-queen": ["winston"],
+    "junkrat": ["brigitte", "reinhardt"],
+    "juno": ["jetpack-cat", "mei", "pharah"],
+    "kiriko": ["ana", "anran", "doctrine", "junker-queen", "mauga"],
+    "lifeweaver": ["roadhog", "zarya"],
+    "lucio": ["doctrine"],
+    "mauga": ["dmon", "doomfist", "hazard", "ramattra", "winston", "wrecking-ball"],
+    "mei": ["dva", "genji", "junker-queen", "venture"],
+    "moira": ["anran", "genji", "lucio", "sierra", "sigma", "sombra", "tracer"],
+    "orisa": ["doomfist", "hazard", "junker-queen", "ramattra", "vendetta"],
+    "pharah": ["brigitte", "dmon", "doomfist", "junker-queen", "junkrat", "mei", "mizuki", "ramattra", "reaper", "reinhardt", "symmetra", "torbjorn", "vendetta", "venture"],
+    "ramattra": ["brigitte", "dmon", "domina", "reinhardt", "sigma", "winston"],
+    "reaper": ["anran", "domina", "orisa", "roadhog", "winston"],
+    "roadhog": ["doomfist", "moira", "winston", "wrecking-ball"],
+    "shion": ["widowmaker"],
+    "sigma": ["bastion", "freja", "hanzo", "hazard", "mauga"],
+    "sojourn": ["cassidy", "mauga"],
+    "soldier-76": ["echo", "jetpack-cat", "juno", "lucio", "pharah"],
+    "sombra": ["ana", "baptiste", "bastion", "doctrine", "junker-queen", "mauga", "sigma", "wrecking-ball"],
+    "symmetra": ["domina", "dva", "genji", "orisa", "sigma", "tracer", "wrecking-ball"],
+    "torbjorn": ["dmon", "lucio", "reinhardt", "tracer", "winston"],
+    "tracer": ["ana", "ashe", "bastion", "doctrine", "hanzo", "juno", "lifeweaver", "sigma", "sombra", "widowmaker", "zenyatta"],
+    "vendetta": ["doctrine", "domina", "emre", "lifeweaver"],
+    "venture": ["widowmaker"],
+    "widowmaker": ["ashe", "bastion", "cassidy", "echo", "emre", "illari", "jetpack-cat", "junker-queen", "junkrat", "juno", "mei", "mercy", "pharah", "sierra", "sojourn", "soldier-76", "torbjorn", "zarya", "zenyatta"],
+    "winston": ["ana", "ashe", "doctrine", "domina", "emre", "genji", "hanzo", "illari", "juno", "kiriko", "lifeweaver", "mercy", "sierra", "sigma", "sojourn", "soldier-76", "sombra", "widowmaker", "wuyang", "zenyatta"],
+    "wrecking-ball": ["ashe", "hanzo", "lifeweaver", "sojourn", "widowmaker", "wuyang"],
+    "wuyang": ["symmetra"],
+    "zarya": ["anran", "dva", "genji", "orisa", "sigma"],
+    "zenyatta": ["hazard", "mauga", "orisa", "ramattra", "reinhardt", "roadhog"],
+  };
+  const split = new Set([
+    "ana|dmon",
+    "ana|moira",
+    "ana|reaper",
+    "ana|vendetta",
+    "anran|baptiste",
+    "ashe|moira",
+    "ashe|reaper",
+    "baptiste|dva",
+    "baptiste|winston",
+    "bastion|orisa",
+    "brigitte|reaper",
+    "cassidy|freja",
+    "dmon|zenyatta",
+    "doomfist|lifeweaver",
+    "doomfist|wuyang",
+    "dva|torbjorn",
+    "echo|illari",
+    "emre|sombra",
+    "freja|soldier-76",
+    "genji|illari",
+    "genji|wrecking-ball",
+    "genji|wuyang",
+    "hanzo|zarya",
+    "junkrat|shion",
+    "kiriko|tracer",
+    "kiriko|venture",
+    "lucio|winston",
+    "mercy|tracer",
+    "mercy|wrecking-ball",
+    "moira|widowmaker",
+    "reaper|widowmaker",
+    "shion|tracer",
+    "sojourn|zarya",
+    "soldier-76|zarya",
+    "sombra|torbjorn",
+    "sombra|widowmaker",
+    "sombra|zenyatta"
+]);
+  function status(a,b){
+    const D = window.OW.data;
+    if(a===b || !D.H[a] || !D.H[b]) return 'unknown';
+    const result = good[a]?.includes(b) ? 'good' : good[b]?.includes(a) ? 'bad' :
+      split.has([a,b].sort().join('|')) ? 'split' : 'unknown';
+    if(result==='unknown') return result;
+    if([a,b].some(id=>D.modePatches(id).some(p=>p.k==='balance' && p.d>date))) return 'stale';
+    return result;
+  }
+  window.OW.review = {date,status};
+})();

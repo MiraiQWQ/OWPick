@@ -134,22 +134,40 @@ function renderTeam(el, team, opts={}){
 
 /* ---------- 推荐列表 ---------- */
 /** res = OW.recommend.recList() 的结果 */
+function reviewHtml(id){
+  const groups = {good:[],bad:[],split:[],stale:[],unknown:[]};
+  for(const h of D.HEROES) if(h.id!==id) groups[OW.review.status(id,h.id)].push(h.id);
+  const labels = {good:'两站看好本英雄',bad:'两站看好对手',split:'两站有分歧',stale:'补丁后待复核',unknown:'证据不足'};
+  return '<section class="hc-sec"><h3>对位经验 <span class="sub">CounterPickGG × OW Counters</span></h3>'
+    + '<p class="small muted">仅作经验参考，缺少共同判断不代表势均力敌。核对日期 '+OW.review.date+'</p>'
+    + Object.entries(groups).filter(([,ids])=>ids.length).map(([key,ids])=>{
+      const title=labels[key]+' · '+ids.length;
+      const chips='<div class="chips">'+ids.map(e=>chip(e,['good','bad'].includes(key)?key:'')).join(' ')+'</div>';
+      return key==='unknown' ? '<details><summary>'+title+'</summary>'+chips+'</details>' : '<div class="small">'+title+'</div>'+chips;
+    }).join('')+'</section>';
+}
+ui.reviewHtml = reviewHtml;
 function recRowsHtml(res, limit=8){
   const DATA = D.DATA;
   const advice = R.rankAdvice(res.rows);
+  function group(label,items,format){
+    if(!items.length) return '';
+    return '<div class="small">'+label+'</div>'+items.slice(0,3).map(format).join('')
+      +(items.length>3?'<details class="small"><summary>另有 '+(items.length-3)+' 组</summary>'+items.slice(3).map(format).join('')+'</details>':'');
+  }
   const note = advice ? '<div class="small warn">'+esc(advice.notice)+'</div>'
-    + (advice.tips.length ? '<div class="small">经验参考 · CounterPickGG 与 OW Counters</div>'
-      + advice.tips.map(t=>'<div class="small"><b>'+esc(t.hero)+' 对 '+esc(t.enemy)+'</b> '+esc(t.reason)
-        +(t.conflict?'（全段位统计方向相反）':'')+'</div>').join('')
-      : '<div class="small muted">当前候选暂无两站共同核对的对位建议。</div>') : '';
-  return note + res.rows.slice(0, limit).map((r,i)=>{
+    + group('经验参考 · CounterPickGG 与 OW Counters',advice.tips,t=>'<div class="small"><b>'+esc(t.hero)+' 对 '+esc(t.enemy)+'</b> '+esc(t.reason)
+        +(t.conflict?'（全段位统计方向相反）':'')+'</div>')
+    + group('两站有分歧 · 暂不判断',advice.disagreements,t=>'<div class="small">'+esc(t.hero)+' 对 '+esc(t.enemy)+'</div>')
+    + (!advice.tips.length && !advice.disagreements.length ? '<div class="small muted">当前对位证据不足，暂无两站一致的建议。</div>' : '') : '';
+  return note + (res.rows.slice(0, limit).map((r,i)=>{
     const id = r.h.id;
     const est = DATA.estimated && DATA.estimated.includes(id) ? ' <span class="small muted">(估算)</span>' : '';
     return `<div class="rec"><div class="rank">${i+1}</div>
       <div><span class="hname" data-hero="${id}" title="查看简介">${esc(r.h.cn)}</span> <span class="small muted">${ROLE_CN[r.h.role]}</span>${tierTag(id)}${est}${id===res.mine?'<span class="tag cur">你在用</span>':''}${poolTag(id, r.fb)}${recentTag(id)}${res.needs ? (res.needs[r.h.role]>0 ? '<span class="tag need">补位</span>' : '<span class="tag full">'+ROLE_CN[r.h.role]+'已满</span>') : ''}</div>
       <div class="score ${r.score>=0?'pos':'neg'}">${fmt(r.score)}</div>
       <div class="chips">${reasonChips(r)}</div>${perkLine(id)}</div>`;
-  }).join('') || `<p class="muted">${Hs.poolOn() ? '英雄池里没有这个位置的英雄，点「英雄池」添加，或者取消「只看我的英雄池」。' : '这个位置没有可推荐的英雄。'}</p>`;
+  }).join('') || `<p class="muted">${Hs.poolOn() ? '英雄池里没有这个位置的英雄，点「英雄池」添加，或者取消「只看我的英雄池」。' : '这个位置没有可推荐的英雄。'}</p>`);
 }
 /** 逐个应对 */
 function threatsHtml(t){

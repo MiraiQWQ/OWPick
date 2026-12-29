@@ -73,6 +73,10 @@ test('宗师经验排除过期机制、未核对对位和空英雄池',()=>{
   D.useData({...D.DATA,rankStats:{h:{}}},'test');
   D.setRank(7);
   setLineup({enemy:['dva','genji']});
+  const tips=R.rankAdvice(R.recList().rows).tips;
+  assert.ok(!tips.some(t=>t.enemy==='dva'));
+  assert.ok(tips.some(t=>t.hero==='mei' && t.enemy==='genji'));
+  setLineup({enemy:['mercy']});
   assert.equal(R.rankAdvice(R.recList().rows).tips.length,0);
   setLineup({enemy:['pharah','roadhog']});
   assert.equal(R.rankAdvice(R.recList().rows).tips.length,2);

@@ -81,21 +81,24 @@ function recCtx(){
     useDuo: D.is6() && cfg.synOn,
   };
 }
-// 仅标记人工核对过的方向，来源与日期见 docs/分段位验证.md。两站不重复计分。
-const reviewedPairs = new Set(['zarya|dva','symmetra|dva','mei|dva','ana|roadhog','ashe|pharah','dva|pharah']);
+// 对照结果只作提示，不向统计、机制或胜率重复加分。
 function rankAdvice(rows){
   const range = D.rankRange();
   if(!range || range[1] < 7) return null;
-  const tips = [];
+  const tips = [], disagreements = [];
   for(const row of rows){
     if(cfg.poolOnly && !Hs.inPool(row.h.id)) continue;
-    for(const [enemy,m] of row.mechanics){
-      if(m.stale || m.direction < 0 || !reviewedPairs.has(row.h.id+'|'+enemy)) continue;
-      tips.push({hero:row.h.cn,enemy:H[enemy].cn,reason:m.reason,
+    for(const enemy of new Set(row.reviewEnemies)){
+      const state = OW.review.status(row.h.id,enemy);
+      const pair = {hero:row.h.cn,enemy:H[enemy].cn};
+      if(state==='split') disagreements.push(pair);
+      if(state!=='good') continue;
+      const m = D.mechanicalEvidence(row.h.id,enemy);
+      tips.push({...pair,reason:m?.direction===1 && !m.stale ? m.reason : '',
         conflict:row.partEvidence[enemy]?.raw < 0});
     }
   }
-  return {notice:'下方综合排名参考全段位对位。',tips};
+  return {notice:'下方综合排名参考全段位对位。',tips,disagreements};
 }
 function evalHero(id, ctx){
   let counter = 0, known = 0, statKnown = 0, mechanic = 0, sy = 0; const parts = [], syn = [], partEvidence = {}, mechanics = [];
@@ -118,7 +121,7 @@ function evalHero(id, ctx){
   // 开局：和队友打法风格合不合（队友风格明显时才算）；开局不看克制，known 记 1，免得被“没有克制数据”筛掉
   const ah = ctx.aStyle && ctx.aStyle.main >= 0 ? heroStyle(id) : null, af = ah ? styleFit(ah, ctx.aStyle.v) : 0;
   if(ctx.opening) known = 1;
-  return {h:H[id], score: counter + mechanic + mb*MAP_W + sy*SYN_W + tb*TIER_W + se*STYLE_W + fb + db*DUO_W + af*FIT_W, counter, known, statKnown, mechanic, mechanics, parts, partEvidence, mb, sy, syn, tb, se, st, fb, duo, db, af,
+  return {h:H[id], reviewEnemies:ctx.enemies, score: counter + mechanic + mb*MAP_W + sy*SYN_W + tb*TIER_W + se*STYLE_W + fb + db*DUO_W + af*FIT_W, counter, known, statKnown, mechanic, mechanics, parts, partEvidence, mb, sy, syn, tb, se, st, fb, duo, db, af,
     sm: hs ? ctx.eStyle.main : -1, am: ah ? ctx.aStyle.main : -1};
 }
 /** 推荐列表：按职业筛选（cfg.role）、排除队友（cfg.excl）、只看英雄池、缺的职业优先（cfg.fill）。
