@@ -64,17 +64,24 @@ function openCard(id){
   }
   const pkHtml = perkSection(id);
   if(pkHtml) html += `<section class="hc-sec" id="hcPerks">${pkHtml}</section>`;
-  // 克制关系：直接用克制矩阵算
-  const others = D.HEROES.filter(x=>x.id!==id).map(x=>[x.id, D.M(id, x.id)]).filter(p=>p[1]!=null);
+  // 原始指数与经过证据降权的推荐分分开展示，不把团战关联称为直接克制。
+  const others = D.HEROES.filter(x=>x.id!==id).map(x=>[x.id, D.counterEvidence(id, x.id)]).filter(p=>p[1]);
   if(others.length){
-    const good = others.filter(p=>p[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,4);
-    const bad = others.filter(p=>p[1]<0).sort((a,b)=>a[1]-b[1]).slice(0,4);
+    const top = (sign,kind) => others.filter(p=>sign*p[1].score>=2 && (kind==='duel'?p[1].kind==='duel':p[1].kind!=='duel' && p[1].kind!=='mixed'))
+      .sort((a,b)=>sign*(b[1].score-a[1].score)).slice(0,4);
+    const mixed = others.filter(p=>p[1].kind==='mixed' && Math.abs(p[1].raw)>=2)
+      .sort((a,b)=>Math.abs(b[1].raw)-Math.abs(a[1].raw)).slice(0,4);
+    const groups = [['对拼占优',top(1,'duel'),'good'],['对拼劣势',top(-1,'duel'),'bad'],
+                    ['统计占优',top(1,'stat'),'good'],['统计劣势',top(-1,'stat'),'bad'],['团战关联（降权）',mixed,'']];
     const mb = D.mapBonus(id);
-    html += `<section class="hc-sec"><h3>克制关系 <span class="sub">对局统计</span></h3>
-      <div class="chips" style="margin:0 0 4px"><span class="small muted">擅长打</span>${good.map(p=>chip(p[0],'good',p[1])).join('')||'<span class="small muted">无</span>'}</div>
-      <div class="chips" style="margin:0"><span class="small muted">怕</span>${bad.map(p=>chip(p[0],'bad',p[1])).join('')||'<span class="small muted">无</span>'}</div>
-      ${D.curMap() && cfg.slots < 6 ? `<div class="small" style="margin-top:4px">在${esc(D.curMap().cn)}的胜率比平时 <b class="${mb>=0?'pos':'neg'}">${mb>=0?'+':''}${mb.toFixed(1)}%</b></div>` : ''}</section>`;
+    html += `<section class="hc-sec"><h3>对位统计 <span class="sub">非直接克制或胜率</span></h3>`
+      + groups.filter(g=>g[1].length).map(([label,rows,cls])=>`<div class="chips" style="margin:0 0 4px"><span class="small muted">${label}</span>${rows.map(p=>chip(p[0],cls,p[1].score,'',ui.counterTip(p[1]))).join('')}</div>`).join('')
+      + (!groups.some(g=>g[1].length)?'<p class="small muted">没有明显的对位统计差异。</p>':'')
+      + (D.curMap() && cfg.slots < 6 ? `<div class="small" style="margin-top:4px">在${esc(D.curMap().cn)}的胜率比平时 <b class="${mb>=0?'pos':'neg'}">${mb>=0?'+':''}${mb.toFixed(1)}%</b></div>` : '') + '</section>';
   }
+  const mechanics = D.HEROES.filter(x=>x.id!==id).map(x=>[x.id,D.mechanicalEvidence(id,x.id)]).filter(p=>p[1]);
+  if(mechanics.length) html += `<section class="hc-sec"><h3>技能机制参考 <span class="sub">非硬克、非胜率 · ${D.MECHANIC_REVIEW} 复核</span></h3><ul class="hc-tips">`
+    + mechanics.map(([e,m])=>`<li>${chip(e,m.stale?'':m.direction>0?'good':'bad',null,'',ui.mechanicTip(m))} <b>${m.stale?'待复核':m.direction>0?'机制优势':'机制劣势'}</b> · ${esc(m.reason)}</li>`).join('')+'</ul></section>';
   // 搭档：同队时比各自平时多赢 / 少赢的百分点
   const duo = D.HEROES.filter(x=>x.id!==id).map(x=>[x.id, D.S(id, x.id)]).filter(p=>p[1]!=null);
   if(duo.length){

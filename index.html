@@ -171,7 +171,7 @@ label.pref .small{display:block;line-height:1.4}
         <div id="recList"></div>
       </section>
       <section class="card" id="ansCard">
-        <h2>逐个应对 <span class="sub" id="ansSub">每个敌人最怕谁</span></h2>
+        <h2>逐个应对 <span class="sub" id="ansSub">对每个敌人的统计应对</span></h2>
         <div id="ansList"></div>
       </section>
     </div>
@@ -375,13 +375,13 @@ function renderRecs(){
   if(sp){ $('#swapSub').textContent = sp.sub; $('#swapBody').innerHTML = ui.swapHtml(sp); }
   if(!res.enemies.length && !res.ctx.opening){
     $('#recList').innerHTML = '<p class="muted">先粘贴截图，或手动选出敌方英雄。</p>';
-    $('#ansList').innerHTML = ''; $('#recSub').textContent = ''; $('#ansSub').textContent = '每个敌人最怕谁';
+    $('#ansList').innerHTML = ''; $('#recSub').textContent = ''; $('#ansSub').textContent = '对每个敌人的统计应对';
   }else{
     $('#recSub').textContent = R.recSubText(res);
     $('#recList').innerHTML = ui.recRowsHtml(res, 8);
     const t = R.threats(res.ctx.opening ? res.ctx.seen : res.enemies, res.cands); // 开局：对面已经认出的先列着，仅供参考
     $('#ansSub').textContent = ui.threatsSub(t);
-    $('#ansList').innerHTML = t.list.length ? ui.threatsHtml(t) : '<p class="muted small">对面还没选人，认出敌方英雄后这里列出每个敌人最怕谁。</p>';
+    $('#ansList').innerHTML = t.list.length ? ui.threatsHtml(t) : '<p class="muted small">对面还没选人，认出敌方英雄后这里列出对每个敌人的统计应对。</p>';
   }
   ui.card.refreshPerks();
 }

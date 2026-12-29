@@ -1,12 +1,19 @@
-; OWPick installer customization (electron-builder inserts this into its NSIS script via build.nsis.include).
-; Comments are ASCII on purpose: NSIS is picky about the encoding of included files.
-;
-; Uninstall: remove the "OWPick" logon task that main.js (applyAutoStart) registers in Task Scheduler
-; when "auto start" is on. Otherwise, after uninstalling, Windows keeps trying to start a missing exe at every logon.
-; Skip it during an auto-update: electron-updater runs the old uninstaller with --updated before installing
-; the new version, and the task must survive (the new exe lives at the same path).
-; The task was created by an elevated OWPick (RunLevel Highest), so a normal uninstaller may not be allowed
-; to delete it; in that case ask for admin once (UAC prompt) and delete it elevated.
+; OWPick installer customization (electron-builder NSIS).
+; Stop the lightweight game watcher before removing/replacing its executable.
+; Keep startup task registrations during an auto-update. New OWPick restarts the
+; game watcher on launch. Delete both registrations on a real uninstall.
+
+!macro customUnInit
+  nsExec::Exec 'schtasks.exe /Query /TN "OWPick Game Watcher"'
+  Pop $0
+  ${if} $0 == 0
+    nsExec::Exec 'schtasks.exe /End /TN "OWPick Game Watcher"'
+    Pop $0
+    ${if} $0 != 0
+      ExecShellWait "runas" "schtasks.exe" '/End /TN "OWPick Game Watcher"' SW_HIDE
+    ${endIf}
+  ${endIf}
+!macroend
 
 !macro customUnInstall
   ${ifNot} ${isUpdated}
@@ -17,6 +24,15 @@
       Pop $0
       ${if} $0 != 0
         ExecShellWait "runas" "schtasks.exe" '/Delete /TN "OWPick" /F' SW_HIDE
+      ${endIf}
+    ${endIf}
+    nsExec::Exec 'schtasks.exe /Query /TN "OWPick Game Watcher"'
+    Pop $0
+    ${if} $0 == 0
+      nsExec::Exec 'schtasks.exe /Delete /TN "OWPick Game Watcher" /F'
+      Pop $0
+      ${if} $0 != 0
+        ExecShellWait "runas" "schtasks.exe" '/Delete /TN "OWPick Game Watcher" /F' SW_HIDE
       ${endIf}
     ${endIf}
   ${endIf}
