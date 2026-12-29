@@ -52,6 +52,7 @@ const myHero = () => { const state = st8(); return state.me >= 0 && H[state.ally
    - 对面一个英雄都没认出（问号头像、空格），而认出了队友（不算自己）或者选了地图。
    这时推荐分不算克制、不算对面的风格（对面还会换），改成：地图胜率 + 和队友的搭配 + 6v6 双坦 + 和队友打法风格合不合
    + 版本强度 + 熟练度，缺的职业照样优先。对面定了再截一张图，就按克制推荐 */
+const OPEN_MAP_MIN = 1; // 与该英雄跨图平均胜率的差，单位为百分点，已按样本量收缩
 const OPEN_SEC = 60;
 const FIT_W = 1.5;   // 和队友风格合不合（-1 ~ 1）× 1.5 = 加进推荐分的分数
 /** 现在是不是刚开局：{why: 'clock'（比赛时间）/ 'noenemy'（对面还没认出人）, sec}；不是返回 null */
@@ -74,7 +75,7 @@ function recCtx(){
   const enemies = opening ? [] : seen;
   const mates = state.ally.filter((s,i)=>i!==state.me).map(s=>s.hero).filter(x=>H[x]);
   return {
-    enemies, seen, mates, opening,
+    enemies, seen, mates, opening, mapOpening:!!opening && mapActive(),
     useMap: mapActive(), useSyn: cfg.synOn && D.hasSyn(), useTier: cfg.tierOn && D.hasStats(), useFam: cfg.famOn,
     eStyle: cfg.styleOn && !opening ? teamStyle(enemies) : null,
     aStyle: cfg.styleOn && opening ? teamStyle(mates) : null,
@@ -126,14 +127,18 @@ function evalHero(id, ctx){
   const matchupScore=counter+mechanic+experience;
   const contextRaw=mb*MAP_W + sy*SYN_W + tb*TIER_W + se*STYLE_W + fb + db*DUO_W + af*FIT_W;
   // 有对手时，辅助项只能微调排序。即使两边取极值，也不能抹平一分对位差。
-  const contextScore=ctx.opening ? contextRaw : .45*contextRaw/(3+Math.abs(contextRaw));
-  return {h:H[id], targets, matchupScore, contextScore, contextRaw, reviews, experience, score: matchupScore+contextScore, counter, known, statKnown, mechanic, mechanics, parts, partEvidence, mb, sy, syn, tb, se, st, fb, duo, db, af,
+  const extra=contextRaw-mb*MAP_W;
+  // 地图提升每档相差 0.1 个百分点。非地图因素只用于同档排序。
+  const contextScore=ctx.mapOpening ? mb*MAP_W + .1*extra/(3+Math.abs(extra))
+    : ctx.opening ? contextRaw : .45*contextRaw/(3+Math.abs(contextRaw));
+  return {h:H[id], mapOpening:ctx.mapOpening, targets, matchupScore, contextScore, contextRaw, reviews, experience, score: matchupScore+contextScore, counter, known, statKnown, mechanic, mechanics, parts, partEvidence, mb, sy, syn, tb, se, st, fb, duo, db, af,
     sm: hs ? ctx.eStyle.main : -1, am: ah ? ctx.aStyle.main : -1};
 }
 /** 推荐列表：按职业筛选（cfg.role）、排除队友（cfg.excl）、只看英雄池、缺的职业优先（cfg.fill）。
    返回 {ctx, enemies, mine, cands: 候选英雄, rows: 排好序的 evalHero 结果, needs, lack: ['坦克 1', …]} */
 // 地图、熟练度和版本强度只在符合克制条件的候选之间排序。
 function eligible(row,ctx){
+  if(ctx.mapOpening) return row.mb>=OPEN_MAP_MIN;
   return !!ctx.opening || (row.targets.length>0 && row.matchupScore>=1);
 }
 function recList(){
@@ -163,6 +168,7 @@ function openingText(op){
 }
 function recSubText(res){
   const state = st8();
+  if(res.ctx?.mapOpening) return '开局推荐 · '+curMap().cn+' · 本图胜率比英雄自身平均高至少 '+OPEN_MAP_MIN+' 个百分点';
   if(res.ctx && res.ctx.opening) return `开局推荐：${openingText(res.ctx.opening)}，先按地图和队友挑，不看克制` + useMapText() + (Hs.poolOn() ? ' · 只看英雄池' : '')
     + (res.lack.length ? ` · ${state.me>=0 ? '除你以外还缺' : '我方还缺'} ${res.lack.join('、')}` : '');
   return `仅列明显克制 · 对面 ${res.enemies.length} 人` + (res.enemies.some(e=>H[e].role==='tank') ? ` · 对面坦克 ×${tankW()}` : '') + useMapText() + (Hs.poolOn() ? ' · 只看英雄池' : '')
@@ -202,7 +208,7 @@ function swapPlan(ctx){
     .map(h=>evalHero(h.id, ctx)).filter(r=>eligible(r,ctx)).sort((a,b)=>b.score-a.score).slice(0,3);
   const best = alts[0], diff = best ? best.score - cur.score : 0;
   const kind = over ? (best ? 'go' : 'none') : !cur.known ? 'nodata' : !best ? 'none' : diff >= SWAP_MIN ? 'go' : diff > 0 ? 'close' : 'stay';
-  return {mine, role, cur, alts, best, diff, kind, over, roles, opening:!!ctx.opening,
+  return {mine, role, cur, alts, best, diff, kind, over, roles, opening:!!ctx.opening, mapOpening:ctx.mapOpening,
     sub: (over ? `队友${ROLE_CN[role]}已满，在缺人的职业（${rolesCn(roles)}）里比一比` : `同职业（${ROLE_CN[role]}）里比一比`) + useMapText() + (Hs.poolOn() ? ' · 只看英雄池' : '') + (ctx.useSyn && ctx.mates.length ? ' · 含队友搭配' : '')};
 }
 
@@ -378,7 +384,8 @@ function deskSummary(n=3){
   if(mine && (ctx.enemies.length || ctx.opening)){
     const cur = evalHero(mine, ctx), best = rows.find(r=>r.h.id !== mine);
     const d = best ? best.score - cur.score : 0;
-    swap = !best && !ctx.opening ? {kind:'stay',text:'暂无明显克制的换人选择'}
+    swap = !best && ctx.mapOpening ? {kind:'stay',text:'当前没有其他本图胜率明显提高的候选'}
+      : !best && !ctx.opening ? {kind:'stay',text:'暂无明显克制的换人选择'}
       : over ? {kind:'go', text: best ? `队友已经有够多${ROLE_CN[H[mine].role]}了，建议改玩 ${best.h.cn}` : `队友已经有够多${ROLE_CN[H[mine].role]}了，建议换个缺人的职业`}
       : !cur.known ? {kind:'stay', text:`${H[mine].cn} 暂时没有克制数据`}
       : best && d >= SWAP_MIN ? {kind:'go', text:`建议换成 ${best.h.cn}（+${d.toFixed(1)}）`}
@@ -396,7 +403,7 @@ function deskSummary(n=3){
   const m = matchup();
   return {
     mode: cfg.slots, map: curMap() ? curMap().cn : '', win: m && !ctx.opening ? Math.round(m.win) : null,
-    opening: ctx.opening ? openingText(ctx.opening) : '',
+    mapOpening:ctx.mapOpening, opening: ctx.opening ? openingText(ctx.opening) : '',
     enemies: ctx.enemies.map(e=>({cn:H[e].cn, role:H[e].role})),
     me: mine ? {cn:H[mine].cn, role:H[mine].role, perks: perkBrief(mine)} : null,
     roleCn: rolesCn(roles), usePool, picks, swap, impact:swapImpact(), rankAdvice:ctx.opening ? null : rankAdvice(rows),

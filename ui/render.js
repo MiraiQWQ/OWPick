@@ -75,7 +75,8 @@ function reasonChips(r, maxEach=99){
     .sort((a,b)=>Math.abs(ev(b[0]).raw)-Math.abs(ev(a[0]).raw)).slice(0, Math.min(2,maxEach));
   const sg = r.syn.filter(p=>Math.abs(p[1])>=0.8).sort((a,b)=>b[1]-a[1]);
   const out = [];
-  if(r.mb) out.push(`<span class="chip map ${r.mb<0?'neg':''}" title="这个英雄在本图的胜率比它平时${r.mb>0?'高':'低'} ${Math.abs(r.mb).toFixed(1)} 个百分点（已按场次打折），辅助原值 ${fmt(r.mb*D.MAP_W)}">本图胜率 ${fmt(r.mb)}%</span>`);
+  if(r.mapOpening) out.push('<span class="chip good">本图胜率 +'+r.mb.toFixed(1)+' 个百分点</span>');
+  else if(r.mb) out.push(`<span class="chip map ${r.mb<0?'neg':''}" title="这个英雄在本图的胜率比它平时${r.mb>0?'高':'低'} ${Math.abs(r.mb).toFixed(1)} 个百分点（已按场次打折），辅助原值 ${fmt(r.mb*D.MAP_W)}">本图胜率 ${fmt(r.mb)}%</span>`);
   if(Math.abs(r.tb) >= 1.5) out.push(`<span class="chip ${r.tb>0?'good':'bad'}" title="这个英雄当前版本的整体胜率 ${r.st.wr.toFixed(1)}%，比 50% ${r.tb>0?'高':'低'} ${Math.abs(r.tb).toFixed(1)} 个百分点，辅助原值 ${fmt(r.tb*R.TIER_W)}">版本${r.tb>0?'强势':'弱势'} ${fmt(r.tb)}%</span>`);
   if(Math.abs(r.se) >= 0.3 && r.sm >= 0){
     const m = D.heroStyle(r.h.id), i = m.indexOf(Math.max(...m));
@@ -172,6 +173,7 @@ function recRowsHtml(res, limit=8){
       +(items.length>3?'<details class="small"><summary>另有 '+(items.length-3)+' 组</summary>'+items.slice(3).map(format).join('')+'</details>':'');
   }
   if(cfg.poolOnly && !Hs.poolIds().length) return '<p class="muted">英雄池为空，请先添加会玩的英雄。</p>';
+  if(!res.rows.length && res.ctx?.mapOpening) return '<p class="muted">当前候选中没有本图胜率明显提高的英雄。</p>';
   if(!res.rows.length && !res.ctx?.opening) return '<p class="muted">'+(Hs.poolOn()?'当前英雄池':'当前候选')+'中暂无明显克制的英雄。</p>';
   const note = advice ? '<div class="small warn">'+esc(advice.notice)+'</div>'
     + group('经验参考 · CounterPickGG 与 OW Counters',advice.tips,t=>'<div class="small"><b>'+esc(t.hero)+' 对 '+esc(t.enemy)+'</b> '+esc(t.reason)
@@ -202,7 +204,8 @@ const threatsSub = t => t.hasAllies ? '按对我方的威胁排序 · 对每个�
 function swapHtml(p){
   const {mine, role, cur, best, diff} = p, poolOn = Hs.poolOn();
   let verdict;
-  if(!best && !p.opening) verdict = '<div class="verdict stay">当前候选中暂无明显克制的换人选择。</div>';
+  if(!best && p.mapOpening) verdict = '<div class="verdict stay">当前没有其他本图胜率明显提高的候选。</div>';
+  else if(!best && !p.opening) verdict = '<div class="verdict stay">当前候选中暂无明显克制的换人选择。</div>';
   else if(p.kind === 'nodata') verdict = `<div class="verdict">${esc(H[mine].cn)} 暂时没有克制数据，下面是同职业里推荐分最高的。</div>`;
   else if(p.over && p.kind === 'go') verdict = `<div class="verdict go">队友已经有够多${ROLE_CN[role]}了，建议改玩 <b class="hname" data-hero="${best.h.id}">${esc(best.h.cn)}</b>（${ROLE_CN[best.h.role]}）</div>`;
   else if(p.over) verdict = `<div class="verdict go">队友已经有够多${ROLE_CN[role]}了，建议换个缺人的职业${poolOn ? '（英雄池里没有合适的，可以取消「只看我的英雄池」）' : ''}</div>`;
@@ -261,7 +264,7 @@ function drawShot(c, maxW=900){
 const PREFS = [
   ['excl', '排除我方已选英雄', '队友已经选了的英雄不出现在推荐里'],
   ['fill', '优先补齐我方空位', '我方还有空位时，把缺的职业排在前面；已经满员的职业排到后面'],
-  ['mapOn', '参考地图胜率', '识别对手后，地图、搭配、强度、风格和熟练度合计最多调整 0.45 分'],
+  ['mapOn', '参考地图胜率', '5v5 开局只推荐本图胜率提高至少 1 个百分点的英雄。识别对手后以克制为主。'],
   ['mapAuto', '截图认地图', '读截图右上角的“模式 | 地图名”，自动选上地图。第一次要下载文字识别组件（几 MB），之后会缓存'],
   ['poolOnly', '只看我的英雄池', '推荐和换人建议只在你的英雄池里挑'],
   ['famOn', '参考我的熟练度', '按常用程度计算辅助原值，最常玩的 +4 分，玩得少的按比例少加；手动加入英雄池、还没记录的 +2.4'],
