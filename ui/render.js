@@ -97,6 +97,7 @@ function reasonChips(r, maxEach=99){
     if(rows.length) out.unshift('<span class="small muted">'+label+'</span>'+rows.slice(0,maxEach).map(([e,v])=>chip(e,v.score>0?'good':'bad',null,'',(v.score>0?'本方占优':'对手占优')+' · '+v.reason+(v.conflict?' 原始统计方向相反':''))).join(''));
   }
   if(r.targets?.length) out.unshift('<b class="pos">明确针对 '+r.targets.map(id=>esc(H[id].cn)+'（'+esc(r.strengths[id])+'）').join('、')+'</b>');
+  if(Object.keys(r.evidenceBy||{}).length) out.push('<span class="small '+(r.confidence==='低'?'warn':'muted')+'" title="未知对位并不等于五五开；双站、机制或可靠对拼权重 1，单站经验 0.5">证据覆盖 '+Math.round(r.coverage*100)+'% · '+r.confidence+(r.unknown?.length?' · 未确认：'+r.unknown.map(id=>esc(H[id].cn)).join('、'):'')+'</span>');
   if(r.targets?.length && r.contextScore) out.push('<span class="small muted" title="地图、版本、熟练度和队友搭配等合并后最多调整 0.45 分">辅助调整 '+fmt(r.contextScore)+'</span>');
   if(r.experience){
     const detail=Object.entries(r.reviews).filter(([,v])=>v.score).map(([e,v])=>H[e].cn+' · '+v.label+' '+fmt(v.score)).join(' / ');
@@ -183,13 +184,15 @@ function recRowsHtml(res, limit=8){
   }
   if(cfg.poolOnly && !Hs.poolIds().length) return '<p class="muted">英雄池为空，请先添加会玩的英雄。</p>';
   if(!res.rows.length && res.ctx?.mapOpening) return '<p class="muted">当前候选中没有本图胜率明显提高的英雄。</p>';
-  if(!res.rows.length && !res.ctx?.opening) return '<p class="muted">'+(Hs.poolOn()?'当前英雄池':'当前候选')+'中暂无明显克制的英雄。</p>';
+  if(!res.rows.length && !res.fitRows?.length && !res.ctx?.opening) return '<p class="muted">'+(Hs.poolOn()?'当前英雄池':'当前候选')+'中暂无明显克制的英雄。</p>';
   const note = advice ? '<div class="small warn">'+esc(advice.notice)+'</div>'
     + group('经验参考 · CounterPickGG 与 OW Counters',advice.tips,t=>'<div class="small"><b>'+esc(t.hero)+' 对 '+esc(t.enemy)+'</b> '+esc(t.reason)
         +(t.conflict?'（全段位统计方向相反）':'')+'</div>')
     + group('单站参考 · 有机制或交火证据',advice.singles,t=>'<div class="small">'+esc(t.hero)+' 对 '+esc(t.enemy)+(t.conflict?'（统计方向相反）':'')+' '+esc(t.reason)+'</div>')
     + group('两站有分歧 · 参考实战和机制',advice.disagreements,t=>'<div class="small">'+esc(t.hero)+' 对 '+esc(t.enemy)+' · '+esc(t.reason)+'</div>')
     + (!advice.tips.length && !advice.singles.length && !advice.disagreements.length ? '<div class="small muted">暂无明确经验优势，请参考实战统计。</div>' : '') : '';
+  const fits=res.fitRows?.slice(0,Math.min(3,limit))||[];
+  const fitHtml=fits.length?'<div class="small warn">阵容适配 · 非明确克制</div>'+fits.map(r=>`<div class="rec"><div class="rank">·</div><div><span class="hname" data-hero="${r.h.id}">${esc(r.h.cn)}</span>${tierTag(r.h.id)}${poolTag(r.h.id,r.fb)}</div><div class="score pos">${fmt(r.score)}</div><div class="chips">${reasonChips(r,3)}</div></div>`).join(''):'';
   return note + (res.rows.slice(0, limit).map((r,i)=>{
     const id = r.h.id;
     const est = DATA.estimated && DATA.estimated.includes(id) ? ' <span class="small muted">(估算)</span>' : '';
@@ -197,7 +200,7 @@ function recRowsHtml(res, limit=8){
       <div><span class="hname" data-hero="${id}" title="查看简介">${esc(r.h.cn)}</span> <span class="small muted">${ROLE_CN[r.h.role]}</span>${tierTag(id)}${est}${id===res.mine?'<span class="tag cur">你在用</span>':''}${poolTag(id, r.fb)}${recentTag(id)}${res.needs ? (res.needs[r.h.role]>0 ? '<span class="tag need">补位</span>' : '<span class="tag full">'+ROLE_CN[r.h.role]+'已满</span>') : ''}</div>
       <div class="score ${r.score>=0?'pos':'neg'}">${fmt(r.score)}</div>
       <div class="chips">${reasonChips(r)}</div>${perkLine(id)}</div>`;
-  }).join('') || `<p class="muted">${Hs.poolOn() ? '英雄池里没有这个位置的英雄，点「英雄池」添加，或者取消「只看我的英雄池」。' : '这个位置没有可推荐的英雄。'}</p>`);
+  }).join('') || `<p class="muted">${Hs.poolOn() ? '英雄池里没有这个位置的英雄，点「英雄池」添加，或者取消「只看我的英雄池」。' : '这个位置没有可推荐的英雄。'}</p>`) + fitHtml;
 }
 /** 逐个应对 */
 function threatsHtml(t){
@@ -220,12 +223,16 @@ function swapHtml(p){
   else if(p.over && p.kind === 'go') verdict = `<div class="verdict go">队友已经有够多${ROLE_CN[role]}了，建议改玩 <b class="hname" data-hero="${best.h.id}">${esc(best.h.cn)}</b>（${ROLE_CN[best.h.role]}）</div>`;
   else if(p.over) verdict = `<div class="verdict go">队友已经有够多${ROLE_CN[role]}了，建议换个缺人的职业${poolOn ? '（英雄池里没有合适的，可以取消「只看我的英雄池」）' : ''}</div>`;
   else if(p.kind === 'none') verdict = `<div class="verdict stay">${poolOn ? '英雄池里没有别的' + ROLE_CN[role] + '英雄可以换。' : '没有别的' + ROLE_CN[role] + '英雄可以换。'}</div>`;
+  else if(p.kind === 'go' && (p.bestType==='fit'||p.bestType==='fallback')) verdict = `<div class="verdict go">${p.bestType==='fallback'?'英雄池内缓解劣势':'阵容适配'}：可尝试 <b class="hname" data-hero="${best.h.id}">${esc(best.h.cn)}</b>（+${diff.toFixed(1)}，非明确克制）</div>`;
   else if(p.kind === 'go') verdict = `<div class="verdict go">建议换成 <b class="hname" data-hero="${best.h.id}">${esc(best.h.cn)}</b>：推荐分比现在的 ${esc(H[mine].cn)} 高 <b class="pos">${diff.toFixed(1)}</b></div>`;
   else if(p.kind === 'close') verdict = `<div class="verdict stay">差别不大：${esc(H[mine].cn)} 和同职业最好的只差 ${diff.toFixed(1)} 分，按手感来就行</div>`;
   else verdict = `<div class="verdict stay">不用换：${esc(H[mine].cn)} 已经是这一局${poolOn ? '你英雄池里' : ''}最合适的${ROLE_CN[role]}</div>`;
+  if(best && !p.opening && (best.confidence==='低'||p.seen<p.total)) verdict+='<div class="small warn">'+[best.confidence==='低'?'证据有限':'',p.seen<p.total?'仅识别 '+p.seen+'/'+p.total+' 敌方英雄':''].filter(Boolean).join('，')+'，建议仅供参考。</div>';
   const row = (r, isCur) => `<div class="swap${isCur?' cur':''}"><div><span class="hname" data-hero="${r.h.id}" title="查看简介">${esc(r.h.cn)}</span>${tierTag(r.h.id)}${isCur?'<span class="tag cur">你现在</span>':`<span class="diff ${r.score>=cur.score?'pos':'neg'}">比现在 ${fmt(r.score-cur.score)}</span>`}${poolTag(r.h.id, r.fb)}${recentTag(r.h.id)}</div>
     <div class="score ${r.score>=0?'pos':'neg'}">${fmt(r.score)}</div><div class="chips">${reasonChips(r, 3)}</div></div>`;
-  return verdict + row(cur, true) + p.alts.map(r=>row(r, false)).join('');
+  const alts=p.alts.slice();
+  if(best && !alts.some(r=>r.h.id===best.h.id)) alts.unshift(best);
+  return verdict + row(cur,true)+alts.map(r=>row(r,false)).join('');
 }
 function styleLine(a, e){
   let txt = `我方<b>${R.styleName(a)}</b>，敌方<b>${R.styleName(e)}</b>`;

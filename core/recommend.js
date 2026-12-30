@@ -41,7 +41,8 @@ const SYN_W = 1.5;     // 搭配加成（百分点）× 1.5 = 加进推荐分的
 const TIER_W = 1;      // 英雄胜率比 50% 高 / 低的百分点 × 1 = 加进推荐分的分数
 const STYLE_W = 2;     // 风格优势（-1 ~ 1）× 2 = 加进推荐分的分数
 const DUO_W = 1.5;     // 6v6 双坦搭配（duos.js，约 -3 ~ 3，和搭档一样按“多赢几个百分点”估）× 1.5 = 加进推荐分的分数
-const SWAP_MIN = 2;    // 同职业里最好的比现在的英雄高出这么多分，才建议换
+const SWAP_MIN = 2;
+const FIT_MARGIN = 1; // 不确定的阵容适配至少领先明确克制 1 分，才作为首选的条件性替换。    // 同职业里最好的比现在的英雄高出这么多分，才建议换
 /** 对面坦克的克制分要乘的倍数：5v5 只有一个坦克，大家都要和它打交道，影响最大；6v6 有两个，稍微加一点 */
 const tankW = () => D.is6() ? 1.2 : 1.5;
 const roleW = id => H[id] && H[id].role === 'tank' ? tankW() : 1;
@@ -117,11 +118,20 @@ function rankAdvice(rows){
 }
 const M=(a,b)=>OW.review.pair(a,b).score;
 function evalHero(id, ctx){
-  const reviews = {}, targets=[], strengths={}; let experience = 0;
+  const reviews = {}, targets=[], strengths={}, evidenceBy={}, unknown=[]; let experience = 0, evidenceWeight=0, evidenceTotal=0, positiveReviewed=0, positiveEvidence=0;
   let counter = 0, known = 0, statKnown = 0, mechanic = 0, sy = 0; const parts = [], syn = [], partEvidence = {}, mechanics = [];
   for(const e of ctx.enemies){
     const pair=OW.review.pair(id,e);
     const {ev,me,review,stat}=pair, w=roleW(e);
+    // 未核实方向不是中立。双站/机制/可靠对拼权重 1，单站经验 0.5；镜像中立不增加正向证据。
+    const reviewed=!!review?.tier && ['good','bad','singleGood','singleBad'].includes(review.state);
+    const mechanicKnown=!!me && !me.stale && !!me.score;
+    const duelKnown=ev?.kind==='duel' && ev?.paired && ev.sample>=200 && !ev.mismatch && !ev.rawConflict;
+    const strength=id===e?1:mechanicKnown||duelKnown||(reviewed&&!review.state.startsWith('single'))?1:reviewed ? .5 : 0;
+    evidenceBy[e]={weight:strength,score:pair.score}; evidenceTotal+=w; evidenceWeight+=w*strength;
+    if(!strength) unknown.push(e);
+    if((reviewed && review.score>0)||mechanicKnown&&me.score>0) positiveReviewed++;
+    if(strength && id!==e && pair.score>0) positiveEvidence++;
     if(pair.clear && !targets.includes(e)){
       targets.push(e);
       strengths[e]=pair.strength+(review?.effect?' · '+review.effect:'');
@@ -154,7 +164,9 @@ function evalHero(id, ctx){
   // 地图提升每档相差 0.1 个百分点。非地图因素只用于同档排序。
   const contextScore=ctx.mapOpening ? mb*MAP_W + .1*extra/(3+Math.abs(extra))
     : ctx.opening ? contextRaw : rankAdjusted ? rankBoost+.2*contextRaw/(3+Math.abs(contextRaw)) : .45*contextRaw/(3+Math.abs(contextRaw));
-  return {h:H[id], mapOpening:ctx.mapOpening, confirmed, targets, strengths, matchupScore, contextScore, contextRaw, rankAdjusted, rankBoost, reviews, experience, score: matchupScore+contextScore, counter, known, statKnown, mechanic, mechanics, parts, partEvidence, mb, sy, syn, tb, se, st, fb, duo, db, af,
+  const coverage=evidenceTotal?evidenceWeight/evidenceTotal:0;
+  const confidence=coverage>=.75?'高':coverage>=.5?'中':'低';
+  return {h:H[id], mapOpening:ctx.mapOpening, confirmed, targets, strengths, evidenceBy, unknown, coverage, confidence, positiveReviewed, positiveEvidence, matchupScore, contextScore, contextRaw, rankAdjusted, rankBoost, reviews, experience, score: matchupScore+contextScore, counter, known, statKnown, mechanic, mechanics, parts, partEvidence, mb, sy, syn, tb, se, st, fb, duo, db, af,
     sm: hs ? ctx.eStyle.main : -1, am: ah ? ctx.aStyle.main : -1};
 }
 /** 主界面与悬浮窗共用候选选择。标出自己时优先遵守实际可选职责、永不推荐队友正在用的英雄；
@@ -172,6 +184,18 @@ function eligible(row,ctx){
   if(ctx.mapOpening) return row.confirmed || row.mb>=2;
   return !!ctx.opening || (row.targets.length>0 && row.matchupScore>=1);
 }
+// 单个明确克制仍使用原来的门槛。多名对手有经验或机制支持的净优势放到独立的「阵容适配」列表。
+function fitEligible(row,ctx){
+  return !ctx.opening && ctx.enemies.length>=2 && !eligible(row,ctx) && row.matchupScore>=1 &&
+    row.positiveReviewed>=1 && row.positiveEvidence>=2 && row.coverage>=.3;
+}
+function sharedImprovement(row,cur,ctx){
+  let n=0,delta=0;
+  for(const e of ctx.enemies){ const a=row.evidenceBy[e],b=cur.evidenceBy[e];
+    if(a?.weight && b?.weight && a.score!=null && b.score!=null){ n++; delta+=(a.score-b.score)*roleW(e); }
+  }
+  return {n,delta};
+}
 function comparePicks(a,b){
   return Number(b.confirmed)-Number(a.confirmed) || b.score-a.score;
 }
@@ -181,13 +205,16 @@ function recList(){
   const personal = mine ? pickRoles(mine, needs) : prePickSelection();
   const roles = personal ? personal.roles : cfg.role === 'all' ? null : [cfg.role];
   const cands = candidateHeroes(ctx, roles, !!personal);
-  if(!enemies.length && !ctx.opening) return {ctx, enemies, mine, cands, rows:[], needs:null, lack:[], personal};
-  const rows = cands.map(h=>evalHero(h.id, ctx)).filter(r=>eligible(r,ctx));
+  if(!enemies.length && !ctx.opening) return {ctx, enemies, mine, cands, rows:[], fitRows:[], needs:null, lack:[], personal};
+  const evaluated=cands.map(h=>evalHero(h.id,ctx));
+  const rows=evaluated.filter(r=>eligible(r,ctx));
+  const fitRows=evaluated.filter(r=>fitEligible(r,ctx));
   // 未标自己：缺的职业优先，已满员的职业靠后。个人推荐已筛选实际职责，按分数与悬浮窗一致。
   const tier = h => !needs || personal ? 0 : needs[h.role] > 0 ? 0 : needs[h.role] === 0 ? 1 : 2;
   rows.sort((a,b)=>tier(a.h)-tier(b.h) || comparePicks(a,b));
+  fitRows.sort((a,b)=>tier(a.h)-tier(b.h) || comparePicks(a,b));
   const lack = needs ? ROLE_ORDER.filter(r=>needs[r]>0).map(r=>`${ROLE_CN[r]} ${needs[r]}`) : [];
-  return {ctx, enemies, mine, cands, rows, needs, lack, personal};
+  return {ctx, enemies, mine, cands, rows, fitRows, needs, lack, personal};
 }
 /** 推荐列表上面那行小字：针对几名敌人、坦克加权、地图、英雄池、还缺什么 */
 /** 开局推荐那一句：「刚开局（0:32）」/「对面还没选人」 */
@@ -236,11 +263,21 @@ function swapPlan(ctx){
   // 6v6 队友已经把你这个职业占满了（比如已有两个坦克）：改到缺人的职业里挑；5v5 固定职责，只比同职业
   const {roles, over} = pickRoles(mine, cfg.fill ? allyNeeds() : null);
   const cur = evalHero(mine, ctx);
-  const alts = candidateHeroes(ctx, roles, true).filter(h=>h.id!==mine)
-    .map(h=>evalHero(h.id, ctx)).filter(r=>eligible(r,ctx)).sort(comparePicks).slice(0,3);
-  const best = alts[0], diff = best ? best.score - cur.score : 0;
+  const evaluated=candidateHeroes(ctx,roles,true).filter(h=>h.id!==mine).map(h=>evalHero(h.id,ctx));
+  const alts=evaluated.filter(r=>eligible(r,ctx)).sort(comparePicks).slice(0,3);
+  const fitAlts=evaluated.filter(r=>fitEligible(r,ctx)).sort(comparePicks).slice(0,3);
+  let best=alts[0], bestType=best?'clear':'';
+  const fit=fitAlts[0];
+  if(fit && (!best || (fit.coverage>=.5 && fit.score>=best.score+FIT_MARGIN))){best=fit;bestType='fit';}
+  // 严格池内的保底只能依据双方均有方向证据的对位改善，绝不能因为候选缺数据而获益。
+  if(cfg.poolOnly&&!ctx.opening&&!over&&cur.matchupScore<0&&(!best||best.score-cur.score<SWAP_MIN)){
+    const safer=evaluated.filter(r=>{const shared=sharedImprovement(r,cur,ctx);return r.score-cur.score>=SWAP_MIN &&
+      r.matchupScore-cur.matchupScore>=SWAP_MIN && shared.n>=2 && shared.delta>=SWAP_MIN;}).sort(comparePicks)[0];
+    if(safer){best=safer;bestType='fallback';}
+  }
+  const diff=best?best.score-cur.score:0;
   const kind = over ? (best ? 'go' : 'none') : !cur.known ? 'nodata' : !best ? 'none' : diff >= SWAP_MIN ? 'go' : diff > 0 ? 'close' : 'stay';
-  return {mine, role, cur, alts, best, diff, kind, over, roles, opening:!!ctx.opening, mapOpening:ctx.mapOpening,
+  return {mine, role, cur, alts, fitAlts, best, bestType, diff, kind, over, roles, seen:ctx.enemies.length, total:cfg.slots, opening:!!ctx.opening, mapOpening:ctx.mapOpening,
     sub: (over ? `队友${ROLE_CN[role]}已满，在缺人的职业（${rolesCn(roles)}）里比一比` : `同职业（${ROLE_CN[role]}）里比一比`) + useMapText() + (cfg.poolOnly ? ' · 只看英雄池' : '') + (ctx.useSyn && ctx.mates.length ? ' · 含队友搭配' : '')};
 }
 
@@ -388,9 +425,11 @@ function deskSummary(n=3){
   const fallback = !mine && !D.is6() && ctx.opening ? {roles:cfg.role==='all'?null:[cfg.role],over:false} : null;
   const {roles, over} = personal || fallback || pickRoles(mine, needs);
   const usePool = !!cfg.poolOnly, poolEmpty = usePool && !Hs.poolIds().length;
-  const rows = candidateHeroes(ctx, roles, !!mine || !!personal).map(h=>evalHero(h.id, ctx)).filter(r=>eligible(r,ctx)).sort(comparePicks);
+  const evaluated=candidateHeroes(ctx,roles,!!mine||!!personal).map(h=>evalHero(h.id,ctx));
+  const rows=evaluated.filter(r=>eligible(r,ctx)).sort(comparePicks);
+  const fitRows=evaluated.filter(r=>fitEligible(r,ctx)).sort(comparePicks);
   const names = list => list.map(p=>H[p[0]].cn);
-  const picks = rows.slice(0, n).map(r=>{
+  const summarize=r=>{
     const st = heroStat(r.h.id);
     return {cn:r.h.cn, confirmed:r.confirmed, targetLabels:r.targets.map(id=>H[id].cn+'（'+r.strengths[id]+'）'), targets:r.targets.map(id=>H[id].cn), role:r.h.role, score:+r.score.toFixed(1), tier: st && st.t || '', cur: r.h.id === mine,
       games: Hs.famStats().games[r.h.id] || 0, pool: Hs.inPool(r.h.id),
@@ -402,7 +441,7 @@ function deskSummary(n=3){
         .sort((a,b)=>Math.abs(r.partEvidence[b[0]].raw)-Math.abs(r.partEvidence[a[0]].raw)).slice(0,1).map(p=>H[p[0]].cn),
       mechanics: r.mechanics.filter(p=>!p[1].stale).sort((a,b)=>Math.abs(b[1].score)-Math.abs(a[1].score)).slice(0,2)
         .map(([e,m])=>({cn:H[e].cn, positive:m.direction>0, kind:m.kind, reason:m.reason, reviewed:m.reviewed})),
-      experience:r.experience, rankBoost:r.rankAdjusted?r.rankBoost:null,
+      experience:r.experience, rankBoost:r.rankAdjusted?r.rankBoost:null, confidence:r.confidence, coverage:r.coverage, unknown:r.unknown.map(id=>H[id].cn),
       sources:Object.entries(r.reviews).filter(([,v])=>v.tier>=2).map(([e,v])=>v.label+' '+(v.score>0?'优 ':'劣 ')+H[e].cn),
       mechanicOnly: !r.statKnown && !r.experience && !!r.mechanics.some(p=>!p[1].stale),
       map: r.mb ? +r.mb.toFixed(1) : 0,
@@ -411,19 +450,20 @@ function deskSummary(n=3){
       syn: names(r.syn.filter(p=>p[1] >= 0.8).sort((a,b)=>b[1]-a[1]).slice(0,2)),
       fit: r.af >= 0.3 && r.am >= 0 ? D.STYLE_SHORT[r.am] : '',
       perks: perkBrief(r.h.id)};
-  });
+  };
+  const picks=rows.slice(0,n).map(summarize), fitPicks=fitRows.slice(0,Math.min(n,3)).map(summarize);
   let swap = null;
   if(mine && (ctx.enemies.length || ctx.opening)){
-    const cur = evalHero(mine, ctx), best = rows.find(r=>r.h.id !== mine);
-    const d = best ? best.score - cur.score : 0;
+    const plan=swapPlan(ctx), {cur,best,diff:d,bestType}=plan;
     swap = !best && usePool ? {kind:'stay',text:Hs.poolIds().length ? '当前英雄池中没有合适的换人选择' : '英雄池为空，请先添加会玩的英雄'}
       : !best && ctx.mapOpening ? {kind:'stay',text:'当前没有其他本图胜率明显提高的候选'}
-      : !best ? {kind:'stay',text:ctx.opening ? '当前没有其他合适的开局候选' : '暂无明显克制的换人选择'}
-      : over ? {kind:'go', text: `队友已经有够多${ROLE_CN[H[mine].role]}了，建议改玩 ${best.h.cn}`}
-      : !cur.known ? {kind:'stay', text:`${H[mine].cn} 暂时没有克制数据`}
-      : best && d >= SWAP_MIN ? {kind:'go', text:`建议换成 ${best.h.cn}（+${d.toFixed(1)}）`}
-      : best && d > 0 ? {kind:'stay', text:`${H[mine].cn} 和最好的只差 ${d.toFixed(1)} 分，按手感来`}
-      : {kind:'stay', text:`不用换，${H[mine].cn} 就是最合适的`};
+      : !best ? {kind:'stay',text:ctx.opening ? '当前没有其他合适的开局候选' : '暂无明显克制或阵容适配的换人选择'}
+      : over ? {kind:'go',text:`队友已经有够多${ROLE_CN[H[mine].role]}了，建议改玩 ${best.h.cn}`}
+      : !cur.known ? {kind:'stay',text:`${H[mine].cn} 暂时没有克制数据`}
+      : plan.kind==='go' ? {kind:'go',type:bestType,text:bestType==='fallback'?`可尝试换 ${best.h.cn} 缓解劣势（+${d.toFixed(1)}，非明确克制）`:bestType==='fit'?`阵容适配：可尝试 ${best.h.cn}（+${d.toFixed(1)}，非明确克制）`:`建议换成 ${best.h.cn}（+${d.toFixed(1)}）`}
+      : d>0 ? {kind:'stay',text:`${H[mine].cn} 和最好的只差 ${d.toFixed(1)} 分，按手感来`}
+      : {kind:'stay',text:`不用换，${H[mine].cn} 就是最合适的`};
+    if(best && !ctx.opening && (best.confidence==='低'||ctx.enemies.length<cfg.slots)) swap.text+=' · '+[best.confidence==='低'?'证据有限':'',ctx.enemies.length<cfg.slots?'仅识别 '+ctx.enemies.length+'/'+cfg.slots:''].filter(Boolean).join('，');
   }
   // 威胁最大的敌人：对我方每个人的克制分之和
   const allies = state.ally.map(s=>s.hero).filter(x=>H[x]);
@@ -439,7 +479,7 @@ function deskSummary(n=3){
     mapOpening:ctx.mapOpening, opening: ctx.opening ? openingText(ctx.opening) : '', waitingForEnemy:ctx.waitingForEnemy,
     enemies: ctx.enemies.map(e=>({cn:H[e].cn, role:H[e].role})),
     me: mine ? {cn:H[mine].cn, role:H[mine].role, perks: perkBrief(mine)} : null,
-    roleCn: rolesCn(roles), prePickRole:personal ? roles[0] : '', usePool, poolEmpty, picks, swap, impact:swapImpact(), rankAdvice:ctx.opening ? null : rankAdvice(rows.slice(0,n)), rankAdjustment:ctx.opening?'':D.rankAdjustmentText(),
+    roleCn: rolesCn(roles), prePickRole:personal ? roles[0] : '', usePool, poolEmpty, picks, fitPicks, swap, impact:swapImpact(), rankAdvice:ctx.opening ? null : rankAdvice(rows.slice(0,n)), rankAdjustment:ctx.opening?'':D.rankAdjustmentText(),
     focus: focus && {cn:focus.cn, hits:focus.hits},
     check: state.ally.concat(state.enemy).filter(OW.session.needsCheck).length,
     famN: Hs.famStats().n,
@@ -449,7 +489,7 @@ function deskSummary(n=3){
 
 OW.recommend = {
   SYN_W, TIER_W, STYLE_W, DUO_W, SWAP_MIN, MATCH_K, PERK_CLOSE, TIER_CN, PERK_RULES, PERK_TRAITS,
-  allyNeeds, tankW, roleW, myHero, prePickRole, recCtx, evalHero, recList, rankAdvice, recSubText, useMapText, threats, swapPlan, swapImpact,
+  allyNeeds, tankW, roleW, myHero, prePickRole, recCtx, evalHero, recList, fitEligible, sharedImprovement, rankAdvice, recSubText, useMapText, threats, swapPlan, swapImpact,
   OPEN_SEC, FIT_W, openingInfo, openingText, styleFit,
   teamSynSum, teamDuo, matchup, styleName, hasTrait, perkCond, perkPlan, perkBrief, deskSummary,
 };
