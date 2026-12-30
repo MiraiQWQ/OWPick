@@ -1,10 +1,12 @@
 'use strict';
 const test=require('node:test'), assert=require('node:assert/strict');
 const {load}=require('./load');
-const data=require('../data.json');
-function fixture(){
+// 固定回归样本：不得随每日抓取变化。真实数据独立检查不随日期改变的性质。
+const data=require('./fixtures/review-regression.json');
+const live=require('../data.json');
+function fixture(snapshot=data){
   const env=load({cfg:{slots:5,role:'all',fill:false,excl:false}});
-  env.OW.data.useData({...data,patches:{}},'fixture');
+  env.OW.data.useData(snapshot===data?{...snapshot,patches:{}}:snapshot,'fixture');
   env.run('ui/render.js');
   return env;
 }
@@ -204,5 +206,31 @@ test('同向不等于强克制，五组联网抽查在两种模式均按强度�
       assert.equal(OW.recommend.deskSummary(55).picks.some(r=>r.cn===OW.data.H[a].cn),clear);
     }
     assert.equal(OW.review.pair('zarya','dva').strength,'明显硬克');
+  }
+});
+
+test('每日真实数据：名单变化和数值漂移时仍保持对位、界面与证据不变量',()=>{
+  const {OW,setLineup}=fixture(live), R=OW.recommend;
+  const ids=live.heroes.map(h=>h.id);
+  const inverse={good:'bad',bad:'good',singleGood:'singleBad',singleBad:'singleGood',split:'split',unknown:'unknown',stale:'stale'};
+  for(const mode of [5,6]){
+    OW.cfg.slots=mode;
+    for(const a of ids){
+      const html=OW.ui.reviewHtml(a);
+      const shown=[...html.matchAll(/data-hero="([^"]+)"/g)].map(m=>m[1]);
+      assert.deepEqual(shown.sort(),ids.filter(id=>id!==a).sort());
+      for(const b of ids){
+        if(a===b) continue;
+        assert.equal(OW.review.status(b,a),inverse[OW.review.status(a,b)],a+' '+b);
+        const p=OW.review.pair(a,b),q=OW.review.pair(b,a);
+        assert.equal(p.score==null,q.score==null);
+        if(p.score!=null) assert.ok(Number.isFinite(p.score)&&Math.abs(p.score+q.score)<1e-8,a+' '+b);
+        if(p.clear) assert.ok(p.score>=1.5 && p.review?.tier>=2);
+      }
+      setLineup({enemy:[a],n:mode});
+      const res=R.recList();
+      for(const r of res.rows) assert.ok(r.targets.includes(a)&&r.matchupScore>=1);
+      assert.deepEqual(R.deskSummary(ids.length).picks.map(p=>p.cn).sort(),res.rows.map(r=>r.h.cn).sort());
+    }
   }
 });
