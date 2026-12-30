@@ -194,6 +194,12 @@ const FIELD_EVIDENCE=Object.freeze({
    "官方发布介绍定位远程 poke 坦克；实际有效射程待实测。",
    "description",
    "https://overwatch.blizzard.com/en-gb/news/24246206/"
+  ],
+  [
+   "weaponRange",
+   "Photon Magnum 的基础光束为中距离，末段有强力攻击。官方将整体定位为 poke 不意味着主武器有狙击射程。",
+   "mechanic",
+   "https://overwatch.blizzard.com/en-us/heroes/domina/"
   ]
  ],
  "doctrine": [
@@ -219,6 +225,12 @@ const FIELD_EVIDENCE=Object.freeze({
    "多数辅助功能受与队友的距离限制。",
    "description",
    "https://overwatch.blizzard.com/en-us/news/24265934/weekly-recall-jetpack-cat-the-purr-fect-storm/"
+  ],
+  [
+   "primaryWeapon",
+   "9月官方补丁单独调整飞爪投射物的伤害和治疗。",
+   "mechanic",
+   "https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/09/"
   ]
  ],
  "sombra": [
@@ -231,6 +243,12 @@ const FIELD_EVIDENCE=Object.freeze({
    "role",
    "官方已将其列为支援，可使队友恢复、干扰敌方和部署物。",
    "mechanic"
+  ],
+  [
+   "weaken",
+   "2026年10月重做移除了常规针对英雄的 Hack；新减益降低对手自身的伤害和治疗输出，不能理解为常规禁疗或沉默。",
+   "mechanic",
+   "https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/10/"
   ]
  ],
  "hudson": [
@@ -238,6 +256,12 @@ const FIELD_EVIDENCE=Object.freeze({
    "cover",
    "伞抵挡伤害并击退，抓钩连接地形进行接近；烟雾限制视野。",
    "mechanic"
+  ],
+  [
+   "styles",
+   "官方发布介绍强调高机动与近身交战；伞和烟幕也能为队友提供条件性保护。",
+   "description",
+   "https://overwatch.blizzard.com/en-us/news/24316571/crack-the-case-in-overwatch-season-6-chasing-shadows/"
   ]
  ],
  "shion": [
@@ -246,6 +270,12 @@ const FIELD_EVIDENCE=Object.freeze({
    "官方描述多段冲刺与近身持续压迫。",
    "description",
    "https://overwatch.blizzard.com/en-us/news/24271881/ride-in-with-claws-out-for-reign-of-talon-season-3-into-the-tigers-den/"
+  ],
+  [
+   "engage",
+   "基础技能为 Kira Pistols、Execution、Joyride、Evade 与终极技能；主动位移和主要火力单独处理。",
+   "ability-list",
+   "https://overwatch.blizzard.com/en-us/heroes/shion/"
   ]
  ],
  "anran": [
@@ -309,6 +339,12 @@ const FIELD_EVIDENCE=Object.freeze({
    "area",
    "主射短距离持续减速，不只依赖单次控制。",
    "mechanic"
+  ],
+  [
+   "primaryWeapon",
+   "官方基础技能说明近程喷雾可减速；避免把限时创意活动改动误写成常规技能。",
+   "mechanic",
+   "https://overwatch.blizzard.com/en-us/heroes/mei/"
   ]
  ],
  "symmetra": [
@@ -365,6 +401,12 @@ const FIELD_EVIDENCE=Object.freeze({
    "speed",
    "加速环提升经过其中队友的移动速度。",
    "mechanic"
+  ],
+  [
+   "primaryWeapon",
+   "开发者说明主武器设计为类似即时命中的武器；锁定鱼雷是另一个主动投射技能。",
+   "description",
+   "https://overwatch.blizzard.com/en-us/news/24107757/"
   ]
  ],
  "kiriko": [
@@ -414,6 +456,12 @@ const FIELD_EVIDENCE=Object.freeze({
    "intercept",
    "旋转标枪消除飞射物、阻挡近战、推动敌人并加快前进；投掷标枪另有控制。",
    "mechanic"
+  ],
+  [
+   "primaryWeapon",
+   "基础聚变驱动器为等离子投射物，现行技能页仍为热量制武器。",
+   "mechanic",
+   "https://overwatch.blizzard.com/en-us/news/patch-notes/beta/2022/04/"
   ]
  ],
  "roadhog": [
@@ -555,6 +603,12 @@ const FIELD_EVIDENCE=Object.freeze({
    "peel",
    "基础技能包含束缚链、归返与结界，持续治疗和限制技能要分别评估。",
    "ability-list"
+  ],
+  [
+   "primaryWeapon",
+   "可反弹的飞刃是常规攻击，结界吸收飞射物为终极技能。",
+   "mechanic",
+   "https://overwatch.blizzard.com/en-us/news/24246206/overwatch-spotlight-the-reign-of-talon-begins/"
   ]
  ],
  "wuyang": [
@@ -566,6 +620,91 @@ const FIELD_EVIDENCE=Object.freeze({
  ]
 });
 
+// Weapon delivery is separate from the hero's complete kit. A cooldown or ultimate never changes the normal weapon classification.
+// Values are OWPick classifications; unsupported precise falloff / velocity / cooldown numbers remain null.
+const WEAPON_CLASSES=Object.freeze({
+ hitscan:split('ashe bastion baptiste cassidy dva illari junker-queen mauga juno reaper roadhog soldier-76 sombra tracer wrecking-ball widowmaker'),
+ projectile:split('doomfist echo freja genji hanzo hazard junkrat orisa kiriko lifeweaver lucio mercy mizuki jetpack-cat pharah sigma sierra torbjorn venture wuyang zenyatta'),
+ beam:split('domina moira symmetra winston zarya'),
+ melee:split('brigitte reinhardt vendetta'),
+ dual:split('ana dmon mei ramattra sojourn'),
+ unknown:split('anran doctrine emre hudson shion')
+});
+// Role and normal-weapon geometry drive actual attack availability, not just whether a hero owns a projectile skill.
+// 'mode' means a real alternate base weapon, 'window' is a temporary separate ability, not normal output.
+const WEAPON_WINDOWS=Object.freeze({
+ genji:{secondary:'melee',activation:'ultimate'},echo:{secondary:'beam',activation:'cooldown'},
+ doomfist:{secondary:'melee',activation:'cooldown'},anran:{secondary:'melee',activation:'cooldown'},
+ dmon:{primary:'melee',secondary:'hitscan',activation:'cooldown'},ramattra:{primary:'projectile',secondary:'melee',activation:'mode'},
+ mei:{primary:'beam',secondary:'projectile',activation:'alternate-fire'},sojourn:{primary:'projectile',secondary:'hitscan',activation:'charge'},
+ ana:{primary:'projectile',secondary:'hitscan',activation:'scope'},symmetra:{secondary:'projectile',activation:'alternate-fire'},
+ winston:{secondary:'projectile',activation:'charge'},vendetta:{secondary:'projectile',activation:'conditional'},
+ torbjorn:{secondary:'turret',activation:'deployable'},wuyang:{secondary:'heal',activation:'resource'},
+ doctrine:{secondary:'heal',activation:'alternate-target'},sombra:{secondary:'weaken',activation:'cooldown'},
+ roadhog:{secondary:'intercept',activation:'cooldown'}
+});
+// Patch observations are facts at the stated version and mode, not a claim that all values remain current.
+// Only explicit mode scopes use 5v5/6v6 keys; pre-split or ambiguous observations remain historical.
+const PARAMETER_OBSERVATIONS=Object.freeze({
+ sierra:[
+  ['Helix Rifle','projectileSpeed',120,'m/s','2026-09-08','pre-split','https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/09/'],
+  ['Helix Rifle','damage',8.5,'hp','2026-09-08','pre-split','https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/09/'],
+  ['Tremor Charge','cooldown',7,'s','2026-09-08','pre-split','https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/09/'],
+  ['Helix Rifle','damage',7.5,'hp','2026-12-08','6v6','https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/12/'],
+  ['Helix Rifle','damage',8,'hp','2026-12-18','6v6','https://overwatch.blizzard.com/en-gb/news/patch-notes/pc%20%20/']],
+ doctrine:[
+  ['Infuse','cooldown',9,'s','2026-11-03','pre-split','https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/11/'],
+  ['Shrouded Momentum','cooldown',10,'s','2026-11-03','pre-split','https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/11/'],
+  ['Eternal Scepter','infusedHealing',110,'hp','2026-11-03','pre-split','https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/11/'],
+  ['Eternal Scepter','infusedDamage',80,'hp','2026-11-03','pre-split','https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/11/'],
+  ['Shrouded Momentum','cooldown',8,'s','2026-12-08','5v5','https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/12/'],
+  ['Shrouded Momentum','cooldown',8,'s','2026-12-08','6v6','https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/12/'],
+  ['Eternal Scepter','damage',60,'hp','2026-12-08','5v5','https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/12/'],
+  ['Eternal Scepter','healing',50,'hp','2026-12-08','6v6','https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/12/'],
+  ['Eternal Scepter','infusedHealing',100,'hp','2026-12-08','6v6','https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/12/'],
+  ['Eternal Scepter','infusedDamage',75,'hp','2026-12-08','6v6','https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/12/']],
+ sombra:[['Cyberspace','weakenPercent',40,'%','2026-11-03','5v5','https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/11/'],['Hotfix','duration',10,'s','2026-12-18','6v6','https://overwatch.blizzard.com/en-gb/news/patch-notes/pc%20%20/']],
+ dmon:[['Hero','baseHealth',250,'hp','2026-12-23','6v6','https://overwatch.blizzard.com/en-us/news/patch-notes/','2026-12-08']],
+ orisa:[['Javelin Spin','initialKnockback',12,'game-unit','2026-12-23','5v5','https://overwatch.blizzard.com/en-us/news/patch-notes/','2026-12-08']],
+ dva:[['Fusion Cannons','pelletDamage',1.8,'hp','2026-12-18','6v6','https://overwatch.blizzard.com/en-gb/news/patch-notes/pc%20%20/'],['Mech','totalHealth',575,'hp','2026-12-18','6v6','https://overwatch.blizzard.com/en-gb/news/patch-notes/pc%20%20/']],
+ domina:[['Hero','totalHealth',450,'hp','2026-12-18','6v6','https://overwatch.blizzard.com/en-gb/news/patch-notes/pc%20%20/']],
+ symmetra:[['Teleporter','placementRange',25,'m','2026-09-08','pre-split','https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/09/'],['Teleporter','reuseCooldown',1.25,'s','2026-09-08','pre-split','https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/09/']]
+});
+function parameterObservations(id){
+ return Object.freeze((PARAMETER_OBSERVATIONS[id]||[]).map(([ability,field,value,unit,patch,mode,source,effectivePatch])=>Object.freeze({ability,field,value,unit,patch,effectivePatch:effectivePatch||patch,mode,source,status:'historical-observation'})));
+}
+const HEAL_GEOMETRY=Object.freeze({
+ ana:{type:'targeted-shot',reach:'long',limits:['视线','命中']},baptiste:{type:'area-projectile',reach:'mid',limits:['弹道','队友聚集程度']},
+ brigitte:{type:'contact-aura-and-pack',reach:'mixed',limits:['光环触发','包次数']},
+ doctrine:{type:'targeted-weapon-and-drone',reach:'mid',limits:['灌注窗口','无人机']},
+ illari:{type:'beam-and-deployable',reach:'mid',limits:['资源','治疗塔存活']},
+ 'jetpack-cat':{type:'radius-and-tether',reach:'close',limits:['队友距离','飞行状态']},
+ juno:{type:'targeted-fire-and-homing',reach:'mid',limits:['视野','技能窗口']},
+ kiriko:{type:'tracking-target',reach:'mid-long',limits:['视线或路径','飞行时间']},
+ lifeweaver:{type:'targeted-charge',reach:'mid-long',limits:['蓄力','距离']},
+ lucio:{type:'aura',reach:'close',limits:['队友距离','治疗与加速切换']},
+ mercy:{type:'single-tether',reach:'mid',limits:['连接距离','治疗与增伤切换']},
+ mizuki:{type:'aura-and-bounce',reach:'mixed',limits:['队友距离','投射路径']},
+ moira:{type:'close-spray-and-orb',reach:'close',limits:['资源','弹道与站位']},
+ sombra:{type:'local-target-and-zone',reach:'close-mid',limits:['治疗距离','技能资源']},
+ wuyang:{type:'targeted-resource',reach:'mid',limits:['资源','目标选择']},
+ zenyatta:{type:'single-orb',reach:'mid-long',limits:['单目标覆盖','维持视线条件']}
+});
+function weaponProfile(id,range){
+ const kind=Object.keys(WEAPON_CLASSES).find(k=>WEAPON_CLASSES[k].includes(id))||'unknown';
+ const detail=WEAPON_WINDOWS[id]||{};
+ const primary=detail.primary||kind,secondary=detail.secondary||null;
+ const core=['doomfist','dmon','ramattra','mei','vendetta','anran'].includes(id)?'mixed-contact':primary;
+ const interceptable=['hitscan','projectile'].includes(primary)?'yes':['beam','melee'].includes(primary)?'no':'unknown';
+ const secondaryInterceptable=['hitscan','projectile'].includes(secondary)?'yes':['beam','melee'].includes(secondary)?'no':null;
+ return Object.freeze({primary,secondary,activation:detail.activation||null,core,range,interceptable,secondaryInterceptable,
+  precision:{falloffStart:null,falloffEnd:null,projectileSpeed:null},source:OFFICIAL_PAGES[id]||OFFICIAL_ROSTER,
+  status:'draft-classification',note:'攻击形态依据能力说明进行人工分类；无可靠数据的精确参数不填值。'});
+}
+function healingProfile(id){
+ const profile=HEAL_GEOMETRY[id];return profile?Object.freeze({...profile,limits:Object.freeze(profile.limits),source:OFFICIAL_PAGES[id],status:'draft-classification'}):null;
+}
+
 function provenance(id){
  return Object.freeze({roster:OFFICIAL_ROSTER,officialPage:OFFICIAL_PAGES[id]||null,patchReference:PATCH_SOURCE,auditDate:'2026-12-30',
   fieldEvidence:Object.freeze((FIELD_EVIDENCE[id]||[]).map(([field,claim,type,url])=>Object.freeze({field,claim,type,source:type==='user'?'user-confirmed':url||OFFICIAL_PAGES[id],checked:'2026-12-30'}))),
@@ -573,14 +712,14 @@ function provenance(id){
 }
 
 const make=(id,cn,role,range,styles,threats,primary,assist,needs,note,status='draft')=>Object.freeze({
- id,cn,role,range,provenance:provenance(id),engagement:engagement(id,role,range,styles,threats,primary,assist,status),attackType:attackType(id),selfDefense:Object.freeze(SELF_DEFENSE[id]||[]),recoveryReliance:recoveryReliance[id]||'none',styles:Object.freeze(split(styles)),threats:Object.freeze(split(threats)),
+ id,cn,role,range,provenance:provenance(id),parameters:parameterObservations(id),weapon:weaponProfile(id,range),healing:healingProfile(id),engagement:engagement(id,role,range,styles,threats,primary,assist,status),attackType:attackType(id),selfDefense:Object.freeze(SELF_DEFENSE[id]||[]),recoveryReliance:recoveryReliance[id]||'none',styles:Object.freeze(split(styles)),threats:Object.freeze(split(threats)),
  primary:Object.freeze(split(primary)),assist:Object.freeze(split(assist)),needs:Object.freeze(split(needs)),
  note,status,verified:Object.freeze(verifiedByUser[id]||[]),reliableAux:Object.freeze(reliableAux[id]||[]),reviewed:'2026-12-30'
 });
 const rows=[
  // 坦克
  ['dmon','D.Mon','tank','mixed','rush','rush barrier burst','front barrier peel','approach burst','closeSupport','正面屏障、推进器、剑及切换远近武器；用户确认推进器只能地面移动，不提供垂直接近。','provisional'],
- ['domina','金驭','tank','mid-long','poke rush','barrier beam poke','front barrier beamBypass peel','burst area','closeSupport','官方定位远程枪线与区域控制；具体武器有效射程及对空稳定性待复核。','provisional'],
+ ['domina','金驭','tank','mid','poke rush','barrier beam poke','front barrier beamBypass peel','burst area','closeSupport','官方定位枪线与区域控制型坦克；基础武器说明为中距离光束，不能等同狙击枪线或可靠对空。','provisional'],
  ['doomfist','末日铁拳','tank','close','dive','dive burst','engage vertical disrupt','front peel approach','remoteSupport','突进及击退为主，格挡主要保自身；退出路线和冷却决定成败。'],
  ['dva','D.Va','tank','close','dive','dive intercept burst','engage vertical intercept peel','front antiAir approach burst','remoteSupport interceptReliance','矩阵挡飞射物，不挡光束；能短时垂直追击，不算稳定远距对空。'],
  ['hazard','骇灾','tank','close-mid','dive rush','dive control area','engage vertical disrupt area','front peel barrier approach','remoteSupport','跳跃、尖刺墙和击退可切入；墙/格挡并非持续远程掩护。'],
@@ -633,7 +772,7 @@ const rows=[
  ['mercy','天使','support','mid','poke dive','airMobility','remoteHeal boost','mobility burstSave','peel cover','单体随队治疗与增伤不能常态并行，复活有风险；并非直接空中输出压力。'],
  ['mizuki','瑞稀','support','mid','rush poke','control','closeHeal peel','remoteHeal intercept burstSave mainHeal','peel','弹跳治疗、锁链和资源治疗；结界拦截射弹属条件，范围与吞吐需复核。','provisional'],
  ['moira','莫伊拉','support','close-mid','rush','beam','mainHeal closeHeal selfSave','area mobility pressure','closeSupport','近距多人治疗、自保与资源续航；远距持续治疗、净化和硬控不足。'],
- ['sombra','黑影','support','close-mid','dive rush','control','mobility disrupt','closeHeal selfSave','remoteSupport','用户复核：Shift 和右键的治疗距离不算远，不计远程治疗；按当前支援职责，而非旧版输出黑影分类。','provisional'],
+ ['sombra','黑影','support','close-mid','dive rush','weaken','mobility disrupt weaken','closeHeal selfSave','remoteSupport','用户复核：Shift 和右键治疗距离不算远；官方10月重做常规敌方技能封锁改为弱化伤害/治疗输出，不能当禁疗或沉默；支援职责。','provisional'],
  ['wuyang','无漾','support','mid','poke rush','control','remoteHeal mainHeal','closeHeal peel burstSave mobility','peel','单体水泉资源治疗与增疗击退，保护水球依赖冷却；分散多人覆盖需核对。','provisional'],
  ['zenyatta','禅雅塔','support','long','poke','poke burst','longPressure boost','remoteHeal antiSustain peel burstSave','peel','易伤促进集火，单体持续治疗和大招救援；常规多人治疗少、缺逃生。']
 ];
@@ -641,11 +780,11 @@ const cards=Object.freeze(Object.fromEntries(rows.map(r=>[r[0],make(...r)])));
 const labels=Object.freeze({
  front:'稳定前线',barrier:'屏障掩护',intercept:'拦截飞射物',cover:'枪线掩护',engage:'可靠切入',vertical:'垂直接近',
  approach:'安全接近',disrupt:'打乱阵型',peel:'后排保护',antiAir:'可靠对空',longPressure:'远程压制',
- pressure:'正面压力',barrierBreak:'破盾火力',barrierBypass:'越过屏障',beamBypass:'绕过射弹拦截',
+ weaken:'弱化敌方伤害及治疗输出',pressure:'正面压力',barrierBreak:'破盾火力',barrierBypass:'越过屏障',beamBypass:'绕过射弹拦截',
  area:'区域封锁',burst:'爆发集火',antiHeal:'限制治疗',antiSustain:'削弱续航',cleanse:'净化',
  remoteHeal:'远程治疗覆盖',closeHeal:'局部范围治疗',mainHeal:'持续主治疗',burstSave:'应急保护',burstHeal:'瞬间抬血',
  speed:'团队加速',sustain:'自体续航',mobility:'机动转点',boost:'输出增益',selfSave:'自身撤离/自保'
 });
-const threatLabels=Object.freeze({air:'空中输出',airMobility:'空中机动（非直接输出）',airAssist:'辅助空中压力',dive:'突进',poke:'远程枪线',rush:'抱团推进',barrier:'屏障',intercept:'射弹拦截',beam:'光束',sustain:'高续航',antiheal:'禁疗',burst:'爆发',control:'控制',area:'区域封锁'});
+const threatLabels=Object.freeze({air:'空中输出',airMobility:'空中机动（非直接输出）',airAssist:'辅助空中压力',dive:'突进',poke:'远程枪线',rush:'抱团推进',barrier:'屏障',intercept:'射弹拦截',beam:'光束',sustain:'高续航',antiheal:'禁疗',burst:'爆发',control:'控制',weaken:'弱化输出',area:'区域封锁'});
 if(typeof module!=='undefined')module.exports={cards,labels,threatLabels};
 if(typeof window!=='undefined')window.OWPickCapabilityCards={cards,labels,threatLabels};

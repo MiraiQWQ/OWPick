@@ -10,10 +10,11 @@
  const evidenceLabel={supported:'旧证据支持',mixed:'部分证据',unknown:'证据不足',conflict:'数据有冲突'};
  function render(result){
   const ds=result.directions||[];
+  const patchReview=result.patchReview?.length?'<div class="tac-line warn">新补丁待审核：'+esc(result.patchReview.join('、'))+'；相关对位暂按条件说明。</div>':'';
   const blocked=(result.blocked||[]).length?'<details class="tac-more tac-blocked"><summary><span class="dis-marker">▼</span> 高风险候选（不列为首选）</summary>'+result.blocked.map(x=>'<div class="tac-detail"><b>'+esc(x.heroName)+'</b>'+x.risks.map(v=>'<div class="dis-marker">'+esc(v.enemies.join('、'))+' · '+esc(v.reason)+'</div>').join('')+'</div>').join('')+'</details>':'';
   const tradeoffs=(result.tradeoffs||[]).length?'<details class="tac-more"><summary>有代价的备选（不作首选）</summary>'+result.tradeoffs.map(t=>'<div class="tac-detail"><b>'+esc(t.heroName)+'</b><div>改善：'+esc(t.gains.join('、'))+'</div><div>代价：'+esc(t.costs.join('、'))+'</div><div class="muted">'+esc((t.conditions||[]).join('；'))+'</div></div>').join('')+'</details>':'';
-  if(!ds.length)return '<div class="tac-empty">'+esc(result.text||'没有足够明确的换人方向')+'</div>'+tradeoffs+blocked;
-  return ds.map(d=>`<article class="tac-card">
+  if(!ds.length)return patchReview+'<div class="tac-empty">'+esc(result.text||'没有足够明确的换人方向')+'</div>'+tradeoffs+blocked;
+  return patchReview+ds.map(d=>`<article class="tac-card">
    <div class="tac-head"><div><div class="tac-dir">${esc(d.title)}</div><strong class="tac-hero hname" data-hero="${esc(d.hero)}">${esc(d.heroName)}</strong></div><span class="tac-status ${esc(d.kind)}">${esc(label[d.kind]||'参考')}</span></div>
    <div class="tac-line"><span class="adv-marker">▲</span> 改善：${esc(d.gains.join('、'))}</div>
    ${d.costs.length?'<div class="tac-line"><span class="dis-marker">▼</span> 代价：'+esc(d.costs.join('、'))+'</div>':''}

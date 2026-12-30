@@ -56,7 +56,7 @@ function evaluateCurrent(OW,{map}={}){
   return [e,{relation:conflict?'unknown':p.clear?'advantage':q.clear?'disadvantage':'unknown',conflict}];
  }))]));
  const currentEvidence=oldEvidence(OW,R.evalHero(current.id,ctx));
- const result=Engine.rankCandidates(ally,enemy,S.me,{mode:OW.cfg.slots,map:terrain.terrain,pool,evidence,statScore,mateEvidence,currentEvidence});
+ const result=Engine.rankCandidates(ally,enemy,S.me,{mode:OW.cfg.slots,map:terrain.terrain,pool,evidence,statScore,mateEvidence,currentEvidence,patches:OW.data.DATA?.patches||{}});
  // 旧引擎保留排序证据和对照，不再在能力无改善时单独创造换人方向。
  return {...result,terrain,evidence,statScore,legacy:{version:'2.1.0',recommended:legacyPlan?.best?.h?.id||null,kind:legacyPlan?.kind||'none'}};
 }
