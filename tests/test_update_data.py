@@ -18,6 +18,18 @@ def row(slug, score, classes="group flex items-stretch"):
             '</div></li>')
 
 
+class TierParserTests(unittest.TestCase):
+    def test_hero_link_with_mode_query(self):
+        def tier_row(slug, suffix=""):
+            return (f'<tr class="tier-row border"><td><a href="/stats/overwatch/heroes/{slug}{suffix}">hero</a></td>'
+                    '<td><abbr title="Overall win rate 53.6%. Very high confidence (44,950 tracked matches).">53.6%</abbr></td></tr>')
+        html = '<div data-tier="S">' + tier_row("junker-queen", "?mode=6V6") + tier_row("torbjorn") + '</div>'
+        self.assertEqual(update_data.parse_tier_page(html), {
+            "junker-queen": {"wr": 53.6, "pr": None, "t": "S", "n": 44950},
+            "torbjorn": {"wr": 53.6, "pr": None, "t": "S", "n": 44950},
+        })
+
+
 class CounterParserTests(unittest.TestCase):
     def test_legacy_and_new_markup(self):
         self.assertEqual(parse_counter_page(row("winston", "+5.9")), {"winston": 5.9})

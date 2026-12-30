@@ -224,7 +224,7 @@ def parse_tier_page(html):
     for sec in re.split(r'<div data-tier="', html)[1:]:
         tier = sec[:1]
         for chunk in sec.split('<tr class="tier-row')[1:]:
-            s = re.search(r'href="/stats/overwatch/heroes/([a-z0-9-]+)"', chunk)
+            s = re.search(r'href="/stats/overwatch/heroes/([a-z0-9-]+)(?:[?#][^"]*)?"', chunk)
             w = re.search(r'Overall win rate ([\d.]+)%', chunk)
             if not s or not w or s.group(1) in out:
                 continue
