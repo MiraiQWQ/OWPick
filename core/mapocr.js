@@ -157,25 +157,32 @@ function matchMapText(text){
    先用固定位置（大多数截图一次就认出）；不行再换放大倍数 / 门槛（个别字在某个大小下容易认错，比如“釜”）；
    再不行才找字所在的行（字偏低、被切掉一截时管用，但段位范围的大字、直播聊天叠在上面时会找错行，所以放后面） */
 const MAP_TRIES = [[1800, 0.45, false], [1800, 0.45, true], [2400, 0.45, false], [1800, 0.55, false], [1800, 0.55, true], [1800, 0.45, 'tight'], [1800, 0.55, 'tight']];
-/** 识别截图里的地图；认出来且和现在选的不一样就换上。force = 手动打开开关时，认不出也提示一声 */
+/** 手动选图、清空阵容、新截图或关闭自动识别后，之前的 OCR 结果不再有效。 */
+function cancelMap(){ mapSeq++; }
+OW.on('map', change=>{ if(change?.source !== 'auto') cancelMap(); });
+const manualMap = () => !!cfg.map && (cfg.mapSource === 'manual' || (!cfg.mapSource && !cfg.mapAuto));
+/** 识别当前截图地图。手选地图保留到换局；明确重新开启自动认图时允许重新识别。 */
 async function detectMap(img, force=false){
-  if(!cfg.mapAuto || !D.mapList().length) return;
+  if(!cfg.mapAuto || !D.mapList().length || (manualMap() && !force)) return;
   const seq = ++mapSeq;
+  const valid = () => seq === mapSeq && cfg.mapAuto;
   if(!window.Tesseract && !force) toastMore('第一次认地图要下载文字识别组件，稍等');
   let m = null;
   try{
     const ocr = await getOcr();
+    if(!valid()) return;
     for(const args of MAP_TRIES){
       const text = (await ocr.recognize(mapStrip(img, ...args))).data.text;
-      if(seq !== mapSeq) return; // 期间又来了新截图，以新的为准
+      if(!valid()) return; // 期间有新截图、手选地图或关闭自动认图，以最新操作为准
       m = matchMapText(text);
       console.debug('地图识别', JSON.stringify(text), '→', m && m.id);
       if(m) break;
     }
-  }catch(e){ console.warn('地图识别失败', e); if(seq === mapSeq) toastMore('文字识别组件没下载下来，地图请手动选'); return; }
+  }catch(e){ console.warn('地图识别失败', e); if(valid()) toastMore('文字识别组件没下载下来，地图请手动选'); return; }
+  if(!valid()) return;
   if(!m){ if(force) toastMore('截图右上角没认出地图，请手动选'); return; }
-  if(m.id === cfg.map) return;
-  D.setMap(m.id);
+  if(m.id === cfg.map && cfg.mapSource === 'auto') return;
+  D.setMap(m.id, 'auto');
   toastMore('认出地图：' + m.cn);
 }
 
@@ -244,6 +251,6 @@ async function readClock(img){
   }catch(e){ console.warn('比赛时间识别失败', e); return seq === clockSeq ? null : undefined; }
 }
 
-OW.mapocr = {OCR_JS, OCR_CDN, OCR_PATHS, getOcr, mapStrip, mapStripFixed, MODE_WORDS, mapKey, fuzzyIn, matchMapText, MAP_TRIES, detectMap,
+OW.mapocr = {OCR_JS, OCR_CDN, OCR_PATHS, getOcr, mapStrip, mapStripFixed, MODE_WORDS, mapKey, fuzzyIn, matchMapText, MAP_TRIES, detectMap, cancelMap, manualMap,
   clockStrip, parseClock, readClock};
 })();

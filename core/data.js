@@ -562,7 +562,11 @@ const mapActive = () => !!curMap() && cfg.mapOn && cfg.slots < 6;
 /** 英雄在当前地图的加成（百分点，已按场次打折） */
 const mapBonus = id => { const m = curMap(); return m && m.b[id] || 0; };
 /** 换地图（'' = 不选），界面收到 map 事件后刷新 */
-function setMap(id){ cfg.map = id; OW.util.saveCfg(); emit('map'); }
+function setMap(id, source='manual'){
+  cfg.map = id;
+  cfg.mapSource = id ? source : '';
+  OW.util.saveCfg(); emit('map', {source});
+}
 /** 地图那一栏下面的说明文字（可能含 HTML 转义过的英文名） */
 function mapHint(){
   const m = curMap(), esc = OW.util.esc;

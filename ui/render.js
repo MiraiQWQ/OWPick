@@ -284,7 +284,10 @@ const PREFS = [
 /** 改一个推荐偏好。空池也可开启严格模式，同时提示用户配置英雄池。 */
 function setPref(key, on){
   cfg[key] = on; OW.util.saveCfg();
-  if(key === 'mapAuto' && on && Ss.src) OW.mapocr.detectMap(Ss.src, true);
+  if(key === 'mapAuto'){
+    if(!on) OW.mapocr.cancelMap();
+    else if(Ss.src) OW.mapocr.detectMap(Ss.src, true);
+  }
   OW.emit('prefs', key);
   if(key === 'poolOnly' && on && !Hs.poolIds().length){ OW.util.toast('已开启只看英雄池。英雄池为空，请先添加会玩的英雄'); OW.emit('openPool'); }
   return true;

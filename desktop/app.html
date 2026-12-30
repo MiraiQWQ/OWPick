@@ -600,7 +600,7 @@ document.addEventListener('keydown', e=>{
 });
 
 /* ---------- 核心发来的事件 ---------- */
-let shotPending = false;   // 正在识别 Tab+I 截的图：识别完把结果标成 shot 推给悬浮窗
+let shotPending = false, shotRequest = 0, pendingShotId = null; // 只把最新 Tab+I 截图的识别结果标成 shot 推给悬浮窗
 OW.on('toast', t=>toast(t.msg, t.more));
 /** 数据标签：日期、几天前；超过 3 天标黄（这次在线获取也失败了会写出来） */
 function paintBadge(){ const b = D.badge(), e = $('#dataBadge'); e.textContent = b.text; e.classList.toggle('old', b.old); e.title = b.tip; $('#dataInfo').textContent = b.text; }
@@ -616,15 +616,24 @@ function renderRank(){ $('#rankBox').innerHTML = ui.rankPickerHtml(); }
 ui.bindRankPicker($('#rankBox'));
 OW.on('openPool', ()=>showPage('pool'));
 OW.on('lineup', ()=>{ if(page === 'game') renderGame(); else renderPage(); if(!shotPending) push(); });
-OW.on('shot', ()=>{ if(page === 'game') renderShot(); });
-OW.on('recognized', info=>{ toast(info.text.replace('网页会记住', '程序会记住')); if(shotPending){ shotPending = false; push(true); } });
+OW.on('shot', info=>{
+  if(info?.cleared){ shotRequest++; shotPending = false; pendingShotId = null; }
+  if(page === 'game') renderShot();
+});
+OW.on('recognized', info=>{
+  toast(info.text.replace('网页会记住', '程序会记住'));
+  if(shotPending && pendingShotId === info.shotId){ shotPending = false; pendingShotId = null; push(true); }
+});
 
 /* ---------- Tab+I 截的图 ---------- */
 if(desk){
   desk.onShot(async bytes=>{
-    shotPending = true;
+    const request = ++shotRequest;
+    shotPending = true; pendingShotId = null;
     const ok = await Ss.takeImage(new Blob([bytes], {type:'image/png'}), '这张截图', true);
+    if(request !== shotRequest || ok === undefined) return;
     if(!ok){ shotPending = false; desk.noBoard(); return; }
+    pendingShotId = Ss.shotId;
     shotTime = Date.now();
     if(page === 'game') renderShot();
   });

@@ -21,6 +21,10 @@ function resizeSlots(n){
 }
 let src = null;       // 当前截图 canvas
 let autoLoc = null;   // 当前截图自动找到的头像框（截图像素坐标），没找到为 null
+let shotId = 0, recognizeSeq = 0, sourceRequest = 0;
+let pendingShot = null; // 新图尚未完成头像识别：只允许最新任务提交、写历史一次
+let manualMapRev = 0;
+OW.on('map', change=>{ if(change?.source === 'manual') manualMapRev++; });
 const useAutoLoc = () => cfg.autoLoc !== false;
 /** auto=true：每队几个人也从截图判断（新截图时）；否则按当前模式找（用户手动切了模式） */
 function locate(auto){
@@ -51,13 +55,22 @@ function recognizeAll(keepManual){
       s.thumb = r.thumb; s.thumbUrl = r.thumb.toDataURL(); s.dead = r.dead; s.unknown = !!r.unknown;
       if(keepManual && s.manual) return;
       s.manual = false; s.score = r.score; s.kept = false; s.guessed = false;
+      s.deadGuess = r.dead && H[r.guess] ? r.guess : '';
       s.sure = V.isSure(r); s.mine = !!r.mine && !!s.sure; // 靠用户自己的标注认出来的
       s.conflict = r.conflict || ''; // 用户标注说是它，内置模型很有把握是另一个（可能以前点错了）
       s.hero = (!r.dead && r.hero && r.score >= V.TH_LO) ? r.hero : '';
       // 阵亡：沿用这个格子上一张截图的英雄，四个角猜的也是它就算有把握；没有上一张就填猜的，请用户确认
       if(r.dead && prev){ s.hero = prev; s.kept = true; s.score = null; s.sure = r.guess === prev; }
-      else if(r.dead && r.guess){ s.hero = r.guess; s.guessed = true; s.score = null; }
+      else if(r.dead && s.deadGuess){ s.hero = s.deadGuess; s.guessed = true; s.score = null; }
     });
+  }
+}
+/** 新对局不能沿用旧槽位的人。阵亡角落猜测可以作为待确认候选，猜不出就留空。 */
+function discardPreviousHeroes(){
+  for(const s of state.ally.concat(state.enemy)){
+    if(!s.kept || s.manual) continue;
+    s.hero = H[s.deadGuess] ? s.deadGuess : '';
+    s.kept = false; s.guessed = !!s.hero; s.sure = false; s.score = null;
   }
 }
 /** 这个格子是否需要用户确认（识别不确定或没认出来） */
@@ -106,11 +119,33 @@ function restoreLineup(){
 }
 
 /* ---------- 一张图片进来 ---------- */
+function invalidateShot(){
+  shotId++; recognizeSeq++; sourceRequest++;
+  pendingShot = null;
+  OW.mapocr?.cancelMap?.();
+}
 /** 只换当前截图（测试用，不识别） */
-function setSrcCanvas(c){ src = c; }
-/** 新截图：定位 → 认地图（后台）→ 认“我” → 识别。返回 false = 没找到头像位置（发 noBoxes 事件） */
+function setSrcCanvas(c){ invalidateShot(); src = c; }
+/** 地图/时间任务绑定当前截图，等英雄识别判断换局后再启动。
+   新图未认出地图时，不用上一张截图的自动地图；明确手选的地图只保留在同一局。 */
+function mapForShot(shot, id){
+  OW.mapocr.detectMap(shot).finally(async ()=>{
+    if(!cfg.openOn || id !== shotId || shot !== src) return;
+    let sec; try{ sec = await OW.mapocr.readClock(shot); }catch(e){ return; }
+    if(sec === undefined || id !== shotId || shot !== src) return;
+    state.clock = sec; emit('clock', sec);
+  });
+}
+function resetMapForShot(newMatch, shot){
+  if(!cfg.map) return;
+  const manual = cfg.mapSource === 'manual' || (!cfg.mapSource && !cfg.mapAuto);
+  // 当前截图识别期间用户亲自选的图属于新图，不被换局判断清掉。
+  if(!manual || (newMatch && shot.manualMapRev === manualMapRev)) D.setMap('', 'session');
+}
+/** 新截图：定位 → 认“我” → 识别 → 确定本局地图。返回 false = 没找到头像位置（发 noBoxes 事件） */
 function setSource(img){
   const prev = {ally: state.ally.map(s=>s.hero), enemy: state.enemy.map(s=>s.hero)}; // 用来看谁换了英雄
+  invalidateShot();
   src = newCanvas(img.naturalWidth||img.width, img.naturalHeight||img.height);
   src.getContext('2d').drawImage(img,0,0);
   state.ally.concat(state.enemy).forEach(s=>s.manual=false);
@@ -119,35 +154,48 @@ function setSource(img){
   if(autoLoc && autoLoc.n !== cfg.slots){ // 截图是另一种模式：自动切过去
     switchSlots(autoLoc.n); note = `（看出是 ${autoLoc.n}v${autoLoc.n}，已自动切换）`; switched = true;
   }
-  emit('shot', {note, switched});
-  // 后台认地图、再读比赛时间（刚开局就改成按地图和队友推荐），不耽误认英雄
   state.clock = null;
-  const shot = src;
-  OW.mapocr.detectMap(src).finally(async ()=>{
-    if(!cfg.openOn || shot !== src) return;
-    let sec; try{ sec = await OW.mapocr.readClock(shot); }catch(e){ return; }
-    if(sec === undefined || shot !== src) return;
-    state.clock = sec; emit('clock', sec);
-  });
+  pendingShot = {id:shotId, prev, note, manualMapRev};
+  emit('shot', {note, switched});
   if(!hasBoxes()){ emit('noBoxes'); return false; }
   autoMe();
   runRecognize(false, note, prev);
   return true;
 }
 /** 识别要几百毫秒，先让“识别中”显示出来再算。prev = 新截图之前的阵容（只有新截图才传），用来提醒换人。
-   识别完先发 lineup（界面重画），再发 recognized（界面提示一句） */
+   只提交最新任务；同一张图重新识别时仍保留首次识别所需的换局与历史信息。 */
 async function runRecognize(keepManual, note='', prev=null){
+  const job = ++recognizeSeq, shot = src, id = shotId;
+  const fresh = pendingShot?.id === id ? pendingShot : null;
+  const previous = prev || fresh?.prev;
+  const valid = () => job === recognizeSeq && shot === src && id === shotId;
   emit('recognizing');
   toast('识别中…');
   if(V.useBuiltin()) await V.loadBuiltin(); // 第一次识别时内置模板可能还没加载完
+  if(!valid()) return null;
   return new Promise(res=>setTimeout(()=>{
+    if(!valid()) return res(null);
     recognizeAll(keepManual);
-    const sw = prev ? detectSwaps(prev) : null;
-    if(prev) Hs.histNewShot(sw && sw.newMatch); // 新截图：记一笔自己用的英雄（commit 里填）
+    let sw = previous ? detectSwaps(previous) : null;
+    // 5v5/6v6 切换，或者上一局已认出敌方、当前却出现待选英雄问号，也按新局处理。
+    const openingTransition = previous && previous.enemy.some(h=>H[h])
+      && state.enemy.every(s=>!s.hero) && state.enemy.some(s=>s.unknown);
+    if(previous && (previous.ally.length !== state.ally.length || openingTransition || sw?.newMatch)){
+      sw = {newMatch:true}; swapLog.length = 0;
+      state.ally.concat(state.enemy).forEach(s=>{ s.swapFrom = ''; });
+      discardPreviousHeroes();
+    }
+    if(fresh){
+      pendingShot = null;
+      resetMapForShot(!!sw?.newMatch, fresh);
+    }
+    if(previous) Hs.histNewShot(sw && sw.newMatch); // 新截图：记一笔自己用的英雄（commit 里填）
     changed();
-    const info = {sw, note, need: checkCount(), noTpl: !V.tplCount(), auto: !!autoLoc, useAuto: useAutoLoc(), isNew: !!prev};
+    const info = {sw, note:note || fresh?.note || '', need: checkCount(), noTpl: !V.tplCount(), auto: !!autoLoc, useAuto: useAutoLoc(),
+      isNew: !!previous, shotId:id};
     info.text = recognizedText(info);
     emit('recognized', info);
+    if(fresh && valid()) mapForShot(shot, id);
     res(info);
   }, 30));
 }
@@ -160,18 +208,26 @@ function recognizedText(info){
 }
 /** 读一张图片文件 / Blob 再 setSource；打不开返回 false */
 async function loadBlob(blob){
+  const request = ++sourceRequest;
+  let url;
   try{
-    const url = URL.createObjectURL(blob), img = await loadImg(url);
-    URL.revokeObjectURL(url);
+    url = URL.createObjectURL(blob);
+    const img = await loadImg(url);
+    if(request !== sourceRequest) return undefined;
     setSource(img);
     return true;
-  }catch{ toast('这张图片打不开'); return false; }
+  }catch{ if(request !== sourceRequest) return undefined; toast('这张图片打不开'); return false; }
+  finally{ if(url) URL.revokeObjectURL(url); }
 }
 /** 自动读到的图片（桌面版 Tab+I、网页的剪贴板 / 文件夹）：不是记分板的截图（比如普通游戏画面）不要覆盖当前阵容，也不弹校准。
    返回 true = 认了；false = 打不开或没找到记分板 */
 async function takeImage(blob, name, quiet=false){
-  let img;
-  try{ const url = URL.createObjectURL(blob); img = await loadImg(url); URL.revokeObjectURL(url); }catch{ return false; }
+  const request = ++sourceRequest;
+  let img, url;
+  try{ url = URL.createObjectURL(blob); img = await loadImg(url); }
+  catch{ return request === sourceRequest ? false : undefined; }
+  finally{ if(url) URL.revokeObjectURL(url); }
+  if(request !== sourceRequest) return undefined;
   if(useAutoLoc()){
     const c = newCanvas(img.naturalWidth, img.naturalHeight); c.getContext('2d').drawImage(img, 0, 0);
     let ok = null; try{ ok = V.findSlots(c, null, cfg.slots); }catch{}
@@ -196,7 +252,9 @@ function swapTeams(){
   state.ally.concat(state.enemy).forEach(s=>{ s.swapFrom = ''; }); state.meManual = false; changed();
 }
 function clearLineup(){
-  Hs.breakGame(); state.ally = makeSlots(cfg.slots); state.enemy = makeSlots(cfg.slots); state.me = -1; swapLog.length = 0; state.meManual = false; state.clock = null; src = null;
+  invalidateShot();
+  Hs.breakGame(); state.ally = makeSlots(cfg.slots); state.enemy = makeSlots(cfg.slots); state.me = -1; swapLog.length = 0; state.meManual = false; state.clock = null; src = null; autoLoc = null;
+  if(cfg.map) D.setMap('', 'session');
   emit('shot', {note:'', cleared:true}); changed();
 }
 /** 把当前每个格子的头像都存为对应英雄的模板，返回新记住几个 */
@@ -216,7 +274,7 @@ function switchSlots(n){
 function setMode(n){
   if(n === cfg.slots) return false;
   switchSlots(n); locate(); emit('shot', {note:'', mode:true});
-  if(src && hasBoxes()) runRecognize(true); else changed();
+  if(src && hasBoxes()) runRecognize(true); else { recognizeSeq++; changed(); }
   return true;
 }
 /** 重新识别当前截图（保留手动改过的格子） */
@@ -260,6 +318,7 @@ async function init({remote=true, roster=true, builtinIdle=true}={}){
 OW.session = {
   state, makeSlots, resizeSlots, get src(){ return src; }, get autoLoc(){ return autoLoc; },
   useAutoLoc, locate, hasBoxes, slotBoxes, autoMe, recognizeAll, needsCheck, checkCount,
+  get shotId(){ return shotId; },
   swapLog, detectSwaps, swapToast, commit, changed, restoreLineup,
   setSrcCanvas, setSource, runRecognize, recognizedText, loadBlob, takeImage,
   setHero, toggleMe, swapTeams, clearLineup, learnAll, switchSlots, setMode, rerun, saveRects, setAutoLoc, init,
