@@ -382,8 +382,167 @@ const FIELD_EVIDENCE=Object.freeze({
    "易伤珠提高指定敌方承受的伤害。",
    "mechanic"
   ]
+ ],
+ "doomfist": [
+  [
+   "engage",
+   "火箭重拳蓄力后向前冲并击退；还有跃击与格挡。",
+   "mechanic"
+  ]
+ ],
+ "hazard": [
+  [
+   "engage",
+   "基础技能包含跃击与尖刺防护、墙体，分别是接近和区域干扰手段。",
+   "ability-list"
+  ]
+ ],
+ "orisa": [
+  [
+   "intercept",
+   "旋转标枪消除飞射物、阻挡近战、推动敌人并加快前进；投掷标枪另有控制。",
+   "mechanic"
+  ]
+ ],
+ "roadhog": [
+  [
+   "intercept",
+   "重做后的垃圾压缩器能吸收飞射物并形成爆炸物；钩子和呼吸回血仍是独立技能。",
+   "mechanic",
+   "https://overwatch.blizzard.com/en-us/heroes/roadhog/"
+  ]
+ ],
+ "winston": [
+  [
+   "beamBypass",
+   "主要武器是正面锥形电击；跳包与投射屏障是不同的主动技能。",
+   "mechanic"
+  ]
+ ],
+ "bastion": [
+  [
+   "pressure",
+   "突击形态是移动速度较低但火力强的旋转枪，另有爆炸弹。",
+   "mechanic"
+  ]
+ ],
+ "echo": [
+  [
+   "vertical",
+   "基础技能包含飞行、滑翔与延时爆炸的黏弹；聚焦光束为单独技能。",
+   "mechanic"
+  ]
+ ],
+ "freja": [
+  [
+   "vertical",
+   "基础技能包含 Quick Dash 和 Updraft，与瞄准射击是分开的。",
+   "ability-list"
+  ]
+ ],
+ "hanzo": [
+  [
+   "vertical",
+   "能够攀爬墙体，弓箭、跃步和音波箭是不同功能。",
+   "mechanic"
+  ]
+ ],
+ "pharah": [
+  [
+   "vertical",
+   "火箭发射器、喷射位移、升空喷射和悬停分属基础功能。",
+   "ability-list"
+  ]
+ ],
+ "sierra": [
+  [
+   "antiAir",
+   "标记后步枪射弹可追踪目标；命中标记是追踪生效的前提，实际空战稳定性待核对。",
+   "mechanic"
+  ]
+ ],
+ "sojourn": [
+  [
+   "attackType",
+   "主射是快速飞行的投射物，命中产生能量；另有滑铲和区域伤害。",
+   "mechanic",
+   "https://overwatch.blizzard.com/en-gb/heroes/sojourn/"
+  ]
+ ],
+ "soldier-76": [
+  [
+   "mobility",
+   "基础技能包含疾跑和生物力场，还有脉冲步枪与螺旋飞弹。",
+   "ability-list"
+  ]
+ ],
+ "torbjorn": [
+  [
+   "area",
+   "基础技能包含部署炮台和过载；官方页面没有确认每种空战环境的稳定覆盖。",
+   "ability-list"
+  ]
+ ],
+ "tracer": [
+  [
+   "mobility",
+   "基础技能包含闪现和时间回溯；没有因此自动赋予垂直接近标签。",
+   "ability-list"
+  ]
+ ],
+ "vendetta": [
+  [
+   "engage",
+   "剑姿抵御正面部分伤害，旋斩向前冲刺；有单独的近战大招。",
+   "mechanic"
+  ]
+ ],
+ "baptiste": [
+  [
+   "burstSave",
+   "维生装置和再生爆发是独立技能；主射为三连发。",
+   "ability-list",
+   "https://overwatch.blizzard.com/en-us/heroes/baptiste/"
+  ]
+ ],
+ "brigitte": [
+  [
+   "peel",
+   "基础技能包含护盾、盾击、飞锤，以及恢复包和鼓舞。可靠性取决于接触距离。",
+   "ability-list"
+  ]
+ ],
+ "lifeweaver": [
+  [
+   "burstSave",
+   "生命之握拉回队友并在移动途中保护；平台和位移技能分开。",
+   "mechanic",
+   "https://overwatch.blizzard.com/en-gb/heroes/lifeweaver/"
+  ]
+ ],
+ "lucio": [
+  [
+   "speed",
+   "歌曲可切换近距离团队治疗或加速；声波为短距离击退。",
+   "mechanic"
+  ]
+ ],
+ "mizuki": [
+  [
+   "peel",
+   "基础技能包含束缚链、归返与结界，持续治疗和限制技能要分别评估。",
+   "ability-list"
+  ]
+ ],
+ "wuyang": [
+  [
+   "mainHeal",
+   "可对选定目标进行主动资源治疗；治疗速率与资源消耗有关。",
+   "mechanic"
+  ]
  ]
 });
+
 function provenance(id){
  return Object.freeze({roster:OFFICIAL_ROSTER,officialPage:OFFICIAL_PAGES[id]||null,patchReference:PATCH_SOURCE,auditDate:'2026-12-30',
   fieldEvidence:Object.freeze((FIELD_EVIDENCE[id]||[]).map(([field,claim,type,url])=>Object.freeze({field,claim,type,source:type==='user'?'user-confirmed':url||OFFICIAL_PAGES[id],checked:'2026-12-30'}))),
@@ -409,7 +568,7 @@ const rows=[
  ['reinhardt','莱因哈特','tank','close','rush','rush barrier','front barrier approach pressure','peel disrupt engage','closeSupport','稳定正面盾、近身推进；远处和高空目标难以稳定处理，需队友协同。'],
  ['roadhog','路霸','tank','close','rush','sustain burst control intercept','front disrupt sustain burst','peel intercept pressure','closeSupport','钩子创造机会，自疗和射弹压缩属条件性防护；不提供稳定团队屏障。'],
  ['sigma','西格玛','tank','mid','poke','poke barrier intercept','front barrier intercept cover','peel disrupt pressure','remoteSupport','中距离守枪线，屏障/吸收能保护火力位；光束与多角度贴身需谨慎。'],
- ['winston','温斯顿','tank','close','dive','dive barrier beam','engage vertical barrier approach','front peel antiAir beamBypass','remoteSupport','跳跃与罩子形成切入机会；蓄力是辅助远程，对空不是主任务。'],
+ ['winston','温斯顿','tank','close','dive','dive barrier beam','engage vertical barrier approach beamBypass','front peel antiAir','remoteSupport','跳跃与罩子形成切入机会；蓄力是辅助远程，对空不是主任务。'],
  ['wrecking-ball','破坏球','tank','close-mid','dive','dive burst control','engage vertical disrupt','front peel mobility burst','remoteSupport','抓钩和撞击创造空间；团队护盾有条件，不能取代持续正面掩护。'],
  ['zarya','查莉娅','tank','close','rush','beam sustain barrier','front beamBypass peel','pressure barrier approach','closeSupport','双屏障保护与蓄能，近距离光束克制拦截；依赖能量与有效距离。'],
  // 输出
