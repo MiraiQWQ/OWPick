@@ -252,3 +252,17 @@ test('桌面截图回调只用最新已解码截图的 shotId 完成悬浮窗，
   reads[2].resolve(false); await c;
   assert.deepEqual(failures,[]);
 });
+
+
+test('比赛时间 OCR 不等待缓慢地图识别，超过 15 秒立即停止开局推荐',async()=>{
+  const waiting=deferred();
+  const t=fixture({cfg:{openOn:true},recognize:()=>waiting.promise});
+  t.OW.mapocr.readClock=async()=>16;
+  await t.shot({ally:OLD.ally,enemy:Array(5).fill('')});
+  await until(()=>t.Ss.state.clock===16);
+  assert.equal(t.OW.recommend.recList().ctx.opening,null);
+  assert.equal(t.OW.recommend.recList().ctx.waitingForEnemy,true);
+  waiting.resolve('CONTROL | ILIOS');
+  await until(()=>t.OW.cfg.map==='ilios');
+  assert.equal(t.OW.recommend.deskSummary(3).picks.length,0);
+});

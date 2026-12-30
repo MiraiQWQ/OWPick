@@ -129,12 +129,14 @@ function setSrcCanvas(c){ invalidateShot(); src = c; }
 /** 地图/时间任务绑定当前截图，等英雄识别判断换局后再启动。
    新图未认出地图时，不用上一张截图的自动地图；明确手选的地图只保留在同一局。 */
 function mapForShot(shot, id){
-  OW.mapocr.detectMap(shot).finally(async ()=>{
-    if(!cfg.openOn || id !== shotId || shot !== src) return;
+  // 地图可能重试多次；比赛时间使用独立 worker，不等地图识别完成。
+  OW.mapocr.detectMap(shot).catch(e=>console.warn('地图识别失败',e));
+  if(!cfg.openOn || id !== shotId || shot !== src) return;
+  (async()=>{
     let sec; try{ sec = await OW.mapocr.readClock(shot); }catch(e){ return; }
-    if(sec === undefined || id !== shotId || shot !== src) return;
+    if(sec === undefined || !cfg.openOn || id !== shotId || shot !== src) return;
     state.clock = sec; emit('clock', sec);
-  });
+  })();
 }
 function resetMapForShot(newMatch, shot){
   if(!cfg.map) return;
