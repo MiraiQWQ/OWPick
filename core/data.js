@@ -7,12 +7,14 @@ const OW = window.OW;
 const {store, fetchT, cfg, emit, toast, dataSources} = OW.util;
 
 /* ---------- 英雄与克制数据 ---------- */
-let DATA = null;
+let DATA = null, LOCAL = null;
 const HEROES = [], H = {}, IDX = {};
 const clearObj = o => { for(const k of Object.keys(o)) delete o[k]; };
 let dataLabel = '';
 function useData(d, label){
-  if(!d || !Array.isArray(d.heroes) || !Array.isArray(d.matrix)) return false;
+  // 先完整验证，再改动共享数据/索引，失败时必须保留正在运行的数据。
+  if(!okData(d)) return false;
+  LOCAL = d===window.OWPICK_DATA ? d : okData(window.OWPICK_DATA) ? window.OWPICK_DATA : null;
   peerCache.clear();
   DATA = d; HEROES.length = 0; HEROES.push(...d.heroes); clearObj(H); clearObj(IDX);
   d.heroes.forEach((h,i)=>{ IDX[h.id]=i; });
@@ -20,9 +22,9 @@ function useData(d, label){
   SYN = makeTable(d, 'synergy'); MAT6 = makeTable(d, 'matrix6');
   META5 = metaTable(d, '5v5');
   // 元数据必须与相同数据源的矩阵配对，不用另一批次的证据解释旧指数。
-  META6 = Array.isArray(d.matrix6) ? metaTable(d, '6v6') : metaTable(window.OWPICK_DATA, '6v6', true);
-  STATS = d.stats && d.stats['5v5'] ? d.stats : window.OWPICK_DATA?.stats || null;
-  RANKST = d.rankStats && d.rankStats.h ? d.rankStats : window.OWPICK_DATA?.rankStats || null; rankCache = null;
+  META6 = Array.isArray(d.matrix6) ? metaTable(d, '6v6') : metaTable(LOCAL, '6v6', true);
+  STATS = d.stats && d.stats['5v5'] ? d.stats : LOCAL?.stats || null;
+  RANKST = d.rankStats && d.rankStats.h ? d.rankStats : LOCAL?.rankStats || null; rankCache = null;
   dataLabel = label;
   emit('data', {label, text: badgeText()});
   return true;
@@ -33,13 +35,16 @@ function useData(d, label){
    新数据带 updatedAt（完整时间，按它算最准）；旧数据没有，就按 updated 那天 UTC 中午估。
    “几天前”按本机日期数，北京时间看 updated 那天生成的就是“今天” */
 const RUN_UTC = 'T12:00:00Z';
+// 精确批次时间必须含时区；旧版只写日期的仍用每日中午估显示日期。
+const exactTime = v => typeof v==='string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)$/i.test(v)
+  ? Date.parse(v) : NaN;
 const CRON_H = 20, CRON_M = 17;   // 定时任务的时间（UTC），新一批数据最早也要等到这个点之后才可能出来
 const OLD_DAYS = 3;        // 超过这么多天算旧数据：标签变黄、悬浮窗提醒
 /** 数据是什么时候生成的（毫秒时间戳），没有日期返回 NaN */
 function dataTime(d){
   if(!d) return NaN;
-  const t = Date.parse(d.updatedAt || '');
-  if(!isNaN(t)) return t;
+  const t = exactTime(d.updatedAt);
+  if(Number.isFinite(t)) return t;
   return /^\d{4}-\d\d-\d\d$/.test(d.updated || '') ? Date.parse(d.updated + RUN_UTC) : NaN;
 }
 const pad2 = n => String(n).padStart(2, '0');
@@ -86,7 +91,7 @@ const datasetInfo = (key,d=DATA) => d?.datasetStatus?.[key] || {status:'unknown'
 /* 在线数据是旧版本、没有某一项（搭档 / 6v6 克制表）时，退回本地 data.js 里的（按英雄 id 查，名单顺序不同也没关系） */
 function makeTable(d, key){
   if(Array.isArray(d[key])) return {m:d[key], idx:IDX};
-  const L = window.OWPICK_DATA;
+  const L = LOCAL;
   if(L && Array.isArray(L[key])){ const idx = {}; L.heroes.forEach((h,i)=>{ idx[h.id] = i; }); return {m:L[key], idx}; }
   return null;
 }
@@ -282,7 +287,7 @@ function rankStat(id){
   }
   return rankCache.m[id] || null;
 }
-const heroStat = id => rankActive() ? rankStat(id) : (STATS && ((is6() && STATS['6v6'] && STATS['6v6'][id]) || STATS['5v5'][id])) || null;
+const heroStat = id => rankActive() ? rankStat(id) : (STATS && ((is6() && STATS['6v6'] && STATS['6v6'][id]) || STATS['5v5']?.[id])) || null;
 const statMode = id => rankActive() ? rankText() : STATS && is6() && STATS['6v6'] && STATS['6v6'][id] ? '6v6' : '5v5';
 /** 版本强度的来源说明（鼠标悬停 / 推荐偏好里用） */
 const statSrc = () => rankActive() ? `暴雪官网英雄统计 · ${rankText()}（竞技职责排位，出场率低的已向 50% 收缩）` : 'Counterwatch 梯队榜 · 全段位（场次少的已向 50% 收缩）';
@@ -329,7 +334,7 @@ function duo(a, b){
   return v;
 }
 function addRosterHero(h){
-  if(H[h.id]) return false;
+  if(!validHero(h) || H[h.id]) return false;
   const nh = {id:h.id, en:h.en, cn:h.cn, role:h.role, sub:h.sub, new:true, nodata:true};
   HEROES.push(nh); H[h.id]=nh; return true;
 }
@@ -337,13 +342,102 @@ let dataStatus = '';
 const setStatus = t => { dataStatus = t; emit('dataStatus', t); };
 const FIRST_WAIT = 1500;   // 第一个地址等这么久没拿到，就同时试后面几个
 const FETCH_MS = 8000;     // 每个地址最多等这么久
-const okData = d => !!d && Array.isArray(d.heroes) && Array.isArray(d.matrix);
+/* 入口数据验证（本地/缓存/网络共用）。缺失可选字段的旧文件照常读；
+   提供了可选字段却形状不对的文件不接收，避免使用到坏的表或详情。 */
+const record = v => v!=null && typeof v==='object' && !Array.isArray(v);
+const cleanId = v => typeof v==='string' && /^[a-z0-9][a-z0-9-]*$/.test(v) && !(v in Object.prototype) && v!=='prototype';
+const goodText = v => typeof v==='string' && !!v.trim();
+const optional = (v, fn) => v==null || fn(v);
+const finite = v => typeof v==='number' && Number.isFinite(v);
+const scoreNum = v => finite(v) && Math.abs(v)<=1e6;  // 防止运算溢出；不把业务评分门槛写进格式校验
+const percent = v => finite(v) && v>=0 && v<=100;
+const nonneg = v => finite(v) && v>=0;
+const validHero = h => record(h) && cleanId(h.id) && goodText(h.cn) && optional(h.en,goodText) &&
+  ['tank','damage','support'].includes(h.role) && optional(h.sub,cleanId);
+function listValid(a, fn){
+  if(!Array.isArray(a)) return false;
+  for(let i=0;i<a.length;i++) if(!Object.hasOwn(a,i) || !fn(a[i],i)) return false;
+  return true;
+}
+function dictionary(v, fn){
+  return record(v) && Object.entries(v).every(([id,x])=>cleanId(id)&&fn(x,id));
+}
+function square(table,n,cell){
+  return Array.isArray(table) && table.length===n &&
+    listValid(table,(row,i)=>Array.isArray(row) && row.length===n &&
+      listValid(row,(v,j)=> v===null || (i!==j && cell(v))));
+}
+function pairedScores(table,n,sign){
+  if(!square(table,n,scoreNum)) return false;
+  for(let i=0;i<n;i++)for(let j=0;j<i;j++){
+    const a=table[i][j],b=table[j][i];
+    if((a===null)!==(b===null) || (a!==null && Math.abs(a-sign*b)>1e-8)) return false;
+  }
+  return true;
+}
+const metaRow = v => Array.isArray(v) && [3,4].includes(v.length) && listValid(v,(x,i)=>
+  i<2 ? optional(x,percent) : i===2 ? optional(x,x=>Number.isSafeInteger(x)&&x>=0) : scoreNum(x));
+const validStats = v => record(v) && ['5v5','6v6'].every(mode=>optional(v[mode],m=>dictionary(m,s=>
+  record(s) && percent(s.wr) && optional(s.pr,percent) && optional(s.n,nonneg) && optional(s.t,t=>typeof t==='string'&&/^[SABCDF]$/.test(t)))));
+const validRankStats = v => record(v) && dictionary(v.h,row=>Array.isArray(row) && row.length===8 &&
+  listValid(row,r=>r===null || (Array.isArray(r)&&r.length===2&&listValid(r,percent)))) &&
+  optional(v.ranks,r=>Array.isArray(r)&&r.join('|')==='bronze|silver|gold|platinum|emerald|diamond|master|grandmaster');
+function validMaps(maps){
+  const ids=new Set();
+  return listValid(maps,m=>record(m) && cleanId(m.id) && !ids.has(m.id) && ids.add(m.id) &&
+    goodText(m.cn) && optional(m.en,goodText) && typeof m.mode==='string' &&
+    dictionary(m.b,scoreNum) && optional(m.arch,a=>Array.isArray(a)&&a.length===3&&listValid(a,x=>optional(x,percent))));
+}
+const validHeroInfo = v => record(v) && optional(v.hp,h=>record(h)&&['health','armor','shields'].every(k=>optional(h[k],nonneg))) &&
+  optional(v.ab,a=>listValid(a,x=>Array.isArray(x)&&x.length>=2&&typeof x[0]==='string'&&typeof x[1]==='string')) &&
+  optional(v.pk,a=>listValid(a,x=>Array.isArray(x)&&x.length>=4&&['minor','major'].includes(x[0])&&
+    [1,2,3].every(i=>typeof x[i]==='string')&&optional(x[4],x=>typeof x==='string')));
+const validPatches = v => listValid(v,p=>record(p)&&typeof p.d==='string'&&typeof p.m==='string'&&
+  listValid(p.g,g=>Array.isArray(g)&&g.length>=2&&typeof g[0]==='string'&&
+    listValid(g[1],l=>Array.isArray(l)&&l.length>=2&&typeof l[0]==='string'&&optional(l[1],scoreNum))));
+function okData(d){
+  if(!record(d) || !Array.isArray(d.heroes) || !d.heroes.length || d.heroes.length>512 ||
+     !listValid(d.heroes,validHero) || new Set(d.heroes.map(h=>h.id)).size!==d.heroes.length) return false;
+  const n=d.heroes.length;
+  if(!pairedScores(d.matrix,n,-1) || !optional(d.matrix6,m=>pairedScores(m,n,-1)) ||
+     !optional(d.synergy,m=>pairedScores(m,n,1))) return false;
+  if(!optional(d.counterMeta,c=>record(c)&&['5v5','6v6'].every(mode=>optional(c[mode],m=>square(m,n,metaRow)))) ||
+     !optional(d.counterMetaSource,c=>record(c)&&['5v5','6v6'].every(mode=>optional(c[mode],v=>typeof v==='string')))) return false;
+  return optional(d.stats,validStats) && optional(d.rankStats,validRankStats) && optional(d.maps,validMaps) &&
+    optional(d.info,v=>dictionary(v,validHeroInfo)) && optional(d.patches,v=>dictionary(v,validPatches)) &&
+    optional(d.estimated,v=>listValid(v,cleanId)) && optional(d.nodata,v=>listValid(v,cleanId)) &&
+    optional(d.datasetStatus,v=>record(v)&&Object.values(v).every(x=>record(x)&&
+      ['refreshed','retained','unavailable','unknown'].includes(x.status)&&optional(x.updatedAt,v=>typeof v==='string'))) &&
+    optional(d.updated,v=>typeof v==='string') && optional(d.updatedAt,v=>typeof v==='string') &&
+    optional(d.source,v=>typeof v==='string');
+}
+/** 比较新旧，只在双方有精确时间时使用秒级比较。旧日期-only 文件仍可用；
+   同一天无法核实更早或更晚时优先选有真实时刻的文件，绝不拿日期估计值覆盖精确文件。 */
+function freshness(d){
+  const exact=exactTime(d?.updatedAt);
+  if(Number.isFinite(exact)) return {exact,day:Math.floor(exact/864e5)};
+  const date=d?.updated;
+  if(typeof date==='string' && /^\d{4}-\d\d-\d\d$/.test(date)){
+    const t=Date.parse(date+'T00:00:00Z');
+    if(Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===date) return {exact:NaN,day:Math.floor(t/864e5)};
+  }
+  return {exact:NaN,day:NaN};
+}
+function compareFreshness(a,b){
+  const x=freshness(a),y=freshness(b);
+  if(!Number.isFinite(x.day)) return Number.isFinite(y.day)?-1:0;
+  if(!Number.isFinite(y.day)) return 1;
+  if(x.day!==y.day) return Math.sign(x.day-y.day);
+  if(Number.isFinite(x.exact)&&Number.isFinite(y.exact)) return Math.sign(x.exact-y.exact);
+  return Number(Number.isFinite(x.exact))-Number(Number.isFinite(y.exact));
+}
+const cacheData = () => { const d=store.get('owpick.remoteData',null); return okData(d)?d:null; };
 const errText = e => e && e.name === 'AbortError' ? '连接超时' : (e && e.message) || '出错了';
 /** 从一组地址里拿数据：先试第一个，它 wait 毫秒还没拿到（或已经失败）就同时试剩下的，谁先拿到格式对的数据就用谁，其余的取消。
    返回 {d: 数据, src: 用的哪个地址 {name, url}}；全部失败时抛错，错误信息列出每个地址怎么失败的 */
-function fetchFirst(list, {wait=FIRST_WAIT, ms=FETCH_MS}={}){
+function fetchFirst(list, {wait=FIRST_WAIT, ms=FETCH_MS, minData=null}={}){
   return new Promise((resolve, reject)=>{
-    const acs = [], errs = [];
+    const acs = [], errs = [], old = [];
     let done = false, restOn = false, timer = null;
     const finish = () => { done = true; clearTimeout(timer); acs.forEach(a=>a.abort()); };
     const one = src => {
@@ -353,13 +447,25 @@ function fetchFirst(list, {wait=FIRST_WAIT, ms=FETCH_MS}={}){
         .then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
         .then(d=>{
           if(!okData(d)) throw new Error('格式不对');
-          if(!done){ finish(); resolve({d, src}); }
+          if(done) return;
+          if(minData && compareFreshness(d,minData)<=0){
+            // CDN 返回旧批次或相同批次，不取消尚可能给出更新数据的其他节点。
+            old.push({d,src});
+            throw new Error('已有同批或更新数据');
+          }
+          finish(); resolve({d, src});
         })
         .catch(e=>{
           if(done) return;
           errs.push(src.name + ' ' + errText(e));
           if(!restOn) startRest();       // 第一个直接失败了，不用等满 1.5 秒
-          if(errs.length >= list.length){ finish(); reject(new Error(list.length > 1 ? errs.join('；') : errText(e))); }
+          if(errs.length >= list.length){
+            finish();
+            if(old.length){
+              const latest=old.reduce((a,b)=>compareFreshness(b.d,a.d)>0?b:a);
+              reject(Object.assign(new Error('没有更新批次'),{code:'NO_NEW_DATA',latest}));
+            }else reject(new Error(list.length > 1 ? errs.join('；') : errText(e)));
+          }
         })
         .finally(()=>clearTimeout(t));
     };
@@ -369,22 +475,40 @@ function fetchFirst(list, {wait=FIRST_WAIT, ms=FETCH_MS}={}){
     if(list.length > 1) timer = setTimeout(startRest, wait); else restOn = true;
   });
 }
+// 保留独立有效来源中最新一份。当前已验证的数据，不因缓存或网络失败倒退。
+function restoreNewest(){
+  const cached=cacheData(), local=okData(window.OWPICK_DATA)?window.OWPICK_DATA:null;
+  const best=!local || (cached && compareFreshness(cached,local)>0) ? cached : local;
+  if(best && (!okData(DATA) || compareFreshness(best,DATA)>0)) useData(best,best===local?'本地':'在线缓存');
+  return okData(DATA)?DATA:null;
+}
 async function loadRemoteData(){
   const list = dataSources(cfg.dataUrl);
   if(!list.length) return false;
+  const current=restoreNewest();
   try{
-    const {d, src} = await fetchFirst(list);
+    const {d, src} = await fetchFirst(list,{minData:current});
     lastFail = false;
-    if(DATA && DATA.heroes.length && (d.updated||'') < (DATA.updated||'')){ setStatus(`本地数据更新，未替换（${src.name} 上是 ${dataDay(d, true)}）`); return false; }
-    useData(d, '在线');
+    // 等待网络时另一轮更新可能已经完成；提交之前再比较当前及缓存。
+    const newest=restoreNewest();
+    if(newest && compareFreshness(d,newest)<=0){
+      setStatus(`本地数据更新，未替换（${src.name} 上是 ${dataDay(d,true)}）`);
+      return false;
+    }
+    if(!useData(d, '在线')) throw new Error('格式不对');
     store.set('owpick.remoteData', d);
     setStatus(`已更新：${dataDay(d, true)}（${src.name}）`);
     return true;
   }catch(e){
-    lastFail = true;
-    setStatus('在线数据获取失败：'+errText(e));
-    const cached = store.get('owpick.remoteData', null);
-    if(cached && (!window.OWPICK_DATA || (cached.updated||'') > (window.OWPICK_DATA.updated||''))) useData(cached, '在线缓存');
+    restoreNewest();
+    if(e?.code==='NO_NEW_DATA'){
+      lastFail=false;
+      const {d,src}=e.latest;
+      setStatus(`本地数据更新，未替换（${src.name} 上是 ${dataDay(d,true)}）`);
+    }else{
+      lastFail=true;
+      setStatus('在线数据获取失败：'+errText(e));
+    }
     return false;
   }
 }
@@ -398,7 +522,7 @@ function nextRun(t){
 /** 网页版用：data.js 和 data.json 是同一次生成、一起放在 Pages 上的，
    本地这份已经是最新一批（还没到下一次定时任务，最多约 1 天）就不再下载一遍 data.json；更旧或用户自己填了地址才拉 */
 function localFresh(now=Date.now()){
-  const L = window.OWPICK_DATA, t = dataTime(L);
+  const L = LOCAL, t = dataTime(L);
   return !!L && DATA === L && !isNaN(t) && now < nextRun(t);
 }
 function loadRemoteIfStale(){
@@ -417,11 +541,9 @@ async function checkRoster(){
     if(added.length){ toast('发现新英雄：'+added.join('、')+'（暂无克制数据）'); emit('data', {label:dataLabel, text:badgeText()}); }
   }catch{ /* 离线就算了 */ }
 }
-/** 启动时：先用本地 data.js，没有就用上次的在线缓存 */
+/** 启动时：在有效的本地数据与缓存中选最新一份。 */
 function initData(){
-  if(useData(window.OWPICK_DATA, '本地')) return true;
-  const cached = store.get('owpick.remoteData', null);
-  if(useData(cached, '在线缓存')) return true;
+  if(restoreNewest()) return true;
   DATA = {heroes:[], matrix:[], estimated:[]};
   emit('data', {label:'', text:badgeText()});
   return false;
@@ -433,7 +555,7 @@ const MODE_CN ={control:'占领', escort:'运载目标', hybrid:'攻击 / 护送
 const ARCH_CN = ['远程消耗', '推进', '突进'];
 const SUB_CN = {initiator:'先手型', stalwart:'阵地型', bruiser:'重锤型', sharpshooter:'狙击型', flanker:'侧袭型', specialist:'专家型',
   recon:'侦察型', tactician:'战术型', medic:'医疗型', survivor:'生存型'};
-const mapList = () => (DATA.maps && DATA.maps.length ? DATA.maps : window.OWPICK_DATA?.maps) || [];
+const mapList = () => (DATA.maps && DATA.maps.length ? DATA.maps : LOCAL?.maps) || [];
 const curMap = () => mapList().find(m=>m.id===cfg.map) || null;
 /** 当前是否启用地图加成（选了图、开关打开、5v5；6v6 没有地图数据） */
 const mapActive = () => !!curMap() && cfg.mapOn && cfg.slots < 6;
@@ -456,8 +578,8 @@ function mapHint(){
 const GUIDES = window.OWPICK_GUIDES || {};
 const RECENT_DAYS = 21;
 // 在线数据可能是旧版本、没有技能和补丁字段，这时退回本地 data.js 里的
-const heroInfo = id => (DATA.info && DATA.info[id]) || window.OWPICK_DATA?.info?.[id] || null;
-const heroPatches = id => (DATA.patches || window.OWPICK_DATA?.patches || {})[id] || [];
+const heroInfo = id => (DATA.info && DATA.info[id]) || LOCAL?.info?.[id] || null;
+const heroPatches = id => (DATA.patches || LOCAL?.patches || {})[id] || [];
 const patchMode = () => cfg.slots >= 6 ? '6v6' : '5v5';
 /** 当前模式（5v5 / 6v6）下的改动，错误修正两种模式都算 */
 const modePatches = id => heroPatches(id).filter(p=>p.m===patchMode() || p.m==='all');
@@ -465,7 +587,7 @@ const daysAgo = d => (Date.now() - new Date(d+'T00:00:00').getTime()) / 864e5;
 /** 改动方向汇总：>0 偏加强，<0 偏削弱 */
 const patchDir = p => p.g.reduce((s,g)=>s + g[1].reduce((t,l)=>t+(l[1]||0), 0), 0);
 // 威能列表 [级别, 英文名, 中文名, 说明, 图标]；在线数据是旧版本时退回本地 data.js
-const heroPerks = id => (DATA.info && DATA.info[id] && DATA.info[id].pk) || window.OWPICK_DATA?.info?.[id]?.pk || null;
+const heroPerks = id => (DATA.info && DATA.info[id] && DATA.info[id].pk) || LOCAL?.info?.[id]?.pk || null;
 /** 页面底部那段数据来源说明 */
 function footText(){
   return `对位优先参考 CounterPickGG 与 OW Counters，再看技能机制。实战统计来自 ${DATA.source||'本地数据'}，仅作补充。团战关联不计入克制分。`
@@ -475,7 +597,7 @@ function footText(){
 
 OW.data = {
   get DATA(){ return DATA; }, HEROES, H, IDX, useData, initData, badge, badgeText, get status(){ return dataStatus; },
-  OLD_DAYS, dataTime, dataDay, dataAge, datasetInfo, nextRun, fetchFirst, localFresh, loadRemoteIfStale,
+  OLD_DAYS, dataTime, dataDay, dataAge, datasetInfo, compareFreshness, nextRun, fetchFirst, localFresh, loadRemoteIfStale,
   makeTable, tget, is6, has6, M, counterEvidence, recM, mechanicalEvidence, MECHANIC_CAP, MECHANIC_REVIEW, S, hasSyn, hasStats, heroStat, statMode, statSrc,
   RANK_CN, TIER_CUT, tierOf, hasRank, rankRange, rankText, rankActive, setRank, rankStat,
   COMPS, STYLE_CN, STYLE_SHORT, SUB_STYLE, heroStyle, teamStyle, BEATS, beatenBy, styleEdge, DUOS, duoType, duo,

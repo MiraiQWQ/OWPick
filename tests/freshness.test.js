@@ -208,3 +208,109 @@ test('loadRemoteIfStale：自带数据是最新一批就不联网；自己填了
   await t2.OW.data.loadRemoteIfStale();
   assert.deepEqual(calls2.map(c => c.url), ['https://example.com/my.json']);
 });
+
+/* ---------- 同日多批次、缓存保护和完整性校验 ---------- */
+const batch=(time,extra={})=>fakeData({updated:time.slice(0,10),updatedAt:time,...extra});
+const cache=(t,d)=>t.win.localStorage.setItem('owpick.remoteData',JSON.stringify(d));
+test('批次时间按时区和秒比较；同日旧日期格式不能覆盖精确时刻，跨日仍兼容',()=>{
+  const D=load().OW.data;
+  const full=batch('2026-12-16T03:00:00Z');
+  assert.equal(D.compareFreshness(batch('2026-12-15T22:00:00-05:00'),full),0);
+  assert.equal(D.compareFreshness(batch('2026-12-16T02:59:59Z'),full),-1);
+  assert.equal(D.compareFreshness(fakeData({updated:'2026-12-16'}),full),-1);
+  assert.equal(D.compareFreshness(full,fakeData({updated:'2026-12-16'})),1);
+  assert.equal(D.compareFreshness(fakeData({updated:'2026-12-17'}),full),1);
+  assert.equal(D.compareFreshness(fakeData({}),full),-1);
+});
+test('同日旧 CDN 最先响应时，立即试其他节点并接受同日较新批次',async()=>{
+  const current=batch('2026-12-16T09:00:00Z');
+  const t=boot(current),D=t.OW.data,U=t.OW.util;
+  const calls=fakeFetch(t,{
+    [U.DEFAULT_DATA_URL]:{status:200,body:batch('2026-12-16T08:00:00Z')},
+    [U.DATA_SOURCES[1].url]:{status:200,body:batch('2026-12-16T09:00:00Z')},
+    [U.DATA_SOURCES[2].url]:{status:200,body:batch('2026-12-16T10:00:00Z'),delay:20},
+    [U.DATA_SOURCES[3].url]:{status:404},
+  });
+  assert.equal(await D.loadRemoteData(),true);
+  assert.equal(D.DATA.updatedAt,'2026-12-16T10:00:00Z');
+  assert.equal(JSON.parse(t.win.localStorage.getItem('owpick.remoteData')).updatedAt,D.DATA.updatedAt);
+  assert.ok(calls.some(c=>c.url===U.DATA_SOURCES[2].url));
+  assert.match(D.status,/jsDelivr·Fastly/);
+});
+test('同批节点也不能提前取消更新节点；首次无旧批次时仍只需一个有效请求',async()=>{
+  const current=batch('2026-12-16T09:00:00Z');
+  const t=boot(current),D=t.OW.data,U=t.OW.util;
+  fakeFetch(t,{
+    [U.DEFAULT_DATA_URL]:{status:200,body:current},
+    [U.DATA_SOURCES[2].url]:{status:200,body:batch('2026-12-16T10:00:00Z'),delay:10},
+  });
+  assert.equal(await D.loadRemoteData(),true);
+  assert.equal(D.DATA.updatedAt,'2026-12-16T10:00:00Z');
+  const first=boot(null), U2=first.OW.util;
+  const calls=fakeFetch(first,{[U2.DEFAULT_DATA_URL]:{status:200,body:current}});
+  assert.equal(await first.OW.data.loadRemoteData(),true);
+  assert.equal(calls.length,1);
+});
+test('启动优先较新有效缓存；全部服务器失败或更旧时不退回早批缓存',async()=>{
+  const local=batch('2026-12-16T08:00:00Z');
+  const newer=batch('2026-12-16T10:00:00Z');
+  const t=load({globals:{OWPICK_DATA:local}}),D=t.OW.data,U=t.OW.util;
+  cache(t,newer);assert.equal(D.initData(),true);assert.equal(D.DATA.updatedAt,newer.updatedAt);
+  cache(t,batch('2026-12-16T09:00:00Z'));
+  fakeFetch(t,{[U.DEFAULT_DATA_URL]:{status:404}});
+  assert.equal(await D.loadRemoteData(),false);assert.equal(D.DATA.updatedAt,newer.updatedAt);
+  fakeFetch(t,{[U.DEFAULT_DATA_URL]:{status:200,body:local}});
+  assert.equal(await D.loadRemoteData(),false);assert.equal(D.DATA.updatedAt,newer.updatedAt);
+  assert.match(D.status,/未替换/);
+});
+test('并行更新较早请求迟到不能覆盖较新的结果和缓存',async()=>{
+  const t=boot(batch('2026-12-16T08:00:00Z'),{dataUrl:'https://example.com/my.json'});
+  const D=t.OW.data;
+  fakeFetch(t,{'https://example.com/my.json':{status:200,body:batch('2026-12-16T09:00:00Z'),delay:60}});
+  const earlier=D.loadRemoteData();
+  fakeFetch(t,{'https://example.com/my.json':{status:200,body:batch('2026-12-16T10:00:00Z'),delay:5}});
+  assert.equal(await D.loadRemoteData(),true);
+  assert.equal(await earlier,false);
+  assert.equal(D.DATA.updatedAt,'2026-12-16T10:00:00Z');
+  assert.equal(JSON.parse(t.win.localStorage.getItem('owpick.remoteData')).updatedAt,D.DATA.updatedAt);
+});
+test('远端坏矩阵/英雄列表/可选表拒绝原子替换，并继续备用节点',async()=>{
+  const t=boot(batch('2026-12-16T08:00:00Z')),D=t.OW.data,U=t.OW.util;
+  cache(t,D.DATA);
+  const malformed=[
+    {matrix:[]}, {matrix:[[]]}, {matrix:[[NaN]]}, {matrix:[[1]]}, {matrix:[['bad']]},
+    {heroes:[{id:'constructor',cn:'坏',role:'tank'}]},
+    {heroes:[{id:'a',cn:'甲',role:'tank'},{id:'a',cn:'重复',role:'damage'}],matrix:[[null,null],[null,null]]},
+    {matrix6:[[]]}, {synergy:[['0']]}, {counterMeta:{'5v5':[[]]}},
+    {stats:{'5v5':{a:{wr:'51'}}}}, {rankStats:{h:{a:'bad'}}},
+    {maps:[{id:'m',cn:'图',mode:'control',b:null}]}, {patches:{a:'bad'}},
+    {info:{a:{pk:'bad'}}},
+  ];
+  for(const bad of malformed){
+    const before=D.DATA;
+    const sent=batch('2026-12-16T09:00:00Z',bad);
+    fakeFetch(t,{[U.DEFAULT_DATA_URL]:{status:200,body:sent}});
+    // useData rejection is atomic as well (same path the actual init/refresh uses)
+    assert.equal(D.useData(sent,'坏格式'),false,JSON.stringify(bad));
+    assert.equal(await D.loadRemoteData(),false,JSON.stringify(bad));
+    assert.equal(D.DATA,before);
+    assert.equal(D.M('a','a'),null);
+    assert.equal(JSON.parse(t.win.localStorage.getItem('owpick.remoteData')).updatedAt,before.updatedAt);
+  }
+  fakeFetch(t,{
+    [U.DEFAULT_DATA_URL]:{status:200,body:batch('2026-12-16T09:00:00Z',{matrix:[[]]})},
+    [U.DATA_SOURCES[1].url]:{status:200,body:batch('2026-12-16T10:00:00Z')},
+  });
+  assert.equal(await D.loadRemoteData(),true);
+  assert.equal(D.DATA.updatedAt,'2026-12-16T10:00:00Z');
+});
+test('本地坏可选表不得作为有效缓存的回退；坏缓存也不得替换本地',()=>{
+  const invalid=batch('2026-12-16T10:00:00Z',{matrix6:[[]],maps:'broken',patches:{a:'bad'}});
+  const valid=batch('2026-12-16T09:00:00Z');
+  const t=load({globals:{OWPICK_DATA:invalid}});cache(t,valid);
+  const D=t.OW.data;assert.equal(D.initData(),true);
+  assert.equal(D.DATA.updatedAt,valid.updatedAt);
+  assert.equal(D.has6(),false);assert.deepEqual(plain(D.mapList()),[]);assert.deepEqual(plain(D.heroPatches('a')),[]);
+  const t2=load({globals:{OWPICK_DATA:valid}});cache(t2,invalid);
+  assert.equal(t2.OW.data.initData(),true);assert.equal(t2.OW.data.DATA.updatedAt,valid.updatedAt);
+});

@@ -110,9 +110,9 @@ test('复核前暂停经验加分，贡献人数为零或正反方向不符时�
   const {OW}=fixture(), D=OW.data;
   const d=structuredClone(data);
   const a=D.IDX.ashe,b=D.IDX.mercy;
-  d.patches={ashe:[{m:'5v5',k:'balance',d:'2027-01-01'}]};
+  d.patches={ashe:[{m:'5v5',k:'balance',d:'2027-01-01',g:[]}]};
   d.counterMeta['5v5'][a][b][2]=0;
-  D.useData(d,'test');
+  assert.equal(D.useData(d,'test'),true);
   assert.equal(OW.review.status('ashe','mercy'),'stale');
   assert.equal(OW.review.pair('ashe','mercy').score,0);
   d.counterMeta['5v5'][a][b]=[80,50,300];
