@@ -2089,12 +2089,15 @@ for(const [i,g] of games.entries())test('完整阵容 '+(i+1)+' '+g[0],()=>{
   const L=R.recList(),S=R.swapPlan(L.ctx),O=R.deskSummary(3);
   assert.deepEqual(plain(L.rows.slice(0,3).map(r=>r.h.cn)),plain(O.picks.map(p=>p.cn)));
   assert.deepEqual(plain(L.fitRows.slice(0,3).map(r=>r.h.cn)),plain(O.fitPicks.map(p=>p.cn)));
-  for(const r of [...L.rows,...L.fitRows,...(S?.best?[S.best]:[])]){
+  assert.deepEqual(plain(L.riskRows.slice(0,3).map(r=>r.h.cn)),plain(O.riskPicks.map(p=>p.cn)));
+  for(const r of [...L.rows,...L.fitRows,...L.riskRows,...(S?.best?[S.best]:[])]){
     assert.ok(Number.isFinite(r.score));assert.ok(r.coverage>=0&&r.coverage<=1);
     if(OW.cfg.poolOnly)assert.ok(OW.history.inPool(r.h.id));
     if(n===5)assert.equal(r.h.role,D.H[ally[me]].role);
     assert.ok(!ally.some((id,j)=>j!==me&&id===r.h.id));
   }
+  assert.equal(L.ctx.matrix.possible,n*n);
+  for(const e of enemy)assert.ok(L.ctx.matrix.byEnemy[e].priority>=1&&L.ctx.matrix.byEnemy[e].priority<=1.25);
   for(const a of ally)for(const b of enemy){const p=OW.review.pair(a,b),q=OW.review.pair(b,a);if(p.score!=null)assert.ok(Math.abs(p.score+q.score)<1e-8);}
   if(n===6)assert.equal(D.rankCounterWeight(),1);
 });

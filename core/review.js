@@ -138,6 +138,16 @@
   ]){
     for(const key of keys.split(' ')) conditions.set(key.split('|').sort().join('|'),hint);
   }
+  // 当前支援版黑影的普通在线修复无法沿用旧版对敌人直接侵入的结论。
+  // 仅暂停依赖旧版技能的传统坦克对位，原始对局统计仍完整保留。
+  const SOMBRA_REVIEW_TARGETS=new Set(['mauga','wrecking-ball','sigma','junker-queen','roadhog','hazard','doomfist']);
+  function reworkReason(a,b){
+    const D=window.OW.data,other=a==='sombra'?b:b==='sombra'?a:'';
+    if(!SOMBRA_REVIEW_TARGETS.has(other)||D.H.sombra?.role!=='support')return '';
+    if(!(D.heroInfo('sombra')?.ab||[]).some(x=>x[0]==='在线修复'&&/盟友/.test(x[1])&&/部署物/.test(x[1])))return '';
+    if(!good.sombra?.includes(other)&&!single.sombra?.includes(other))return '';
+    return '旧版黑影侵入敌人的经验待复核；当前普通能力针对盟友与部署物，电磁脉冲有单独技能窗口。';
+  }
   function status(a,b){
     const D = window.OW.data;
     if(a===b || !D.H[a] || !D.H[b]) return 'unknown';
@@ -145,6 +155,7 @@
       single[a]?.includes(b) ? 'singleGood' : single[b]?.includes(a) ? 'singleBad' :
       split.has([a,b].sort().join('|')) ? 'split' : 'unknown';
     if(result==='unknown') return result;
+    if(reworkReason(a,b))return 'stale';
     if([a,b].some(id=>D.modePatches(id).some(p=>p.k==='balance' && p.d>date))) return 'stale';
     return result;
   }
@@ -322,7 +333,7 @@
       (review.state==='good'||(review.state==='singleGood' && corroborated && !condition));
     const strength=review?.tier===3?'明显硬克':review?.tier===2?'较强克制':
       primary?'轻微优势':review?.state==='split'?'两站分歧':'无明确克制';
-    return {ev,me,review,mechanic,experience:base,experienceBase,condition,statBase,statWeight,stat,score,clear,strength};
+    return {ev,me,review,mechanic,experience:base,experienceBase,condition,staleReason:reworkReason(a,b),statBase,statWeight,stat,score,clear,strength};
   }
-  window.OW.review = {date,status,assess,pair,mapConfirmed};
+  window.OW.review = {date,status,assess,pair,mapConfirmed,reworkReason};
 })();

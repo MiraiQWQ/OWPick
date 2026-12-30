@@ -93,14 +93,80 @@ function openingInfo(){
 /** 风格 a 和队友平均风格 b 合不合：一样的打法 +，差得远 −（约 -1 ~ 1） */
 function styleFit(a, b){ let s = 0; for(let i=0;i<3;i++) s += a[i]*b[i]; return (s - 1/3) * 1.5; }
 /** 打分用的局面：敌方英雄、队友（标了自己时不算自己那格）、地图、搭配 / 强度 / 风格开关；刚开局时 opening 有值、不看对面 */
+// 当前整队矩阵：仅覆盖已识别英雄；未知不制造负分，也不作为安全证据。
+function teamMatrix(ally,enemies){
+  const byEnemy={}, byAlly={};let known=0,total=0;
+  for(const e of enemies){let hits=[], threat=0;
+    for(const a of ally){
+      const p=OW.review.pair(a,e), reverse=OW.review.pair(e,a);
+      (byAlly[a]??={})[e]={score:p.score, direction:!!(p.review?.tier||(p.ev?.kind==='duel'&&p.ev.paired&&p.ev.sample>=200)||(p.me&&!p.me.stale&&!p.me.derived)||a===e)};
+      if(p.score!=null){total+=p.score;known++;}
+      if(reverse.clear&&reverse.score>=1.5){hits.push(a);threat+=reverse.score;}
+    }
+    byEnemy[e]={hits,threat,priority:hits.length>=2?1+.25*Math.min(1,threat/6):1};
+  }
+  return {byEnemy,byAlly,total,known,possible:ally.length*enemies.length};
+}
+function teamWeight(id,e,ctx){
+  const base=roleWeightFor(id,e);
+  if(cfg.teamAudit===false||!ctx.matrix||!ctx.enemies.length)return base;
+  let old=0,newWeight=0;
+  for(const en of ctx.enemies){const w=roleWeightFor(id,en);old+=w;newWeight+=w*(ctx.matrix.byEnemy[en]?.priority??1);}
+  return newWeight?base*(ctx.matrix.byEnemy[e]?.priority??1)*old/newWeight:base;
+}
+// 只标记当下官方技能能确认的战术特性，不将英雄身份等同于单挑胜率。
+const CURRENT_CLOSE_GUARDS={
+  mei:['冰霜冲击枪',/减速|近距离/],symmetra:['光子发射器',/近距离光束/],
+  reaper:['地狱火霰弹枪',/霰弹枪|近距离/],dmon:['等离子剑',/近战/],
+  shion:['机动闪避',/疾冲/],vendetta:['旋风疾步',/猛冲/],brigitte:['火箭连枷',/近战/]
+};
+const CURRENT_BURST_GUARDS={sojourn:['电磁炮',/高|能量|射击/],bastion:['强攻模式',/机枪|火力/],cassidy:['闪光弹',/无法使用位移/]};
+function currentTrait(id,table){
+  return !!table[id]&&(D.heroInfo(id)?.ab||[]).some(x=>x[0]===table[id][0]&&table[id][1].test(x[1]));
+}
+const ENTRY_HEROES=new Set(['winston','doomfist','venture','reaper','symmetra','genji','tracer','wrecking-ball','reinhardt']);
+const FULL_SUSTAIN=new Set(['ana','baptiste','kiriko','lifeweaver','juno','wuyang','doctrine','moira']);
+const UTILITY_SUSTAIN=new Set(['zenyatta','lucio','brigitte']);
+const CLOSE_SUPPORT=new Set(['lucio','brigitte','moira','sombra']);
+const RANGED_SUPPORT=new Set(['ana','baptiste','zenyatta','mercy','lifeweaver','illari','doctrine']);
+const LONG_MAPS=new Set(['circuit-royal','havana','junkertown','dorado','watchpoint-gibraltar']);
+const verifiedHero=id=>!!D.heroInfo(id)?.ab?.length;
+function teamRiskAudit(id,ctx,negative,staleReasons={},targets=[]){
+  if(cfg.teamAudit===false||ctx.opening||ctx.enemies.length<3)return [];
+  const risks=[];
+  if(id==='sombra'&&!targets.length&&Object.keys(staleReasons).length)risks.push({type:'rework',heroes:Object.keys(staleReasons),text:'涉及支援版黑影旧机制待复核，且没有经确认的明确克制目标；不作为首选'});
+  if(negative.length>=2)risks.push({type:'opponents',heroes:negative.slice(),text:'面对至少两名已确认不利对手，不把局部克制当作全队优势'});
+  if(ENTRY_HEROES.has(id)&&verifiedHero(id)){
+    const guards=ctx.enemies.filter(e=>currentTrait(e,CURRENT_CLOSE_GUARDS));
+    const burst=ctx.enemies.filter(e=>currentTrait(e,CURRENT_BURST_GUARDS));
+    if(guards.length>=2||(guards.includes('mei')&&burst.length>=1))
+      risks.push({type:'entry',heroes:[...new Set([...guards,...burst])],text:'需要近身或切入，而多个对手有近身限制或爆发火力；切入路线未确认'});
+  }
+  const mine=ctx.mine, mates=ctx.mates||[];
+  if(mine&&mine!==id&&H[id]?.role==='support'&&H[mine]?.role==='support'&&verifiedHero(id)&&verifiedHero(mine)){
+    const other=mates.filter(a=>H[a]?.role==='support');
+    const core=mates.filter(a=>H[a]?.role!=='support');
+    const poke=core.filter(a=>heroStyle(a)?.[0]>=.5).length;
+    const dive=ctx.enemies.filter(e=>heroStyle(e)?.[2]>=.5).length;
+    const long=LONG_MAPS.has(curMap()?.id);
+    if(other.length&&other.every(a=>UTILITY_SUSTAIN.has(a)&&verifiedHero(a))&&FULL_SUSTAIN.has(mine)&&UTILITY_SUSTAIN.has(id)&&
+      (poke>=2||long))
+      risks.push({type:'sustain',heroes:other,text:'换人后双支援偏功能或近身治疗，可能失去当前持续治疗；远程阵容需要确认治疗覆盖'});
+    if(long&&poke>=2&&dive<2&&RANGED_SUPPORT.has(mine)&&CLOSE_SUPPORT.has(id))
+      risks.push({type:'range',heroes:core.filter(a=>heroStyle(a)?.[0]>=.5),text:'长枪线地图的远程核心可能失去枪位增益或稳定治疗，近身功能支援需有跟进'});
+  }
+  return risks;
+}
 function recCtx(){
   const state = st8();
   const opening = openingInfo();
   const seen = state.enemy.map(s=>s.hero).filter(x=>H[x]); // 认出的敌人（开局时还会换，只拿来列“每个敌人最怕谁”）
   const enemies = opening ? [] : seen;
   const mates = state.ally.filter((s,i)=>i!==state.me).map(s=>s.hero).filter(x=>H[x]);
+  const ally=state.ally.map(s=>s.hero).filter(a=>H[a]), mine=myHero();
+  const matrix=!opening&&cfg.teamAudit!==false&&ally.length&&enemies.length?teamMatrix(ally,enemies):null;
   return {
-    enemies, seen, mates, opening, mapOpening:!!opening && mapActive(),
+    enemies, seen, mates, mine, matrix, opening, mapOpening:!!opening && mapActive(),
     waitingForEnemy:!seen.length && !opening && (Number.isFinite(state.clock) && state.clock>OPEN_SEC || state.enemy.some(s=>s.thumbUrl)),
     useMap: mapActive(), useSyn: cfg.synOn && D.hasSyn(), useTier: cfg.tierOn && D.hasStats(), useFam: cfg.famOn,
     eStyle: cfg.styleOn && !opening ? teamStyle(enemies) : null,
@@ -126,11 +192,11 @@ function rankAdvice(rows){
 }
 const M=(a,b)=>OW.review.pair(a,b).score;
 function evalHero(id, ctx){
-  const reviews = {}, targets=[], strengths={}, evidenceBy={}, unknown=[], conditions={}; let experience = 0, evidenceWeight=0, evidenceTotal=0, positiveReviewed=0, positiveEvidence=0;
+  const reviews = {}, targets=[], strengths={}, evidenceBy={}, unknown=[], conditions={}, negative=[], staleReasons={}; let experience = 0, evidenceWeight=0, evidenceTotal=0, positiveReviewed=0, positiveEvidence=0;
   let counter = 0, known = 0, statKnown = 0, mechanic = 0, sy = 0; const parts = [], syn = [], partEvidence = {}, mechanics = [];
   for(const e of ctx.enemies){
     const pair=OW.review.pair(id,e);
-    const {ev,me,review,stat}=pair, w=roleWeightFor(id,e);
+    const {ev,me,review,stat}=pair, w=teamWeight(id,e,ctx);
     // 未核实方向不是中立。双站/机制/可靠对拼权重 1，单站经验 0.5；镜像中立不增加正向证据。
     const reviewed=!!review?.tier && ['good','bad','singleGood','singleBad'].includes(review.state);
     const mechanicKnown=!!me && !me.stale && !!me.score && !me.derived;
@@ -142,6 +208,8 @@ function evalHero(id, ctx){
     if((reviewed && review.score>0)||mechanicKnown&&me.score>0) positiveReviewed++;
     if(strength && id!==e && pair.score>0) positiveEvidence++;
     if(pair.condition)conditions[e]=pair.condition;
+    if(pair.staleReason)staleReasons[e]=pair.staleReason;
+    if(pair.score<=-1.5 && OW.review.pair(e,id).clear)negative.push(e);
     if(pair.clear && !targets.includes(e)){
       targets.push(e);
       strengths[e]=pair.strength+(review?.effect?' · '+review.effect:'');
@@ -176,7 +244,12 @@ function evalHero(id, ctx){
     : ctx.opening ? contextRaw : rankAdjusted ? rankBoost+.2*contextRaw/(3+Math.abs(contextRaw)) : .45*contextRaw/(3+Math.abs(contextRaw));
   const coverage=evidenceTotal?evidenceWeight/evidenceTotal:0;
   const confidence=coverage>=.75?'高':coverage>=.5?'中':'低';
-  return {h:H[id], mapOpening:ctx.mapOpening, confirmed, targets, strengths, conditions, evidenceBy, unknown, coverage, confidence, positiveReviewed, positiveEvidence, matchupScore, contextScore, contextRaw, rankAdjusted, rankBoost, reviews, experience, score: matchupScore+contextScore, counter, known, statKnown, mechanic, mechanics, parts, partEvidence, mb, sy, syn, tb, se, st, fb, duo, db, af, mapSource,
+  const risks=teamRiskAudit(id,ctx,negative,staleReasons,targets);
+  const prioritized=ctx.matrix?ctx.enemies.filter(e=>ctx.matrix.byEnemy[e]?.priority>1):[];
+  const currentScores=ctx.matrix?.byAlly?.[ctx.mine];
+  const compared=ctx.enemies.filter(e=>currentScores?.[e]?.direction&&Number.isFinite(currentScores[e].score)&&evidenceBy[e]?.weight>=.5&&Number.isFinite(evidenceBy[e]?.score));
+  const teamDelta=compared.length?compared.reduce((sum,e)=>sum+evidenceBy[e].score-currentScores[e].score,0):null;
+  return {h:H[id], mapOpening:ctx.mapOpening, confirmed, targets, strengths, conditions, evidenceBy, unknown, negative, staleReasons, risks, riskLimited:risks.length>0, prioritized, teamDelta, teamCompared:compared.length, coverage, confidence, positiveReviewed, positiveEvidence, matchupScore, contextScore, contextRaw, rankAdjusted, rankBoost, reviews, experience, score: matchupScore+contextScore, counter, known, statKnown, mechanic, mechanics, parts, partEvidence, mb, sy, syn, tb, se, st, fb, duo, db, af, mapSource,
     sm: hs ? ctx.eStyle.main : -1, am: ah ? ctx.aStyle.main : -1};
 }
 /** 主界面与悬浮窗共用候选选择。标出自己时优先遵守实际可选职责、永不推荐队友正在用的英雄；
@@ -192,17 +265,18 @@ function candidateHeroes(ctx, roles, personal){
 // 地图、熟练度和版本强度只在符合克制条件的候选之间排序。
 function eligible(row,ctx){
   if(ctx.mapOpening) return row.confirmed || row.mb>=2;
-  return !!ctx.opening || (row.targets.length>0 && row.matchupScore>=1);
+  return !!ctx.opening || (!row.riskLimited && row.targets.length>0 && row.matchupScore>=1);
 }
 // 单个明确克制仍使用原来的门槛。多名对手有经验或机制支持的净优势放到独立的「阵容适配」列表。
 function fitEligible(row,ctx){
-  return !ctx.opening && ctx.enemies.length>=2 && !eligible(row,ctx) && row.matchupScore>=1 &&
+  return !ctx.opening && !row.riskLimited && ctx.enemies.length>=2 && !eligible(row,ctx) && row.matchupScore>=1 &&
     row.positiveReviewed>=1 && row.positiveEvidence>=2 && row.coverage>=.3;
 }
+function riskEligible(row,ctx){return !ctx.opening && row.riskLimited && row.matchupScore>=1 && (row.targets.length>0 || (row.positiveReviewed>=1&&row.positiveEvidence>=2&&row.coverage>=.3));}
 function sharedImprovement(row,cur,ctx){
   let n=0,delta=0;
   for(const e of ctx.enemies){ const a=row.evidenceBy[e],b=cur.evidenceBy[e];
-    if(a?.weight && b?.weight && a.score!=null && b.score!=null){ n++; delta+=(a.score-b.score)*roleWeightFor(row.h.id,e); }
+    if(a?.weight && b?.weight && a.score!=null && b.score!=null){ n++; delta+=(a.score-b.score)*teamWeight(row.h.id,e,ctx); }
   }
   return {n,delta};
 }
@@ -230,16 +304,18 @@ function recList(){
   const personal = mine ? pickRoles(mine, needs) : prePickSelection();
   const roles = personal ? personal.roles : cfg.role === 'all' ? null : [cfg.role];
   const cands = candidateHeroes(ctx, roles, !!personal);
-  if(!enemies.length && !ctx.opening) return {ctx, enemies, mine, cands, rows:[], fitRows:[], needs:null, lack:[], personal};
+  if(!enemies.length && !ctx.opening) return {ctx, enemies, mine, cands, rows:[], fitRows:[], riskRows:[], needs:null, lack:[], personal};
   const evaluated=cands.map(h=>evalHero(h.id,ctx));
   const rows=evaluated.filter(r=>eligible(r,ctx));
   const fitRows=evaluated.filter(r=>fitEligible(r,ctx));
+  const riskRows=evaluated.filter(r=>riskEligible(r,ctx));
   // 未标自己：缺的职业优先，已满员的职业靠后。个人推荐已筛选实际职责，按分数与悬浮窗一致。
   const tier = h => !needs || personal ? 0 : needs[h.role] > 0 ? 0 : needs[h.role] === 0 ? 1 : 2;
   orderCandidates(rows,ctx,tier);
   orderCandidates(fitRows,ctx,tier);
+  orderCandidates(riskRows,ctx,tier);
   const lack = needs ? ROLE_ORDER.filter(r=>needs[r]>0).map(r=>`${ROLE_CN[r]} ${needs[r]}`) : [];
-  return {ctx, enemies, mine, cands, rows, fitRows, needs, lack, personal};
+  return {ctx, enemies, mine, cands, rows, fitRows, riskRows, needs, lack, personal};
 }
 /** 推荐列表上面那行小字：针对几名敌人、坦克加权、地图、英雄池、还缺什么 */
 /** 开局推荐那一句：「刚开局（0:32）」/「对面还没选人」 */
@@ -255,7 +331,7 @@ function recSubText(res){
   if(res.ctx?.mapOpening) return '开局推荐 · '+curMap().cn+' · 双重支持优先（提升 ≥1 个百分点），仅统计需 ≥2 个百分点' + personalText + (cfg.poolOnly ? ' · 只看英雄池' : '');
   if(res.ctx && res.ctx.opening) return `开局推荐：${openingText(res.ctx.opening)}，先按地图和队友挑，不看克制` + useMapText() + (cfg.poolOnly ? ' · 只看英雄池' : '') + personalText
     + (res.lack.length ? ` · ${state.me>=0 ? '除你以外还缺' : '我方还缺'} ${res.lack.join('、')}` : '');
-  return `明确克制与阵容适配分列 · 对面 ${res.enemies.length} 人` + (D.rankActive()?' · '+D.rankAdjustmentText():'') + (!D.is6() && cfg.roleWeighting!==false?' · 职责差异加权':res.enemies.some(e=>H[e].role==='tank') ? ` · 对面坦克 ×${tankW()}` : '') + useMapText() + (cfg.poolOnly ? ' · 只看英雄池' : '') + personalText
+  return `明确克制 / 阵容适配 / 风险备选 · 对面 ${res.enemies.length} 人` + (D.rankActive()?' · '+D.rankAdjustmentText():'') + (!D.is6() && cfg.roleWeighting!==false?' · 职责差异加权':res.enemies.some(e=>H[e].role==='tank') ? ` · 对面坦克 ×${tankW()}` : '') + useMapText() + (cfg.poolOnly ? ' · 只看英雄池' : '') + personalText
     + (res.lack.length ? ` · ${state.me>=0 ? '除你以外还缺' : '我方还缺'} ${res.lack.join('、')}` : '');
 }
 const useMapText = () => mapActive() ? ` · ${curMap().cn}` : '';
@@ -291,18 +367,19 @@ function swapPlan(ctx){
   const evaluated=candidateHeroes(ctx,roles,true).filter(h=>h.id!==mine).map(h=>evalHero(h.id,ctx));
   const alts=orderCandidates(evaluated.filter(r=>eligible(r,ctx)),ctx).slice(0,3);
   const fitAlts=orderCandidates(evaluated.filter(r=>fitEligible(r,ctx)),ctx).slice(0,3);
+  const riskAlts=orderCandidates(evaluated.filter(r=>riskEligible(r,ctx)),ctx).slice(0,3);
   let best=alts[0], bestType=best?'clear':'';
   const fit=fitAlts[0];
   if(fit && (!best || (fit.coverage>=.5 && fit.score>=best.score+FIT_MARGIN))){best=fit;bestType='fit';}
   // 严格池内的保底只能依据双方均有方向证据的对位改善，绝不能因为候选缺数据而获益。
   if(cfg.poolOnly&&!ctx.opening&&!over&&cur.matchupScore<0&&(!best||best.score-cur.score<swapThreshold(best,ctx))){
-    const safer=evaluated.filter(r=>{const shared=sharedImprovement(r,cur,ctx);return r.score-cur.score>=swapThreshold(r,ctx) &&
+    const safer=evaluated.filter(r=>{const shared=sharedImprovement(r,cur,ctx);return !r.riskLimited && r.score-cur.score>=swapThreshold(r,ctx) &&
       r.matchupScore-cur.matchupScore>=SWAP_MIN && shared.n>=2 && shared.delta>=SWAP_MIN;}).sort(comparePicks)[0];
     if(safer){best=safer;bestType='fallback';}
   }
   const diff=best?best.score-cur.score:0;
   const kind = over ? (best ? 'go' : 'none') : !cur.known ? 'nodata' : !best ? 'none' : diff >= swapThreshold(best,ctx) ? 'go' : diff > 0 ? 'close' : 'stay';
-  return {mine, role, cur, alts, fitAlts, best, bestType, diff, kind, over, roles, seen:ctx.enemies.length, total:cfg.slots, opening:!!ctx.opening, mapOpening:ctx.mapOpening,
+  return {mine, role, cur, alts, fitAlts, riskAlts, best, bestType, diff, kind, over, roles, seen:ctx.enemies.length, total:cfg.slots, opening:!!ctx.opening, mapOpening:ctx.mapOpening,
     sub: (over ? `队友${ROLE_CN[role]}已满，在缺人的职业（${rolesCn(roles)}）里比一比` : `同职业（${ROLE_CN[role]}）里比一比`) + useMapText() + (cfg.poolOnly ? ' · 只看英雄池' : '') + (ctx.useSyn && ctx.mates.length ? ' · 含队友搭配' : '')};
 }
 
@@ -453,6 +530,7 @@ function deskSummary(n=3){
   const evaluated=candidateHeroes(ctx,roles,!!mine||!!personal).map(h=>evalHero(h.id,ctx));
   const rows=orderCandidates(evaluated.filter(r=>eligible(r,ctx)),ctx);
   const fitRows=orderCandidates(evaluated.filter(r=>fitEligible(r,ctx)),ctx);
+  const riskRows=orderCandidates(evaluated.filter(r=>riskEligible(r,ctx)),ctx);
   const names = list => list.map(p=>H[p[0]].cn);
   const summarize=r=>{
     const st = heroStat(r.h.id);
@@ -466,7 +544,7 @@ function deskSummary(n=3){
         .sort((a,b)=>Math.abs(r.partEvidence[b[0]].raw)-Math.abs(r.partEvidence[a[0]].raw)).slice(0,1).map(p=>H[p[0]].cn),
       mechanics: r.mechanics.filter(p=>!p[1].stale).sort((a,b)=>Math.abs(b[1].score)-Math.abs(a[1].score)).slice(0,2)
         .map(([e,m])=>({cn:H[e].cn, positive:m.direction>0, kind:m.kind, reason:m.reason, reviewed:m.reviewed})),
-      conditions:Object.entries(r.conditions||{}).map(([e,c])=>H[e].cn+'：'+c.reason), mapSource:r.mapSource?.source||'', experience:r.experience, rankBoost:r.rankAdjusted?r.rankBoost:null, reliabilityPreferred:!!r.reliabilityPreferred, confidence:r.confidence, coverage:r.coverage, unknown:r.unknown.map(id=>H[id].cn),
+      risks:r.risks.map(x=>x.text+(x.heroes?.length?'：'+x.heroes.map(id=>H[id].cn).join('、'):'')), prioritized:r.prioritized.map(id=>H[id].cn), teamDelta:r.teamDelta, teamCompared:r.teamCompared, conditions:Object.entries(r.conditions||{}).map(([e,c])=>H[e].cn+'：'+c.reason), mapSource:r.mapSource?.source||'', experience:r.experience, rankBoost:r.rankAdjusted?r.rankBoost:null, reliabilityPreferred:!!r.reliabilityPreferred, confidence:r.confidence, coverage:r.coverage, unknown:r.unknown.map(id=>H[id].cn),
       sources:Object.entries(r.reviews).filter(([,v])=>v.tier>=2).map(([e,v])=>v.label+' '+(v.score>0?'优 ':'劣 ')+H[e].cn),
       mechanicOnly: !r.statKnown && !r.experience && !!r.mechanics.some(p=>!p[1].stale),
       map: r.mb ? +r.mb.toFixed(1) : 0,
@@ -476,11 +554,12 @@ function deskSummary(n=3){
       fit: r.af >= 0.3 && r.am >= 0 ? D.STYLE_SHORT[r.am] : '',
       perks: perkBrief(r.h.id)};
   };
-  const picks=rows.slice(0,n).map(summarize), fitPicks=fitRows.slice(0,Math.min(n,3)).map(summarize);
+  const picks=rows.slice(0,n).map(summarize), fitPicks=fitRows.slice(0,Math.min(n,3)).map(summarize), riskPicks=riskRows.slice(0,Math.min(n,3)).map(summarize);
   let swap = null;
   if(mine && (ctx.enemies.length || ctx.opening)){
     const plan=swapPlan(ctx), {cur,best,diff:d,bestType}=plan;
-    swap = !best && usePool ? {kind:'stay',text:Hs.poolIds().length ? '当前英雄池中没有合适的换人选择' : '英雄池为空，请先添加会玩的英雄'}
+    swap = !best && plan.riskAlts.length ? {kind:'stay',text:'暂无低风险首选，可查看风险备选，不建议盲目换人'}
+      : !best && usePool ? {kind:'stay',text:Hs.poolIds().length ? '当前英雄池中没有合适的换人选择' : '英雄池为空，请先添加会玩的英雄'}
       : !best && ctx.mapOpening ? {kind:'stay',text:'当前没有其他本图胜率明显提高的候选'}
       : !best ? {kind:'stay',text:ctx.opening ? '当前没有其他合适的开局候选' : '暂无明显克制或阵容适配的换人选择'}
       : over ? {kind:'go',text:`队友已经有够多${ROLE_CN[H[mine].role]}了，建议改玩 ${best.h.cn}`}
@@ -504,7 +583,7 @@ function deskSummary(n=3){
     mapOpening:ctx.mapOpening, opening: ctx.opening ? openingText(ctx.opening) : '', waitingForEnemy:ctx.waitingForEnemy,
     enemies: ctx.enemies.map(e=>({cn:H[e].cn, role:H[e].role})),
     me: mine ? {cn:H[mine].cn, role:H[mine].role, perks: perkBrief(mine)} : null,
-    roleCn: rolesCn(roles), prePickRole:personal ? roles[0] : '', usePool, poolEmpty, picks, fitPicks, swap, impact:swapImpact(), rankAdvice:ctx.opening ? null : rankAdvice(rows.slice(0,n)), rankAdjustment:ctx.opening?'':D.rankAdjustmentText(),
+    roleCn: rolesCn(roles), prePickRole:personal ? roles[0] : '', usePool, poolEmpty, picks, fitPicks, riskPicks, swap, impact:swapImpact(), rankAdvice:ctx.opening ? null : rankAdvice(rows.slice(0,n)), rankAdjustment:ctx.opening?'':D.rankAdjustmentText(),
     focus: focus && {cn:focus.cn, hits:focus.hits},
     check: state.ally.concat(state.enemy).filter(OW.session.needsCheck).length,
     famN: Hs.famStats().n,
@@ -514,7 +593,7 @@ function deskSummary(n=3){
 
 OW.recommend = {
   SYN_W, TIER_W, STYLE_W, DUO_W, SWAP_MIN, LOW_COVERAGE_SWAP_MIN, orderCandidates, swapThreshold, MATCH_K, PERK_CLOSE, TIER_CN, PERK_RULES, PERK_TRAITS,
-  allyNeeds, tankW, roleW, roleWeightFor, myHero, prePickRole, recCtx, evalHero, recList, fitEligible, sharedImprovement, rankAdvice, recSubText, useMapText, threats, swapPlan, swapImpact,
+  allyNeeds, tankW, roleW, roleWeightFor, myHero, prePickRole, recCtx, evalHero, recList, fitEligible, riskEligible, teamMatrix, teamWeight, teamRiskAudit, sharedImprovement, rankAdvice, recSubText, useMapText, threats, swapPlan, swapImpact,
   OPEN_SEC, FIT_W, openingInfo, openingText, styleFit,
   teamSynSum, teamDuo, matchup, styleName, hasTrait, perkCond, perkPlan, perkBrief, deskSummary,
 };

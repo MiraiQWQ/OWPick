@@ -155,6 +155,7 @@ function render(d){
     });
     if(!list.childNodes.length) list.append(emptyMessage);
     body.append(list);
+    if(s.riskPicks?.length && !s.picks.length && !s.fitPicks?.length) body.append(el('div','why','暂无低风险首选 · '+s.riskPicks.map(p=>p.cn).join('、')));
     if(s.fitPicks?.length) body.append(el('div','why','阵容适配（非明确克制）：'+s.fitPicks.slice(0,2).map(p=>p.cn).join('、')));
     if(s.swap?.type==='fallback'||s.swap?.type==='fit') body.append(el('div','why',s.swap.text));
     if(s.me?.perks) body.append(perkEl(s.me.perks,false));
@@ -192,6 +193,8 @@ function render(d){
     row.append(el('span', 'rk', String(i + 1)), nm, el('span', 'sc ' + (p.score >= 0 ? 'pos' : 'neg'), fmt(p.score)));
     if(full){
       const why = el('div', 'why');
+      if(p.prioritized?.length) why.append('全队优先：'+p.prioritized.join('、')+' · ');
+      if(p.risks?.length) why.append(p.risks.join('；')+' · ');
       if(p.reliabilityPreferred) why.append('分差 ≤1，优先证据更充分的候选 · ');
       if(s.enemies.length&&p.coverage!=null) why.append('证据覆盖 '+Math.round(p.coverage*100)+'% · '+p.confidence+(p.unknown?.length?' · 未确认：'+p.unknown.join('、'):'')+' · ');
       if(p.targets?.length) why.append(el('span','g','针对 '+(p.targetLabels||p.targets).join('、')));
@@ -216,6 +219,10 @@ function render(d){
     body.append(row);
   });
   if(!s.picks.length) body.append(el('div', 'msg', emptyMessage));
+  if(s.riskPicks?.length){
+    body.append(el('div','sec','战术风险备选 · 非首选'));
+    for(const p of s.riskPicks.slice(0,2)) body.append(el('div','why',p.cn+' '+fmt(p.score)+' · '+p.risks.join('；')));
+  }
   if(s.fitPicks?.length){
     body.append(el('div','sec','阵容适配 · 非明确克制'));
     for(const p of s.fitPicks.slice(0,2)) body.append(el('div','why',p.cn+' '+fmt(p.score)+' · 证据覆盖 '+Math.round(p.coverage*100)+'%'+(full&&p.unknown?.length?' · 未确认：'+p.unknown.join('、'):'')));
