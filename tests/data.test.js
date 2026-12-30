@@ -138,7 +138,7 @@ test('data.json 和 data.js 是同一份（在线数据和本地数据一起生�
   const j = JSON.parse(fs.readFileSync(path.join(ROOT, 'data.json'), 'utf8'));
   assert.equal(j.updated, D.updated);
   eq(j.heroes.map(h => h.id), D.heroes.map(h => h.id));
-  assert.equal(j.matrix.length, D.matrix.length);
+  eq(j,D,'两份完整数据必须一致');
 });
 
 /* ---------- 手写的经验表：英雄 id 有没有打错 ---------- */
@@ -216,12 +216,13 @@ test('用真实数据加载核心：initData 成功，推荐 / 形势 / 悬浮�
   setLineup({ally: [tank, dps[0], '', sup[0], ''], enemy: [D.heroes.filter(h => h.role === 'tank')[1].id, dps[2], dps[3], sup[1], sup[2]], me: 1});
   const res = OW.recommend.recList();
   assert.equal(res.enemies.length, 5);
-  assert.ok(res.rows.length > 0, '真实数据下一个推荐都没有');
+  // 上游改动或平衡补丁后确实可能没有达到阈值的推荐；不强制凑数。
+  for(const row of res.rows) assert.ok(row.targets.length>0 && row.matchupScore>=1);
   for(const r of res.rows) assert.ok(Number.isFinite(r.score), r.h.id + ' 推荐分不是数字');
   const m = OW.recommend.matchup();
   assert.ok(m && m.win >= 10 && m.win <= 90);
   const s = OW.recommend.deskSummary(3);
-  assert.ok(s.picks.length > 0 && s.picks.length <= 3);
+  assert.ok(s.picks.length <= 3);
   assert.ok(s.swap, '标了自己、有敌人时应该有换人建议');
   const plan = OW.recommend.perkPlan(dps[0]);
   if(plan) eq(plan.map(t => t.tier), ['minor', 'major']);

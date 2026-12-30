@@ -1,15 +1,16 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const {load}=require('./load');
-const data=require('../data.json');
-function fixture(){
+const data=require('./fixtures/review-regression.json');
+const live=require('../data.json');
+function fixture(snapshot=data){
   const e=load({cfg:{slots:5,map:'ilios',mapOn:true,openOn:true,role:'all',fill:false,excl:true}});
-  e.OW.data.useData(structuredClone(data),'test');
+  e.OW.data.useData(structuredClone(snapshot),'test');
   e.run('ui/render.js');
   return {...e,R:e.OW.recommend,D:e.OW.data};
 }
 test('全部地图开局不依赖敌人，按自己的胜率提升筛选，主界面和悬浮窗一致',()=>{
-  const {OW,R,D}=fixture();
+  const {OW,R,D}=fixture(live);
   for(const map of D.mapList()){
     D.setMap(map.id);
     const res=R.recList(), s=R.deskSummary(3);

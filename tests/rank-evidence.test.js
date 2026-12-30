@@ -2,7 +2,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {estimate} = require('../tools/rank-evidence');
-const data = require('../data.json');
 const key = {mode:'5v5',date:'2026-12-29',source:'handoff',a:'tracer',b:'ashe'};
 const row = (rating,players,reversePlayers) => ({rating,players,reversePlayers});
 const run = (ranks,rank='gold',all=0.6,mode='5v5') =>
@@ -10,9 +9,8 @@ const run = (ranks,rank='gold',all=0.6,mode='5v5') =>
 
 test('handoff samples retain opposite directions without assuming reverse counts',()=>{
   const ranks = {gold:row(1.76,353,null),diamond:row(-3.30,126,null)};
-  const [a,b] = [key.a,key.b].map(id=>data.heroes.findIndex(h=>h.id===id));
   for(const rank of ['gold','diamond']){
-    const result=run(ranks,rank,data.matrix[a][b]);
+    const result=run(ranks,rank,0.6);
     assert.equal(result.raw,ranks[rank].rating);
     assert.equal(result.n,null);
     assert.equal(result.confidence,'unknown');
