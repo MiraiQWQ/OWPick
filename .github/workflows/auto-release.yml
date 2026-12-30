@@ -31,8 +31,8 @@ jobs:
         shell: pwsh
         run: |
           $v = (Get-Content desktop/package.json -Raw | ConvertFrom-Json).version
-          $lock = Get-Content desktop/package-lock.json -Raw | ConvertFrom-Json
-          if ($v -notmatch '^\d+\.\d+\.\d+$' -or $lock.version -ne $v) { throw 'Version mismatch' }
+          $lock = Get-Content desktop/package-lock.json -Raw | ConvertFrom-Json -AsHashtable
+          if ($v -notmatch '^\d+\.\d+\.\d+$' -or $lock.version -ne $v -or $lock.packages[''].version -ne $v) { throw 'Version mismatch' }
           if ($env:GITHUB_REF -eq 'refs/heads/main' -and (Test-Path release-request.json)) {
             if ((Get-Content release-request.json -Raw | ConvertFrom-Json).version -ne $v) { throw 'Release request version mismatch' }
             if (!(Test-Path release-notes.md)) { throw 'Missing release notes' }
@@ -78,7 +78,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - name: Check explicit release request
         id: request
@@ -129,6 +129,7 @@ jobs:
             echo 'Release already exists; refusing to overwrite'
             exit 1
           fi
+          test -z "$(git ls-remote --tags origin "refs/tags/$tag")"
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
           gh release create "$tag" --draft --target "$GITHUB_SHA" --title "OWPick $tag" --notes-file release-notes.md \
             "dist/OWPick-Setup-$VERSION.exe" "dist/OWPick-Setup-$VERSION.exe.blockmap" dist/latest.yml
