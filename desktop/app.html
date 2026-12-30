@@ -390,7 +390,7 @@ function renderTeams(){
 }
 function renderRecs(){
   const res = R.recList();
-  document.querySelectorAll('#roleSeg button').forEach(b=>b.classList.toggle('on', b.dataset.role===cfg.role));
+  document.querySelectorAll('#roleSeg button').forEach(b=>b.classList.toggle('on', b.dataset.role===(R.prePickRole() || cfg.role)));
   const mv = ui.matchView();
   $('#matchSub').textContent = mv.sub;
   $('#matchBody').innerHTML = mv.show ? mv.html : '<p class="muted small">认出双方英雄后，这里会粗略估一下胜率。</p>';
@@ -582,7 +582,7 @@ function renderHelp(){
 }
 
 /* ---------- 本局页的按钮 ---------- */
-document.querySelectorAll('#roleSeg button').forEach(b=>b.onclick=()=>{ cfg.role=b.dataset.role; saveCfg(); renderRecs(); push(); });
+document.querySelectorAll('#roleSeg button').forEach(b=>b.onclick=()=>{ Ss.setRoleFilter(b.dataset.role); renderRecs(); push(); });
 $('#btnMap').onclick = e=>ui.mapPicker.toggle(e.currentTarget);
 ui.bindPrefs(document.body);
 $('#thumb').addEventListener('click', e=>e.currentTarget.classList.toggle('big'));

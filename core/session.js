@@ -11,13 +11,14 @@ const D = OW.data, H = D.H, V = OW.vision, Hs = OW.history;
 const makeSlots = n => Array.from({length:n}, ()=>({hero:'', score:null, manual:false, thumb:null, thumbUrl:''}));
 /* me = 我方第几格是自己（-1 = 不知道）；meManual = 是用户手动标的 */
 // clock：截图右上角的比赛时间（秒），读不出为 null；用来判断是不是刚开局（见 recommend.js 开局推荐）
-const state = {ally: makeSlots(cfg.slots), enemy: makeSlots(cfg.slots), me:-1, meManual:false, clock:null};
+const state = {ally: makeSlots(cfg.slots), enemy: makeSlots(cfg.slots), me:-1, meManual:false, clock:null, boardRoles:[], roleOverride:null};
 function resizeSlots(n){
   for(const team of ['ally','enemy']){
     const old = state[team]; state[team] = makeSlots(n);
     old.slice(0,n).forEach((s,i)=>state[team][i]=s);
   }
   if(state.me >= n) state.me = -1;
+  state.boardRoles = []; state.roleOverride = null;
 }
 let src = null;       // 当前截图 canvas
 let autoLoc = null;   // 当前截图自动找到的头像框（截图像素坐标），没找到为 null
@@ -156,7 +157,7 @@ function setSource(img){
   if(autoLoc && autoLoc.n !== cfg.slots){ // 截图是另一种模式：自动切过去
     switchSlots(autoLoc.n); note = `（看出是 ${autoLoc.n}v${autoLoc.n}，已自动切换）`; switched = true;
   }
-  state.clock = null;
+  state.clock = null; state.boardRoles = []; state.roleOverride = null;
   pendingShot = {id:shotId, prev, note, manualMapRev};
   emit('shot', {note, switched});
   if(!hasBoxes()){ emit('noBoxes'); return false; }
@@ -178,6 +179,10 @@ async function runRecognize(keepManual, note='', prev=null){
   return new Promise(res=>setTimeout(()=>{
     if(!valid()) return res(null);
     recognizeAll(keepManual);
+    // 完整 1-2-2 职责图标才作为职责排位证据；已识别队友必须一致。
+    const roles = V.boardRoles?.(autoLoc, shot) || [];
+    state.boardRoles = roles.length===5 && roles.filter(r=>r==='tank').length===1 && roles.filter(r=>r==='damage').length===2 && roles.filter(r=>r==='support').length===2
+      && state.ally.every((s,i)=>!s.hero || !s.sure || H[s.hero]?.role===roles[i]) ? roles : [];
     let sw = previous ? detectSwaps(previous) : null;
     // 5v5/6v6 切换，或者上一局已认出敌方、当前却出现待选英雄问号，也按新局处理。
     const openingTransition = previous && previous.enemy.some(h=>H[h])
@@ -251,11 +256,11 @@ function setHero(team, idx, id){
 function toggleMe(i){ state.me = state.me === i ? -1 : i; state.meManual = true; changed(); }
 function swapTeams(){
   [state.ally, state.enemy] = [state.enemy, state.ally]; state.me = -1; swapLog.length = 0;
-  state.ally.concat(state.enemy).forEach(s=>{ s.swapFrom = ''; }); state.meManual = false; changed();
+  state.ally.concat(state.enemy).forEach(s=>{ s.swapFrom = ''; }); state.meManual = false; state.boardRoles=[]; state.roleOverride=null; changed();
 }
 function clearLineup(){
   invalidateShot();
-  Hs.breakGame(); state.ally = makeSlots(cfg.slots); state.enemy = makeSlots(cfg.slots); state.me = -1; swapLog.length = 0; state.meManual = false; state.clock = null; src = null; autoLoc = null;
+  Hs.breakGame(); state.ally = makeSlots(cfg.slots); state.enemy = makeSlots(cfg.slots); state.me = -1; swapLog.length = 0; state.meManual = false; state.clock = null; state.boardRoles=[]; state.roleOverride=null; src = null; autoLoc = null;
   if(cfg.map) D.setMap('', 'session');
   emit('shot', {note:'', cleared:true}); changed();
 }
@@ -273,6 +278,12 @@ function switchSlots(n){
   resizeSlots(n);
 }
 /** 用户手动切模式：有截图就按新模式重新识别。返回 false = 没变 */
+// 自动识别只属于当前截图，手动筛选可临时纠正，不写入自动职责。
+function setRoleFilter(role){
+  if(!['all','tank','damage','support'].includes(role)) return;
+  cfg.role=role; saveCfg();
+  state.roleOverride=role;
+}
 function setMode(n){
   if(n === cfg.slots) return false;
   switchSlots(n); locate(); emit('shot', {note:'', mode:true});
@@ -323,6 +334,6 @@ OW.session = {
   get shotId(){ return shotId; },
   swapLog, detectSwaps, swapToast, commit, changed, restoreLineup,
   setSrcCanvas, setSource, runRecognize, recognizedText, loadBlob, takeImage,
-  setHero, toggleMe, swapTeams, clearLineup, learnAll, switchSlots, setMode, rerun, saveRects, setAutoLoc, init,
+  setHero, toggleMe, swapTeams, clearLineup, learnAll, switchSlots, setMode, setRoleFilter, rerun, saveRects, setAutoLoc, init,
 };
 })();

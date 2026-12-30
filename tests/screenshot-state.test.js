@@ -266,3 +266,22 @@ test('比赛时间 OCR 不等待缓慢地图识别，超过 15 秒立即停止�
   await until(()=>t.OW.cfg.map==='ilios');
   assert.equal(t.OW.recommend.deskSummary(3).picks.length,0);
 });
+
+test('未选英雄的高亮行读取职责，不把这一局记成已玩某英雄；换截图清除旧职责',async()=>{
+  const t=fixture({cfg:{openOn:true,mapAuto:false}});
+  const expected=['tank','damage','damage','support','support'];
+  t.OW.vision.boardRoles=()=>expected;
+  const empty={ally:Array(5).fill(''),enemy:Array(5).fill('')};
+  await t.shot(empty);
+  assert.equal(t.OW.recommend.prePickRole(),'tank');
+  assert.equal(t.OW.recommend.myHero(),'');
+  assert.ok(t.OW.recommend.recList().rows.every(r=>r.h.role==='tank'));
+  t.Ss.setRoleFilter('support');
+  assert.equal(t.OW.recommend.prePickRole(),'support');
+  t.OW.vision.boardRoles=()=>['','','','',''];
+  await t.shot(empty);
+  assert.equal(t.OW.recommend.prePickRole(),'');
+  assert.equal(t.Ss.state.roleOverride,null);
+  t.Ss.clearLineup();
+  assert.equal(t.Ss.state.boardRoles.length,0);
+});

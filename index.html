@@ -364,7 +364,7 @@ function renderPrefs(){
 }
 function renderRecs(){
   const res = R.recList();
-  document.querySelectorAll('#roleSeg button').forEach(b=>b.classList.toggle('on', b.dataset.role===cfg.role));
+  document.querySelectorAll('#roleSeg button').forEach(b=>b.classList.toggle('on', b.dataset.role===(R.prePickRole() || cfg.role)));
   const np = Hs.poolIds().length;
   $('#btnPool').textContent = np ? `英雄池（${np}）` : '英雄池';
   // 这局形势
@@ -742,7 +742,7 @@ $('#poolClose').onclick = ()=>$('#poolModal').classList.remove('open');
 $('#poolModal').addEventListener('click', e=>{ if(e.target===e.currentTarget) $('#poolClose').click(); });
 
 /* ---------- 其它按钮 ---------- */
-document.querySelectorAll('#roleSeg button').forEach(b=>b.onclick=()=>{ cfg.role=b.dataset.role; saveCfg(); renderRecs(); });
+document.querySelectorAll('#roleSeg button').forEach(b=>b.onclick=()=>{ Ss.setRoleFilter(b.dataset.role); renderRecs(); });
 $('#btnMap').onclick = e=>ui.mapPicker.toggle(e.currentTarget);
 ui.bindPrefs($('#prefGrid'));
 $('#btnRerun').onclick = ()=>{ if(!Ss.src) return toast('还没有截图'); if(!V.tplCount() && !V.useBuiltin()) return toast('还没学过头像，先在格子里选一次英雄'); Ss.rerun(); };

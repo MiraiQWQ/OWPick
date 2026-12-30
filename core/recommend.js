@@ -46,6 +46,19 @@ const SWAP_MIN = 2;    // 同职业里最好的比现在的英雄高出这么多
 const tankW = () => D.is6() ? 1.2 : 1.5;
 const roleW = id => H[id] && H[id].role === 'tank' ? tankW() : 1;
 const myHero = () => { const state = st8(); return state.me >= 0 && H[state.ally[state.me]?.hero] ? state.ally[state.me].hero : ''; };
+// 未选英雄：只接受本张记分板、完整职责图标和自己高亮行。6v6 不锁职责。
+function prePickRole(){
+  const s=st8();
+  if(D.is6() || myHero()) return '';
+  // 手动纠正当前截图；全部表示退出个人职责筛选。
+  if(s.roleOverride!==null && s.roleOverride!==undefined) return ROLE_ORDER.includes(s.roleOverride) ? s.roleOverride : '';
+  if(s.me<0 || !s.boardRoles?.length) return '';
+  return ROLE_ORDER.includes(s.boardRoles[s.me]) ? s.boardRoles[s.me] : '';
+}
+function prePickSelection(){
+  const role=prePickRole();
+  return role ? {roles:[role],over:false,prePick:true,manual:!!st8().roleOverride} : null;
+}
 /* ---------- 开局推荐：刚开局对面还没定，按地图和队友推荐 ----------
    刚开局（准备阶段）记分板上对面的头像都是问号，队友已经选了的能看到。认出“刚开局”的两种情况：
    - 截图右上角的比赛时间在 OPEN_SEC 秒以内（mapocr.readClock 读的，存在 session.state.clock）；
@@ -62,7 +75,7 @@ function openingInfo(){
   const nEnemy = state.enemy.filter(s=>H[s.hero]).length, nAlly = state.ally.filter((s,i)=>i!==state.me && H[s.hero]).length; // 队友（不算自己）
   const sec = Number.isFinite(state.clock) ? state.clock : null;
   // 任意敌方英雄已识别即结束开局；超过 15 秒时不能因识别失败再回退到开局。
-  if(nEnemy || !(nAlly || curMap())) return null;
+  if(nEnemy || !(nAlly || curMap() || state.enemy.every(s=>s.unknown))) return null;
   if(sec != null) return sec <= OPEN_SEC ? {why:'clock', sec} : null;
   // 时间 OCR 未识别时，仅把明确问号或无截图的手动开局视为准备阶段。
   if(state.enemy.some(s=>s.thumbUrl) && !state.enemy.every(s=>s.unknown)) return null;
@@ -163,9 +176,9 @@ function comparePicks(a,b){
 function recList(){
   const ctx = recCtx(), enemies = ctx.enemies, mine = myHero();
   const needs = cfg.fill ? allyNeeds() : null;
-  const personal = mine ? pickRoles(mine, needs) : null;
+  const personal = mine ? pickRoles(mine, needs) : prePickSelection();
   const roles = personal ? personal.roles : cfg.role === 'all' ? null : [cfg.role];
-  const cands = candidateHeroes(ctx, roles, !!mine);
+  const cands = candidateHeroes(ctx, roles, !!personal);
   if(!enemies.length && !ctx.opening) return {ctx, enemies, mine, cands, rows:[], needs:null, lack:[], personal};
   const rows = cands.map(h=>evalHero(h.id, ctx)).filter(r=>eligible(r,ctx));
   // 未标自己：缺的职业优先，已满员的职业靠后。个人推荐已筛选实际职责，按分数与悬浮窗一致。
@@ -184,7 +197,7 @@ function openingText(op){
 function recSubText(res){
   const state = st8();
   const personalText = res.personal
-    ? ` · 个人推荐：${rolesCn(res.personal.roles)}（取消「我」标记可查看其他职业）` : '';
+    ? res.personal.prePick ? ` · ${res.personal.manual?'手动指定':'已识别职责'}：${rolesCn(res.personal.roles)}（尚未选英雄）` : ` · 个人推荐：${rolesCn(res.personal.roles)}（取消「我」标记可查看其他职业）` : '';
   if(res.ctx?.mapOpening) return '开局推荐 · '+curMap().cn+' · 双重支持优先（提升 ≥1 个百分点），仅统计需 ≥2 个百分点' + personalText + (cfg.poolOnly ? ' · 只看英雄池' : '');
   if(res.ctx && res.ctx.opening) return `开局推荐：${openingText(res.ctx.opening)}，先按地图和队友挑，不看克制` + useMapText() + (cfg.poolOnly ? ' · 只看英雄池' : '') + personalText
     + (res.lack.length ? ` · ${state.me>=0 ? '除你以外还缺' : '我方还缺'} ${res.lack.join('、')}` : '');
@@ -369,9 +382,11 @@ function deskSummary(n=3){
   const state = st8();
   const ctx = recCtx(), mine = myHero();
   const needs = cfg.fill ? allyNeeds() : null;
-  const {roles, over} = pickRoles(mine, needs);
+  const personal = !mine ? prePickSelection() : null;
+  const fallback = !mine && !D.is6() && ctx.opening ? {roles:cfg.role==='all'?null:[cfg.role],over:false} : null;
+  const {roles, over} = personal || fallback || pickRoles(mine, needs);
   const usePool = !!cfg.poolOnly, poolEmpty = usePool && !Hs.poolIds().length;
-  const rows = candidateHeroes(ctx, roles, !!mine).map(h=>evalHero(h.id, ctx)).filter(r=>eligible(r,ctx)).sort(comparePicks);
+  const rows = candidateHeroes(ctx, roles, !!mine || !!personal).map(h=>evalHero(h.id, ctx)).filter(r=>eligible(r,ctx)).sort(comparePicks);
   const names = list => list.map(p=>H[p[0]].cn);
   const picks = rows.slice(0, n).map(r=>{
     const st = heroStat(r.h.id);
@@ -422,7 +437,7 @@ function deskSummary(n=3){
     mapOpening:ctx.mapOpening, opening: ctx.opening ? openingText(ctx.opening) : '', waitingForEnemy:ctx.waitingForEnemy,
     enemies: ctx.enemies.map(e=>({cn:H[e].cn, role:H[e].role})),
     me: mine ? {cn:H[mine].cn, role:H[mine].role, perks: perkBrief(mine)} : null,
-    roleCn: rolesCn(roles), usePool, poolEmpty, picks, swap, impact:swapImpact(), rankAdvice:ctx.opening ? null : rankAdvice(rows.slice(0,n)),
+    roleCn: rolesCn(roles), prePickRole:personal ? roles[0] : '', usePool, poolEmpty, picks, swap, impact:swapImpact(), rankAdvice:ctx.opening ? null : rankAdvice(rows.slice(0,n)),
     focus: focus && {cn:focus.cn, hits:focus.hits},
     check: state.ally.concat(state.enemy).filter(OW.session.needsCheck).length,
     famN: Hs.famStats().n,
@@ -432,7 +447,7 @@ function deskSummary(n=3){
 
 OW.recommend = {
   SYN_W, TIER_W, STYLE_W, DUO_W, SWAP_MIN, MATCH_K, PERK_CLOSE, TIER_CN, PERK_RULES, PERK_TRAITS,
-  allyNeeds, tankW, roleW, myHero, recCtx, evalHero, recList, rankAdvice, recSubText, useMapText, threats, swapPlan, swapImpact,
+  allyNeeds, tankW, roleW, myHero, prePickRole, recCtx, evalHero, recList, rankAdvice, recSubText, useMapText, threats, swapPlan, swapImpact,
   OPEN_SEC, FIT_W, openingInfo, openingText, styleFit,
   teamSynSum, teamDuo, matchup, styleName, hasTrait, perkCond, perkPlan, perkBrief, deskSummary,
 };

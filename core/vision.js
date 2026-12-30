@@ -289,6 +289,72 @@ function detectMe(boxes, img=curSrc()){
   return v[order[0]] >= 40 && v[order[0]] >= ME_RATIO*v[order[1]] ? order[0] : -1;
 }
 
+/** 白色职责图标（盾牌、三枚弹药、十字），与英雄头像无关。
+   只在可信记分板的职责色条读取，不根据行号猜职责。空图标、模糊、冲突返回空。
+   用多种几何轮廓匹配，兼容缩放和抗锯齿；不依赖队伍颜色。 */
+const ROLE_MASKS = [
+  ['tank',(x,y)=>y<.55 || Math.abs(x-.5)<.5*(1-(y-.55)/.46)],
+  ['tank',(x,y)=>y<.48 ? Math.abs(x-.5)<.5-.10*(1-y/.48) : Math.abs(x-.5)<.5*(1-(y-.48)/.54)],
+  ['support',(x,y)=>Math.abs(x-.5)<.20 || Math.abs(y-.5)<.20],
+  ['support',(x,y)=>Math.abs(x-.5)<.25 || Math.abs(y-.5)<.25],
+  ['damage',(x,y)=>{const a=x*3%1;return a>.09 && a<.91 && (y<.75 || y>.86);}],
+  ['damage',(x,y)=>{const a=x*3%1;return a>.14 && a<.86 && (y<.78 || y>.86);}],
+];
+function roleGlyph(data,w,h,rowHeight){
+  if(!data || w<4 || h<4) return '';
+  const on=new Uint8Array(w*h); let x0=w,y0=h,x1=-1,y1=-1,n=0;
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+    const i=(y*w+x)*4, a=Math.min(data[i],data[i+1],data[i+2]), b=Math.max(data[i],data[i+1],data[i+2]);
+    if(a<170 || b-a>55) continue;
+    on[y*w+x]=1; n++; x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);
+  }
+  const bw=x1-x0+1,bh=y1-y0+1;
+  // 图标应居中且尺寸与行高相称，不能是相邻头像白块或整栏高亮。
+  if(n<10 || bw<.11*rowHeight || bh<.11*rowHeight || bw>.49*rowHeight || bh>.49*rowHeight ||
+    bw/bh<.62 || bw/bh>1.55 || x0<1 || y0<1 || x1>=w-1 || y1>=h-1 ||
+    Math.abs((y0+y1)/2-h/2)>rowHeight*.11) return '';
+  const scores={};
+  for(const [role,shape] of ROLE_MASKS){
+    let inter=0,union=0;
+    for(let y=0;y<24;y++) for(let x=0;x<24;x++){
+      const a=on[(y0+Math.min(bh-1,Math.floor((y+.5)*bh/24)))*w+x0+Math.min(bw-1,Math.floor((x+.5)*bw/24))];
+      const b=shape((x+.5)/24,(y+.5)/24);
+      if(a||b)union++; if(a&&b)inter++;
+    }
+    scores[role]=Math.max(scores[role]||0,inter/union);
+  }
+  // 小图标（1080p 缩放或视频压缩）仍有稳定结构：弹药中段三条竖线、
+  // 十字上下窄中间宽、盾上部宽且下端收窄。独立结构门槛比相似度更能排除混淆。
+  const widthAt=(a,b)=>{
+    let sum=0,cnt=0;
+    for(let y=0;y<bh;y++) if((y+.5)/bh>=a && (y+.5)/bh<b){
+      for(let x=0;x<bw;x++) sum+=on[(y+y0)*w+x+x0];cnt+=bw;
+    }
+    return cnt?sum/cnt:0;
+  };
+  const top=widthAt(.12,.32), mid=widthAt(.38,.63), bottom=widthAt(.72,.9);
+  const cols=Array.from({length:bw},(_,x)=>{
+    let count=0,total=0;
+    for(let y=0;y<bh;y++)if((y+.5)/bh>=.15 && (y+.5)/bh<=.75){total++;count+=on[(y+y0)*w+x+x0];}
+    return total>0 && count/total>=.4;
+  });
+  const strokes=runsOf(cols);
+  if(strokes.length===3 && strokes.every(r=>r[1]-r[0]>=1) && scores.damage>=.54) return 'damage';
+  if(mid>=.65 && top<=.60 && bottom<=.60 && mid-top>=.20 && mid-bottom>=.20 && scores.support>=.63) return 'support';
+  if(top>=.66 && mid>=.66 && bottom<=.76 && top-bottom>=.15 && widthAt(.88,1)<=.55 && scores.tank>=.70) return 'tank';
+  return '';
+}
+function boardRoles(loc,img=curSrc()){
+  if(!img || !loc || !loc.panel || loc.n!==5 || !loc.ally || !loc.strip) return [];
+  const g=img.getContext('2d',{willReadFrequently:true}), edge=loc.strip[1];
+  return loc.ally.map(b=>{
+    const row=(b[3]-b[1])/.92, cy=(b[1]+b[3])/2;
+    const xa=Math.max(0,Math.floor(edge-row*.58)), xb=Math.min(img.width,Math.ceil(edge-row*.025));
+    const ya=Math.max(0,Math.floor(cy-row*.33)), yb=Math.min(img.height,Math.ceil(cy+row*.33));
+    if(xb<=xa || yb<=ya) return '';
+    return roleGlyph(g.getImageData(xa,ya,xb-xa,yb-ya).data,xb-xa,yb-ya,row);
+  });
+}
 /* ---------- 模板匹配 ---------- */
 /** 识别时用的全部模板：自己学的 + 内置的（设置里可以关掉内置） */
 const useBuiltin = () => cfg.builtin !== false;
@@ -478,7 +544,7 @@ function setBuiltin(on){ cfg.builtin = on; OW.util.saveCfg(); tplCache = null; e
 OW.vision = {
   TS, FS, TH_HI, TH_LO, TH_MID, LEAD, DEAD, DEAD_MARGIN, DEAD_GUESS_MIN, UNKNOWN, UNKNOWN_MIN, LOC_VER, ME_RATIO, CORNER,
   isPseudo, feature, cornerFeat, isSkull, dot, cropThumb, boxesFor, runsOf, median, teamBlocks, panelBlocks, iconScore, stripEdge,
-  findSlots, findWith, detectMe, useBuiltin, allTemplates, tplCount, tplMatrix, clearCache, matchBox, deadGuess, isSure,
+  findSlots, findWith, detectMe, roleGlyph, boardRoles, useBuiltin, allTemplates, tplCount, tplMatrix, clearCache, matchBox, deadGuess, isSure,
   loadTemplates, initTemplates, loadBuiltin, saveTemplates, looksUnknown, purgeUnknown, learn, tplStats, builtinText,
   exportJson, importData, wipeOld, wipeAll, setBuiltin, removeTemplate, removeHero, doubtful,
   get templates(){ return templates; }, set templates(v){ templates = v; tplCache = null; },
