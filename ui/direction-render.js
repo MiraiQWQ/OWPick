@@ -17,7 +17,7 @@
    <div class="tac-line"><span class="adv-marker">▲</span> 改善：${esc(d.gains.join('、'))}</div>
    ${d.costs.length?'<div class="tac-line"><span class="dis-marker">▼</span> 代价：'+esc(d.costs.join('、'))+'</div>':''}
    <div class="tac-enemies">${(d.matchups||[]).map(x=>`<div class="tac-enemy" title="${esc([...x.positive,...x.negative].join('；')||'暂无明确方向')}"><span>${esc(x.name)}</span><span>${marks(x.marker)}</span></div>`).join('')}</div>
-   <div class="tac-extra">${(d.effects||[]).filter(e=>e.origin==='enemy').map(e=>'<span class="tac-chip">'+esc(e.label)+'：'+esc(e.affected.join('、'))+'</span>').join(' ')}</div>
+   <div class="tac-extra">${(d.effects||[]).filter(e=>e.origin==='enemy'||e.origin==='opportunity').map(e=>'<span class="tac-chip">'+esc(e.label)+(e.origin==='opportunity'?'（对方回应不足，需确认）':'：'+esc(e.affected.join('、')))+'</span>').join(' ')}</div>
    ${d.disadvantages?.length?'<div class="tac-line"><span class="dis-marker">▼</span> 不利对位：'+d.disadvantages.map(x=>esc(x.enemy)+'（'+esc(x.reasons[0])+'）').join('；')+'</div>':''}
    ${d.remaining?.length?'<div class="tac-line warn">仍待解决：'+esc(d.remaining.map(x=>x.label).join('、'))+'</div>':''}
    ${d.conditions?.length?'<div class="tac-line muted">'+esc(d.conditions.join('；'))+'</div>':''}

@@ -267,6 +267,34 @@ function compare(allies,enemies,slot,candidate,opts={}){
   const row={key:'personal:pair-loss',label:'原先有利对位转为不利',priority:'important',origin:'personal',affected:worsePairs,from:'covered',to:'risk',reason:'换人后失去当前对位优势，需要权衡或队伍支援。'};
   lost.push(row);changes.push(row);
  }
+ // 向对方视角做一次同样的需求评估：我方加入新的威胁后，对方是否有相应应对能力。
+ // 只认可与候选新增功能直接相关的新缺口，不把已有的同一弱点重复算多次。
+ const enemyBefore=assess(enemies,allies,opts),enemyAfter=assess(enemies,after,opts);
+ const beforeEnemy=new Map(enemyBefore.issues.map(i=>[i.key,i]));
+ const exploitKinds={
+  air:{title:'利用敌方缺乏可靠对空',trigger:c=>c.threats.includes('air')},
+  peel:{title:'利用敌方后排保护不足',trigger:c=>c.threats.includes('dive')},
+  approach:{title:'利用敌方接近长枪线困难',trigger:c=>c.threats.includes('poke')&&c.primary.includes('longPressure')},
+  longLane:{title:'利用敌方远程枪线不足',trigger:c=>c.threats.includes('poke')&&c.primary.includes('longPressure')},
+  barrier:{title:'利用敌方缺乏屏障应对方式',trigger:c=>c.threats.includes('barrier')&&c.primary.includes('barrier')},
+  intercept:{title:'利用敌方射弹受限且缺少替代手段',trigger:c=>c.threats.includes('intercept')&&c.primary.includes('intercept')},
+  rush:{title:'利用敌方反推进和区域控制不足',trigger:c=>c.threats.includes('rush')||c.threats.includes('control')},
+  sustain:{title:'利用敌方限制续航的手段不足',trigger:c=>c.threats.includes('sustain')&&c.primary.includes('sustain')},
+ };
+ for(const a of enemyAfter.issues){
+  const rule=exploitKinds[a.key],b=beforeEnemy.get(a.key);
+  if(!rule||!rule.trigger(next)||rule.trigger(cur)||a.origin!=='enemy'||!a.demand.includes(next.cn))continue;
+  // 不把未知能力当作没有能力。部分覆盖只在对方原先确实没有这一需求、且仍缺主要应对时列为条件机会。
+  if(!['gap','partial'].includes(a.state)||a.state==='partial'&&a.primary.length>0)continue;
+  if(b&&['gap','partial'].includes(b.state))continue;
+  if(enemyAfter.unknownAllies>0)continue;
+  const row={key:'exploit:'+a.key,label:rule.title,priority:'important',origin:'opportunity',affected:a.demand.slice(),
+   from:'notRequired',to:a.state==='gap'?'covered':'partial',reason:'候选引入新的威胁；对方已识别阵容没有可靠主应对或仅有条件性辅助。不是说能单独击败所有敌人。'};
+  improved.push(row);changes.push(row);
+  if(a.state==='partial'||enemyAfter.provisionalAllies.length)conditions.push('敌方有潜在辅助应对或未核对能力，机会需结合实际交战确认。');
+  if(a.key==='air'&&opts.map==='close')conditions.push('当前地图近距离点位或低顶区域可能限制飞行，需要可利用的空中路线。');
+  if(a.key==='peel')conditions.push('需要安全接近、撤退和队友后续火力，敌方保护技能可能仍然可用。');
+ }
  const partial=before.scope!=='draft'||post.scope!=='draft';
  const criticalLoss=lost.some(x=>x.priority==='critical');
  const substantiveGain=improved.some(x=>x.priority!=='contextual');
@@ -280,9 +308,18 @@ function compare(allies,enemies,slot,candidate,opts={}){
  if(unresolvedCritical.length&&kind==='candidate'){kind='conditional';conditions.push('仍有未解决的重要威胁，请由队友或另一战术方向补足。');}
  if(evidence?.kind==='conflict'){if(kind==='candidate')kind='conditional';conditions.push('已有对位数据来源有冲突，需人工复核。');}
  if(evidence?.risks?.length){if(kind==='candidate')kind='conditional';conditions.push('现有引擎提示风险：'+evidence.risks.join('；'));}
+ // 相对收益筛选：新引入多重主要劣势且伴随另一种接触风险，
+ // 在缺少分别处理这些危险的队友时，不因单个局部优势放进权衡推荐。
+ const overlap=viability.risks.find(x=>x.key==='major-overlap');
+ const relatedNew=viability.risks.filter(x=>x.key!=='major-overlap'&&(!bRisk.has(x.key)||riskRank[x.level]>riskRank[bRisk.get(x.key).level]||x.enemies.some(n=>!bRisk.get(x.key).enemies.includes(n))));
+ const overlapNew=overlap&&(!bRisk.has(overlap.key)||overlap.enemies.some(n=>!bRisk.get(overlap.key).enemies.includes(n)));
+ if(viability.status!=='blocked'&&overlapNew&&relatedNew.length&&!overlap.compensation.covered&&lost.some(x=>x.origin==='personal')&&!improved.some(x=>x.priority==='critical'&&x.to==='covered')){
+  const risk={key:'new-overlap-outweighs-local-gain',level:'blocked',enemies:uniq([...(overlap.enemies||[]),...relatedNew.flatMap(x=>x.enemies)]),reason:'局部收益不足以抵消新引入的多重主要不利对位与接触风险；队伍缺少可分别处理这些威胁的支持，不进入推荐方向。',compensation:overlap.compensation};
+  viability.risks.push(risk);viability.status='blocked';
+ }
  if(viability.status==='blocked'){kind='avoid';conditions.push('战术可行性筛选：'+viability.risks.filter(x=>x.level==='blocked').map(x=>x.reason+'（'+x.enemies.join('、')+'）').join('；'));}
  else if(viability.status==='conditional'){if(kind==='candidate')kind='conditional';conditions.push(...viability.risks.map(x=>x.reason+'（'+x.enemies.join('、')+'）'));}
- return {candidate,current:cur.id,currentName:cur.cn,candidateName:next.cn,kind,improved,lost,matchups,viability,beforeViability,capabilityNote:next.note,conditions:uniq(conditions),unresolvedCritical,changes,before,after:post,
+ return {candidate,current:cur.id,currentName:cur.cn,candidateName:next.cn,kind,improved,lost,matchups,viability,beforeViability,capabilityNote:next.note,conditions:uniq(conditions),unresolvedCritical,changes,before,after:post,enemyBefore,enemyAfter,
   evidence,text:({candidate:'改善整队关键需求且未发现功能代价，可尝试；非实测胜率。',conditional:'可能改善阵容，存在未确认能力或打法代价；仅条件推荐。',tradeoff:'同时有收益或潜在代价，需根据实际战况决定。',avoid:'会扩大关键阵容缺口，不宜作为默认换人。',unknown:'已识别信息不足，不给强制换人结论。',hold:'未发现值得强制换人的阵容改善。'})[kind]};
 }
 /* 按需要解决的战术目标挑选不同方向，不把前三名当成三个相似高分英雄。
@@ -297,8 +334,9 @@ const DIRECTION={
  sustain:['antiheal','sustain'],
  healing:['mainHeal','remoteHeal','closeHeal']
 };
-const DIRECTION_CN={personal:'规避当前英雄的不利对位与叠加风险',air:'处理空中压力',protection:'保护后排与反突进',pressure:'处理远程枪线与有效射程',engage:'切入、高台和转点',mitigation:'应对敌方防御机制',sustain:'处理禁疗与敌方续航',healing:'补齐我方治疗覆盖'};
-const directionOf=key=>key.startsWith('personal:')?'personal':Object.keys(DIRECTION).find(dir=>DIRECTION[dir].includes(key));
+const DIRECTION_CN={personal:'规避当前英雄的不利对位与叠加风险',enemyAir:'利用敌方对空缺口',enemyBackline:'利用敌方保护缺口',enemyRange:'利用敌方枪线弱点',enemyDefense:'利用敌方防御应对缺口',enemySustain:'利用敌方续航应对缺口',air:'处理空中压力',protection:'保护后排与反突进',pressure:'处理远程枪线与有效射程',engage:'切入、高台和转点',mitigation:'应对敌方防御机制',sustain:'处理禁疗与敌方续航',healing:'补齐我方治疗覆盖'};
+const EXPLOIT_DIR={air:'enemyAir',peel:'enemyBackline',approach:'enemyRange',longLane:'enemyRange',barrier:'enemyDefense',intercept:'enemyDefense',rush:'enemyBackline',sustain:'enemySustain'};
+const directionOf=key=>key.startsWith('personal:')?'personal':key.startsWith('exploit:')?EXPLOIT_DIR[key.split(':')[1]]:Object.keys(DIRECTION).find(dir=>DIRECTION[dir].includes(key));
 function diverseDirections(rows,limit=3){
  const acceptableTradeoff=r=>r.kind==='tradeoff'&&r.improved.some(x=>x.priority!=='contextual')&&!r.lost.some(x=>x.priority==='critical');
  const active=rows.filter(r=>r.kind==='candidate'||r.kind==='conditional'||acceptableTradeoff(r));
