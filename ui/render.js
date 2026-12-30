@@ -356,6 +356,7 @@ function rankPickerHtml(){
     + `<label>段位 <select data-rank="lo">${opt(r ? r[0] : '', [['', '全部'], ...ranks])}</select></label>`
     + (r ? `<label>~ <select data-rank="hi">${opt(r[1], ranks)}</select></label>` : '')
     + (D.rankActive() ? '<span class="small muted">统计权重 '+Number((D.rankCounterWeight()*100).toFixed(1))+'% · 非分段位实测</span>' : '')
+    + (D.rankActive() && r[1]>=7 ? '<span class="small warn">宗师数据样本不足（对位统计）</span>' : '')
     + (r && D.is6() ? '<span class="small warn">6v6 没有分段位数据，按全段位算</span>' : '') + `</span>`;
 }
 /** 段位选择变了：lo 选「全部」就清掉；hi 比 lo 低时两个对调 */
