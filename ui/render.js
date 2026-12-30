@@ -55,6 +55,7 @@ function counterTip(e){
   if(!e) return '';
   return '原始统计指数 '+fmt(e.raw)+'，统计贡献 '+fmt(e.score)+'（非胜率）'
     + ' · '+e.mode
+    + (D.rankActive() ? ' · '+D.rankAdjustmentText() : '')
     + (e.duel==null?'':' · 我方英雄占互相击杀 '+e.duel+'%')
     + (e.peer==null?'':' · 同职业对该对手的互杀占比中位数 '+e.peer+'%')
     + (e.team==null?'':' · 敌方同场死亡占比 '+e.team+'%')
@@ -79,7 +80,8 @@ function reasonChips(r, maxEach=99){
   const out = [];
   if(r.mapOpening) out.push('<span class="chip good">'+(r.confirmed?'双重支持':'仅统计')+' · 本图胜率 +'+r.mb.toFixed(1)+' 个百分点</span>');
   else if(r.mb) out.push(`<span class="chip map ${r.mb<0?'neg':''}" title="这个英雄在本图的胜率比它平时${r.mb>0?'高':'低'} ${Math.abs(r.mb).toFixed(1)} 个百分点（已按场次打折），辅助原值 ${fmt(r.mb*D.MAP_W)}">本图胜率 ${fmt(r.mb)}%</span>`);
-  if(Math.abs(r.tb) >= 1.5) out.push(`<span class="chip ${r.tb>0?'good':'bad'}" title="这个英雄当前版本的整体胜率 ${r.st.wr.toFixed(1)}%，比 50% ${r.tb>0?'高':'低'} ${Math.abs(r.tb).toFixed(1)} 个百分点，辅助原值 ${fmt(r.tb*R.TIER_W)}">版本${r.tb>0?'强势':'弱势'} ${fmt(r.tb)}%</span>`);
+  if(r.rankAdjusted && r.st) out.push(`<span class="chip ${r.rankBoost>0?'good':r.rankBoost<0?'bad':''}" title="暴雪官网所选段位的英雄整体胜率 ${r.st.wr.toFixed(1)}%，不是对位胜率；按每个百分点 0.1 分、最多 ±0.25 分，英雄只计一次">段位适配 ${r.rankBoost>0?'+':''}${r.rankBoost.toFixed(2)}</span>`);
+  else if(!r.rankAdjusted && Math.abs(r.tb) >= 1.5) out.push(`<span class="chip ${r.tb>0?'good':'bad'}" title="这个英雄当前版本的整体胜率 ${r.st.wr.toFixed(1)}%，比 50% ${r.tb>0?'高':'低'} ${Math.abs(r.tb).toFixed(1)} 个百分点，辅助原值 ${fmt(r.tb*R.TIER_W)}">版本${r.tb>0?'强势':'弱势'} ${fmt(r.tb)}%</span>`);
   if(Math.abs(r.se) >= 0.3 && r.sm >= 0){
     const m = D.heroStyle(r.h.id), i = m.indexOf(Math.max(...m));
     out.push(`<span class="chip ${r.se>0?'good':'bad'}" title="按阵容风格的猜拳关系（消耗克推进、推进克突进、突进克消耗），这个英雄偏${D.STYLE_CN[i]}，对面偏${D.STYLE_CN[r.sm]}，辅助原值 ${fmt(r.se*R.STYLE_W)}">${r.se>0?'风格克':'风格被克'} · 对面${D.STYLE_SHORT[r.sm]}</span>`);
@@ -277,7 +279,7 @@ const PREFS = [
   ['poolOnly', '只看我的英雄池', '推荐和换人建议只在你的英雄池里挑，池为空时不会推荐其他英雄'],
   ['famOn', '参考我的熟练度', '按常用程度计算辅助原值，最常玩的 +4 分，玩得少的按比例少加；手动加入英雄池、还没记录的 +2.4'],
   ['synOn', '参考队友搭配', '辅助项按队友搭配计算，两个英雄同队时比各自平时多赢的百分点 × 1.5（Counterwatch 搭档统计）', ()=>!D.hasSyn()],
-  ['tierOn', '参考版本强度', '辅助项参考版本强度，整体胜率比 50% 高 / 低的百分点 × 1（默认 Counterwatch 梯队榜、全段位；选了段位就用暴雪官网这个段位的胜率）', ()=>!D.hasStats()],
+  ['tierOn', '参考版本强度', '辅助项参考英雄整体胜率（默认全段位）。5v5 选段位且已识别对手后，暴雪官网所选段位胜率每偏离 50% 一个百分点计 0.1 分，最多 ±0.25 分；开局保留原有排序。', ()=>!D.hasStats()],
   ['styleOn', '参考阵容风格', '对面阵容明显偏远程消耗 / 抱团推进 / 突进时，克它的风格加分、被它克的减分（最多 ±2 分，经验分）'],
   ['openOn', '开局推荐', '还没识别出任何敌人时，不看克制，按地图胜率、和队友的搭配、和队友打法合不合来推荐'],
 ];
@@ -345,15 +347,15 @@ function histStatHtml(word='网页'){
     : `还没有记录：${word === '网页' ? '粘贴记分板截图' : '游戏里按 Tab+I 截图'}、${word}认出「我」那一行（或者你手动标「我」）后，就会开始记。`;
 }
 
-/* ---------- 段位区间选择（网页顶栏、桌面版本局页共用）：只影响版本强度，克制关系是全段位的 ---------- */
+/* ---------- 段位区间选择（网页顶栏、桌面版本局页共用）：版本强度分段位；对位采用全段位统计的经验权重 ---------- */
 function rankPickerHtml(){
   if(!D.hasRank()) return '';
   const r = D.rankRange(), opt = (sel, list) => list.map(([v, t])=>`<option value="${v}"${String(sel)===String(v)?' selected':''}>${t}</option>`).join('');
   const ranks = D.RANK_CN.map((t,i)=>[i, t]);
-  return `<span class="rankpick" title="选段位后，版本强度（胜率、S/A/B 梯队）改用暴雪官网这个段位的数据（竞技职责排位）；对位统计按全段位计算。6v6 没有分段位数据">`
+  return `<span class="rankpick" title="5v5 选段位后，英雄强度用暴雪官网统计；全段位对位统计按青铜–白金 100%、翡翠–钻石 75%、大师–宗师 50% 的经验权重调整。跨段位取平均，不是实测分段位对位；6v6 保持全段位">`
     + `<label>段位 <select data-rank="lo">${opt(r ? r[0] : '', [['', '全部'], ...ranks])}</select></label>`
     + (r ? `<label>~ <select data-rank="hi">${opt(r[1], ranks)}</select></label>` : '')
-    + (r && r[1]>=7 ? '<span class="small warn">宗师数据样本不足</span>' : '')
+    + (D.rankActive() ? '<span class="small muted">统计权重 '+Number((D.rankCounterWeight()*100).toFixed(1))+'% · 非分段位实测</span>' : '')
     + (r && D.is6() ? '<span class="small warn">6v6 没有分段位数据，按全段位算</span>' : '') + `</span>`;
 }
 /** 段位选择变了：lo 选「全部」就清掉；hi 比 lo 低时两个对调 */

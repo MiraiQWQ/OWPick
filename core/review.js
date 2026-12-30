@@ -309,17 +309,18 @@
     const mechanic=base?0:rule;
     const primary=base+mechanic;
     const limit=primary ? .25 : ev?.duel!=null ? .8 : Infinity;
-    const stat=ev && (primary || Math.abs(ev.score)>=neutralBelow)
+    const statBase=ev && (primary || Math.abs(ev.score)>=neutralBelow)
       ? Math.max(-limit,Math.min(limit,ev.score)) : 0;
+    const statWeight=D.rankCounterWeight(), stat=statBase*statWeight;
     // 半分边界按绝对值取整，否则正反两侧可能相差 0.01。
     const value=primary+stat;
     const score=ev || primary ? (Math.sign(value)*Math.round(Math.abs(value)*100)/100 || 0) : null;
     const corroborated=rule>0 || (ev?.kind==='duel' && ev.score>=.5);
-    const clear=score>=1.5 && review?.tier>=2 && rule>=0 &&
+    const clear=score>=1.5 && primary+statBase>=1.5 && review?.tier>=2 && rule>=0 &&
       (review.state==='good'||(review.state==='singleGood' && corroborated));
     const strength=review?.tier===3?'明显硬克':review?.tier===2?'较强克制':
       primary?'轻微优势':review?.state==='split'?'两站分歧':'无明确克制';
-    return {ev,me,review,mechanic,experience:base,stat,score,clear,strength};
+    return {ev,me,review,mechanic,experience:base,statBase,statWeight,stat,score,clear,strength};
   }
   window.OW.review = {date,status,assess,pair,mapConfirmed};
 })();

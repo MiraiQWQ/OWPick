@@ -297,13 +297,20 @@ test('段位：默认全部 → 用 Counterwatch 全段位；选了段位 → �
   near(D.heroStat('d1').wr, 51, '选回全部');
 });
 
-test('段位：只换版本强度，克制分不变；6v6 没有分段位数据，按全段位算', () => {
+test('段位：青铜维持统计权重，钻石和宗师降权；6v6 没有分段位数据', () => {
   const {R, D, cfg, setLineup} = setup({cfg: {tierOn: true}, data: {...RANK_DATA, counter: [['d1', 'd4', 2]]}});
   setLineup({ally: [], enemy: ['d4']});
   const all = R.evalHero('d1', R.recCtx());
   D.setRank(0);
   const bronze = R.evalHero('d1', R.recCtx());
-  near(bronze.counter, all.counter, '克制分和段位无关');
+  near(bronze.counter, all.counter, '青铜统计权重100%');
+  near(bronze.rankBoost, .25);
+  near(bronze.contextScore, .25, '版本强度只加一次，不重复计入辅助原值');
+  D.setRank(5);
+  near(R.evalHero('d1', R.recCtx()).counter, all.counter*.75);
+  D.setRank(7);
+  near(R.evalHero('d1', R.recCtx()).counter, all.counter*.5);
+  near(D.rankCounterWeight(), .5);
   near(bronze.tb, 2.5, '强度分换成青铜的 52.5 − 50');
   near(all.tb, 1);
   cfg.slots = 6;

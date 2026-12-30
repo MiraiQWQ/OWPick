@@ -270,6 +270,16 @@ function rankRange(){
 function rankText(){ const r = rankRange(); return !r ? '' : r[0] === r[1] ? RANK_CN[r[0]] : `${RANK_CN[r[0]]} ~ ${RANK_CN[r[1]]}`; }
 /** 现在版本强度是不是用分段位的（选了段位、5v5） */
 const rankActive = () => !!rankRange() && !is6();
+// 段位适配是 OWPick 经验权重，不是各段位的实测对位。跨档等权平均；6v6/全部段位不变。
+function rankCounterWeight(){
+  if(!rankActive()) return 1;
+  const [lo,hi]=rankRange(), weights=[1,1,1,1,.75,.75,.5,.5];
+  return weights.slice(lo,hi+1).reduce((s,w)=>s+w,0)/(hi-lo+1);
+}
+function rankAdjustmentText(){
+  if(!rankActive()) return '';
+  return rankText()+' · 全段位对位统计 ×'+Number((rankCounterWeight()*100).toFixed(1))+'%（经验修正，非分段位实测）';
+}
 /** 改段位区间：lo = null 为全部 */
 function setRank(lo, hi){ cfg.rankLo = lo == null ? null : +lo; cfg.rankHi = lo == null ? null : (hi == null ? +lo : +hi); rankCache = null; OW.util.saveCfg(); emit('prefs', 'rank'); }
 function rankStat(id){
@@ -596,14 +606,14 @@ const heroPerks = id => (DATA.info && DATA.info[id] && DATA.info[id].pk) || LOCA
 function footText(){
   return `对位优先参考 CounterPickGG 与 OW Counters，再看技能机制。实战统计来自 ${DATA.source||'本地数据'}，仅作补充。团战关联不计入克制分。`
     + (has6() ? ' 5v5 和 6v6 各用各自的克制表（6v6 样本不够的组合用 5v5 的）。' : ' 6v6 暂时用的是 5v5 的克制表。')
-    + (STATS ? (rankActive() ? ` 版本强度来自暴雪官网英雄统计（${rankText()}），克制关系仍是全段位的。` : ' 版本强度来自 Counterwatch 梯队榜。') + '阵容风格是经验分。' : '') + (DATA.estimated&&DATA.estimated.length ? ` ${DATA.estimated.map(id=>H[id]?.cn).join('、')} 的样本还不够，用的是按技能估算的值。` : '');
+    + (STATS ? (rankActive() ? ` 版本强度来自暴雪官网英雄统计（${rankText()}），对位仍来自全段位统计，按所选段位经验降权（非分段位实测）。` : ' 版本强度来自 Counterwatch 梯队榜。') + '阵容风格是经验分。' : '') + (DATA.estimated&&DATA.estimated.length ? ` ${DATA.estimated.map(id=>H[id]?.cn).join('、')} 的样本还不够，用的是按技能估算的值。` : '');
 }
 
 OW.data = {
   get DATA(){ return DATA; }, HEROES, H, IDX, useData, initData, badge, badgeText, get status(){ return dataStatus; },
   OLD_DAYS, dataTime, dataDay, dataAge, datasetInfo, compareFreshness, nextRun, fetchFirst, localFresh, loadRemoteIfStale,
   makeTable, tget, is6, has6, M, counterEvidence, recM, mechanicalEvidence, MECHANIC_CAP, MECHANIC_REVIEW, S, hasSyn, hasStats, heroStat, statMode, statSrc,
-  RANK_CN, TIER_CUT, tierOf, hasRank, rankRange, rankText, rankActive, setRank, rankStat,
+  RANK_CN, TIER_CUT, tierOf, hasRank, rankRange, rankText, rankActive, rankCounterWeight, rankAdjustmentText, setRank, rankStat,
   COMPS, STYLE_CN, STYLE_SHORT, SUB_STYLE, heroStyle, teamStyle, BEATS, beatenBy, styleEdge, DUOS, duoType, duo,
   addRosterHero, loadRemoteData, checkRoster,
   MAP_W, MODE_CN, ARCH_CN, SUB_CN, mapList, curMap, mapActive, mapBonus, setMap, mapHint,

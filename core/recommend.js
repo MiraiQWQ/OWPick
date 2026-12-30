@@ -113,7 +113,7 @@ function rankAdvice(rows){
       if(r.state==='singleGood' && row.targets.includes(enemy)) singles.push(pair);
     }
   }
-  return {notice:'优先参考两站经验与技能机制，全段位统计仅作补充。',tips,singles,disagreements};
+  return {notice:D.is6()?'6v6 无分段位数据，优先参考两站经验与技能机制。':D.rankAdjustmentText()+'；优先参考两站经验与技能机制。',tips,singles,disagreements};
 }
 const M=(a,b)=>OW.review.pair(a,b).score;
 function evalHero(id, ctx){
@@ -126,7 +126,7 @@ function evalHero(id, ctx){
       targets.push(e);
       strengths[e]=pair.strength+(review?.effect?' · '+review.effect:'');
     }
-    if(ev){ counter+=stat*w; statKnown++; parts.push([e,stat]); partEvidence[e]={...ev,score:stat}; }
+    if(ev){ counter+=stat*w; statKnown++; parts.push([e,stat]); partEvidence[e]={...ev,score:stat,statBase:pair.statBase,statWeight:pair.statWeight}; }
     if(me){ mechanics.push([e,me]); mechanic+=pair.mechanic*w; }
     if(review){ reviews[e]=review; experience+=pair.experience*w; }
     if(pair.score!=null) known++;
@@ -145,14 +145,16 @@ function evalHero(id, ctx){
   const ah = ctx.aStyle && ctx.aStyle.main >= 0 ? heroStyle(id) : null, af = ah ? styleFit(ah, ctx.aStyle.v) : 0;
   if(ctx.opening) known = 1;
   const matchupScore=counter+mechanic+experience;
-  const contextRaw=mb*MAP_W + sy*SYN_W + tb*TIER_W + se*STYLE_W + fb + db*DUO_W + af*FIT_W;
+  const rankAdjusted=D.rankActive() && !ctx.opening && !!ctx.enemies.length;
+  const rankBoost=rankAdjusted && st ? Math.max(-.25,Math.min(.25,tb*.1)) : 0;
+  const contextRaw=mb*MAP_W + sy*SYN_W + (rankAdjusted?0:tb*TIER_W) + se*STYLE_W + fb + db*DUO_W + af*FIT_W;
   // 有对手时，辅助项只能微调排序。即使两边取极值，也不能抹平一分对位差。
   const confirmed=ctx.mapOpening && mb>=OPEN_MAP_MIN && OW.review.mapConfirmed(curMap().id,id);
   const extra=contextRaw-mb*MAP_W;
   // 地图提升每档相差 0.1 个百分点。非地图因素只用于同档排序。
   const contextScore=ctx.mapOpening ? mb*MAP_W + .1*extra/(3+Math.abs(extra))
-    : ctx.opening ? contextRaw : .45*contextRaw/(3+Math.abs(contextRaw));
-  return {h:H[id], mapOpening:ctx.mapOpening, confirmed, targets, strengths, matchupScore, contextScore, contextRaw, reviews, experience, score: matchupScore+contextScore, counter, known, statKnown, mechanic, mechanics, parts, partEvidence, mb, sy, syn, tb, se, st, fb, duo, db, af,
+    : ctx.opening ? contextRaw : rankAdjusted ? rankBoost+.2*contextRaw/(3+Math.abs(contextRaw)) : .45*contextRaw/(3+Math.abs(contextRaw));
+  return {h:H[id], mapOpening:ctx.mapOpening, confirmed, targets, strengths, matchupScore, contextScore, contextRaw, rankAdjusted, rankBoost, reviews, experience, score: matchupScore+contextScore, counter, known, statKnown, mechanic, mechanics, parts, partEvidence, mb, sy, syn, tb, se, st, fb, duo, db, af,
     sm: hs ? ctx.eStyle.main : -1, am: ah ? ctx.aStyle.main : -1};
 }
 /** 主界面与悬浮窗共用候选选择。标出自己时优先遵守实际可选职责、永不推荐队友正在用的英雄；
@@ -201,7 +203,7 @@ function recSubText(res){
   if(res.ctx?.mapOpening) return '开局推荐 · '+curMap().cn+' · 双重支持优先（提升 ≥1 个百分点），仅统计需 ≥2 个百分点' + personalText + (cfg.poolOnly ? ' · 只看英雄池' : '');
   if(res.ctx && res.ctx.opening) return `开局推荐：${openingText(res.ctx.opening)}，先按地图和队友挑，不看克制` + useMapText() + (cfg.poolOnly ? ' · 只看英雄池' : '') + personalText
     + (res.lack.length ? ` · ${state.me>=0 ? '除你以外还缺' : '我方还缺'} ${res.lack.join('、')}` : '');
-  return `仅列明显克制 · 对面 ${res.enemies.length} 人` + (res.enemies.some(e=>H[e].role==='tank') ? ` · 对面坦克 ×${tankW()}` : '') + useMapText() + (cfg.poolOnly ? ' · 只看英雄池' : '') + personalText
+  return `仅列明显克制 · 对面 ${res.enemies.length} 人` + (D.rankActive()?' · '+D.rankAdjustmentText():'') + (res.enemies.some(e=>H[e].role==='tank') ? ` · 对面坦克 ×${tankW()}` : '') + useMapText() + (cfg.poolOnly ? ' · 只看英雄池' : '') + personalText
     + (res.lack.length ? ` · ${state.me>=0 ? '除你以外还缺' : '我方还缺'} ${res.lack.join('、')}` : '');
 }
 const useMapText = () => mapActive() ? ` · ${curMap().cn}` : '';
@@ -400,7 +402,7 @@ function deskSummary(n=3){
         .sort((a,b)=>Math.abs(r.partEvidence[b[0]].raw)-Math.abs(r.partEvidence[a[0]].raw)).slice(0,1).map(p=>H[p[0]].cn),
       mechanics: r.mechanics.filter(p=>!p[1].stale).sort((a,b)=>Math.abs(b[1].score)-Math.abs(a[1].score)).slice(0,2)
         .map(([e,m])=>({cn:H[e].cn, positive:m.direction>0, kind:m.kind, reason:m.reason, reviewed:m.reviewed})),
-      experience:r.experience,
+      experience:r.experience, rankBoost:r.rankAdjusted?r.rankBoost:null,
       sources:Object.entries(r.reviews).filter(([,v])=>v.tier>=2).map(([e,v])=>v.label+' '+(v.score>0?'优 ':'劣 ')+H[e].cn),
       mechanicOnly: !r.statKnown && !r.experience && !!r.mechanics.some(p=>!p[1].stale),
       map: r.mb ? +r.mb.toFixed(1) : 0,
@@ -437,7 +439,7 @@ function deskSummary(n=3){
     mapOpening:ctx.mapOpening, opening: ctx.opening ? openingText(ctx.opening) : '', waitingForEnemy:ctx.waitingForEnemy,
     enemies: ctx.enemies.map(e=>({cn:H[e].cn, role:H[e].role})),
     me: mine ? {cn:H[mine].cn, role:H[mine].role, perks: perkBrief(mine)} : null,
-    roleCn: rolesCn(roles), prePickRole:personal ? roles[0] : '', usePool, poolEmpty, picks, swap, impact:swapImpact(), rankAdvice:ctx.opening ? null : rankAdvice(rows.slice(0,n)),
+    roleCn: rolesCn(roles), prePickRole:personal ? roles[0] : '', usePool, poolEmpty, picks, swap, impact:swapImpact(), rankAdvice:ctx.opening ? null : rankAdvice(rows.slice(0,n)), rankAdjustment:ctx.opening?'':D.rankAdjustmentText(),
     focus: focus && {cn:focus.cn, hits:focus.hits},
     check: state.ally.concat(state.enemy).filter(OW.session.needsCheck).length,
     famN: Hs.famStats().n,
