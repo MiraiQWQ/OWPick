@@ -200,7 +200,7 @@ function recRowsHtml(res, limit=8){
       <div><span class="hname" data-hero="${id}" title="查看简介">${esc(r.h.cn)}</span> <span class="small muted">${ROLE_CN[r.h.role]}</span>${tierTag(id)}${est}${id===res.mine?'<span class="tag cur">你在用</span>':''}${poolTag(id, r.fb)}${recentTag(id)}${res.needs ? (res.needs[r.h.role]>0 ? '<span class="tag need">补位</span>' : '<span class="tag full">'+ROLE_CN[r.h.role]+'已满</span>') : ''}</div>
       <div class="score ${r.score>=0?'pos':'neg'}">${fmt(r.score)}</div>
       <div class="chips">${reasonChips(r)}</div>${perkLine(id)}</div>`;
-  }).join('') || `<p class="muted">${Hs.poolOn() ? '英雄池里没有这个位置的英雄，点「英雄池」添加，或者取消「只看我的英雄池」。' : '这个位置没有可推荐的英雄。'}</p>`) + fitHtml;
+  }).join('') || `<p class="muted">${fits.length?'暂无明确克制，查看下方阵容适配。':Hs.poolOn() ? '英雄池里没有这个位置的英雄，点「英雄池」添加，或者取消「只看我的英雄池」。' : '这个位置没有可推荐的英雄。'}</p>`) + fitHtml;
 }
 /** 逐个应对 */
 function threatsHtml(t){

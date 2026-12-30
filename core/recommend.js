@@ -230,7 +230,7 @@ function recSubText(res){
   if(res.ctx?.mapOpening) return '开局推荐 · '+curMap().cn+' · 双重支持优先（提升 ≥1 个百分点），仅统计需 ≥2 个百分点' + personalText + (cfg.poolOnly ? ' · 只看英雄池' : '');
   if(res.ctx && res.ctx.opening) return `开局推荐：${openingText(res.ctx.opening)}，先按地图和队友挑，不看克制` + useMapText() + (cfg.poolOnly ? ' · 只看英雄池' : '') + personalText
     + (res.lack.length ? ` · ${state.me>=0 ? '除你以外还缺' : '我方还缺'} ${res.lack.join('、')}` : '');
-  return `仅列明显克制 · 对面 ${res.enemies.length} 人` + (D.rankActive()?' · '+D.rankAdjustmentText():'') + (res.enemies.some(e=>H[e].role==='tank') ? ` · 对面坦克 ×${tankW()}` : '') + useMapText() + (cfg.poolOnly ? ' · 只看英雄池' : '') + personalText
+  return `明确克制与阵容适配分列 · 对面 ${res.enemies.length} 人` + (D.rankActive()?' · '+D.rankAdjustmentText():'') + (res.enemies.some(e=>H[e].role==='tank') ? ` · 对面坦克 ×${tankW()}` : '') + useMapText() + (cfg.poolOnly ? ' · 只看英雄池' : '') + personalText
     + (res.lack.length ? ` · ${state.me>=0 ? '除你以外还缺' : '我方还缺'} ${res.lack.join('、')}` : '');
 }
 const useMapText = () => mapActive() ? ` · ${curMap().cn}` : '';

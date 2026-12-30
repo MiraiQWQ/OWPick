@@ -31,6 +31,10 @@ test('阵容适配独立于明确克制；高分但低覆盖不抢首选',()=>{
   const p=R.swapPlan(R.recCtx());
   assert.equal(p.best.h.id,'pharah');assert.equal(p.bestType,'fit');
   assert.match(R.deskSummary(3).swap.text,/阵容适配.*非明确克制/);
+  OW.cfg.pool=['ashe','pharah'];
+  const onlyFit=R.recList();assert.equal(onlyFit.rows.length,0);
+  assert.match(OW.ui.recRowsHtml(onlyFit),/阵容适配/);
+  assert.doesNotMatch(OW.ui.recRowsHtml(onlyFit),/这个位置没有可推荐的英雄|英雄池里没有这个位置/);
 });
 test('严格英雄池可提示缓解劣势，但只有双方有方向的共同证据才算改善',()=>{
   const e=env(['ashe','soldier-76']),{OW,setLineup}=e,R=OW.recommend;
