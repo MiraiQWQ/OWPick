@@ -12,7 +12,7 @@ const reliableAux={ana:['antiAir'],baptiste:['antiAir'],illari:['antiAir'],sojou
 // 自体恢复依赖与一般治疗需求分开：敌方禁疗对前者的影响尤其直接。
 const recoveryReliance={roadhog:'high',mauga:'high',reaper:'high','junker-queen':'secondary',moira:'secondary'};
 // 事实型自保机制：屏障/格挡、短时间护盾、抗控或脱离方式不同，不能自动补偿所有敌方压力。
-const SELF_DEFENSE={dva:['intercept','escape'],zarya:['bubble'],orisa:['resistControl'],mauga:['resistControl'],ramattra:['barrier','stance'],reinhardt:['barrier'],sigma:['barrier','intercept'],winston:['barrier','escape'],doomfist:['escape'],hazard:['escape'], 'wrecking-ball':['escape'], 'junker-queen':['temporaryHealth'],roadhog:['selfHeal'],tracer:['escape'],genji:['escape','intercept'],reaper:['briefInvuln','escape'],mei:['briefInvuln'],venture:['briefInvuln','escape'],anran:['briefInvuln','escape'],echo:['escape'],pharah:['escape'],sojourn:['escape'],freja:['escape'],moira:['briefInvuln','escape'],kiriko:['briefInvuln','escape'],lucio:['escape'], 'lifeweaver':['escape'],sombra:['escape'],wuyang:['escape'], 'jetpack-cat':['escape']};
+const SELF_DEFENSE={dva:['intercept','escape'],zarya:['bubble'],orisa:['resistControl'],mauga:['resistControl'],ramattra:['barrier','stance'],reinhardt:['barrier'],sigma:['barrier','intercept'],winston:['barrier','escape'],doomfist:['escape'],hazard:['escape'], 'wrecking-ball':['escape'], 'junker-queen':['temporaryHealth'],roadhog:['selfHeal'],tracer:['escape'],genji:['escape','intercept'],reaper:['briefInvuln','escape'],mei:['briefInvuln'],venture:['briefInvuln','escape'],anran:['briefInvuln','escape'],hudson:['escape'],shion:['escape'],echo:['escape'],pharah:['escape'],sojourn:['escape'],freja:['escape'],moira:['briefInvuln','escape'],kiriko:['briefInvuln','escape'],lucio:['escape'], 'lifeweaver':['escape'],sombra:['escape'],wuyang:['escape'], 'jetpack-cat':['escape']};
 // 基础攻击类型用于解释可拦截性，不等于英雄全部技能或实时伤害。
 const shot=new Set(split('ana ashe baptiste bastion cassidy emre freja hanzo hudson illari junkrat juno kiriko lifeweaver lucio mercy mizuki orisa pharah reaper roadhog shion sierra sojourn soldier-76 sombra torbjorn tracer widowmaker wuyang zenyatta wrecking-ball sigma doomfist dva hazard junker-queen jetpack-cat doctrine'));
 const nonshot=new Set(split('domina reinhardt winston zarya symmetra moira vendetta brigitte'));
@@ -23,10 +23,10 @@ const attackType=id=>shot.has(id)?'shot':nonshot.has(id)?'nonshot':mixed.has(id)
 const CONTACT_OVERRIDES=Object.freeze({
  dmon:{access:'team-push'},
  // 直接限制位移的短距手段，与单次命中/击退窗口区分。
- cassidy:{stop:'contact',escape:'limited'},brigitte:{stop:'contact',escape:'limited'},
- mei:{stop:'sustained',escape:'limited'},sigma:{stop:'window',denial:'window',escape:'limited'},
- ana:{stop:'window',escape:'limited'},roadhog:{stop:'window',escape:'limited'},
- orisa:{stop:'window',denial:'window',escape:'limited'},reinhardt:{stop:'window',escape:'limited'},
+ cassidy:{stop:'contact',stopEffect:'hinder',escape:'limited'},brigitte:{stop:'contact',stopEffect:'displace',escape:'limited'},
+ mei:{stop:'sustained',stopEffect:'slow',escape:'limited'},sigma:{stop:'window',stopEffect:'hard-control',denial:'window',escape:'limited'},
+ ana:{stop:'window',stopEffect:'hard-control',escape:'limited'},roadhog:{stop:'window',stopEffect:'displace',escape:'limited'},
+ orisa:{stop:'window',stopEffect:'displace',denial:'window',escape:'limited'},reinhardt:{stop:'window',stopEffect:'hard-control',escape:'limited'},
  dva:{denial:'repeatable',escape:'active'},genji:{denial:'window',escape:'active'},
  zarya:{denial:'none',escape:'limited'},winston:{escape:'active'},tracer:{escape:'active'},
  widowmaker:{escape:'limited'},hanzo:{escape:'limited'},ashe:{escape:'limited'},
@@ -42,7 +42,7 @@ function engagement(id,role,range,styles,threats,primary,assist,status){
  const air=t.includes('air');
  const access=air?'air-angle':activeDive?'active-dive':vertical&&role!=='support'?'highground':role==='support'&&(vertical||mobility)?'support-mobility':p.includes('approach')||engage?'team-push':'lane';
  const station=role==='tank'?(activeDive?'roaming-front':'front'):air?'air':role==='support'?'support':activeDive?'flank':s[0]==='rush'?'close-front':'lane';
- return Object.freeze({access,station,range,escape:mobility?'active':'limited',stop:'unknown',
+ return Object.freeze({access,station,range,escape:mobility?'active':'limited',stop:'unknown',stopEffect:'unknown',
   denial:p.includes('intercept')?'window':a.includes('intercept')?'window':'none',
   hasPressure:role!=='support'&&(p.some(k=>['burst','pressure','longPressure','area','beamBypass','engage','barrierBreak'].includes(k))||t.some(k=>['dive','beam','rush','air'].includes(k))),
   confidence:status==='provisional'?'provisional':'draft',...CONTACT_OVERRIDES[id]});
@@ -212,6 +212,18 @@ const FIELD_EVIDENCE=Object.freeze({
    "range",
    "基础权杖用于中距离伤害/治疗，队友无人机提供治疗和攻速。",
    "mechanic"
+  ],
+  [
+   "primaryWeapon",
+   "社区整理将权杖标为即时命中，但该字段仍有未核对标记；保留候选记载，不升级为已核实类型。",
+   "community-unconfirmed",
+   "https://ow.januspy.com/en/hero/doctrine/"
+  ],
+  [
+   "vertical",
+   "官方确认普通 Shrouded Momentum 是水平冲刺，灌注后才可飞行。",
+   "mechanic",
+   "https://overwatch.blizzard.com/en-us/heroes/doctrine/"
   ]
  ],
  "jetpack-cat": [
@@ -262,6 +274,18 @@ const FIELD_EVIDENCE=Object.freeze({
    "官方发布介绍强调高机动与近身交战；伞和烟幕也能为队友提供条件性保护。",
    "description",
    "https://overwatch.blizzard.com/en-us/news/24316571/crack-the-case-in-overwatch-season-6-chasing-shadows/"
+  ],
+  [
+   "primaryWeapon",
+   "社区高级信息面板整理显示四发同步手枪为即时命中，有距离衰减；官方说明确认四连发，不等于长枪线英雄。",
+   "community",
+   "https://ow.januspy.com/en/hero/hudson/"
+  ],
+  [
+   "control",
+   "近身冲撞带减速；伞阻挡伤害并击退；抓钩连接地形。",
+   "mechanic",
+   "https://overwatch.blizzard.com/en-us/heroes/hudson/"
   ]
  ],
  "shion": [
@@ -276,6 +300,12 @@ const FIELD_EVIDENCE=Object.freeze({
    "基础技能为 Kira Pistols、Execution、Joyride、Evade 与终极技能；主动位移和主要火力单独处理。",
    "ability-list",
    "https://overwatch.blizzard.com/en-us/heroes/shion/"
+  ],
+  [
+   "primaryWeapon",
+   "社区高级信息整理及官方发布的玩法介绍一致指向即时命中双枪；有效射程和对空仍另评。",
+   "community",
+   "https://ow.januspy.com/en/hero/shion/"
   ]
  ],
  "anran": [
@@ -283,6 +313,18 @@ const FIELD_EVIDENCE=Object.freeze({
    "engage",
    "有向前冲刺的攻击，也有短时躲伤并回复自身的近身攻击。",
    "mechanic"
+  ],
+  [
+   "primaryWeapon",
+   "朱雀扇主攻击发射火焰投射物，具有飞行时间。",
+   "mechanic",
+   "https://overwatch.blizzard.com/en-us/heroes/anran/"
+  ],
+  [
+   "control",
+   "11月正式服移除 Inferno Rush 击退，不能据此当可靠打断。",
+   "mechanic",
+   "https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/11/"
   ]
  ],
  "emre": [
@@ -290,6 +332,12 @@ const FIELD_EVIDENCE=Object.freeze({
    "attackType",
    "基础枪械为三连发。有效射程与稳定对空仍待核对。",
    "description"
+  ],
+  [
+   "primaryWeapon",
+   "开镜收紧散布并延长有效距离；社区资料将三连发武器归类为即时命中，需保留来源层级。",
+   "community",
+   "https://ow.januspy.com/en/hero/emre/"
   ]
  ],
  "zarya": [
@@ -623,12 +671,12 @@ const FIELD_EVIDENCE=Object.freeze({
 // Weapon delivery is separate from the hero's complete kit. A cooldown or ultimate never changes the normal weapon classification.
 // Values are OWPick classifications; unsupported precise falloff / velocity / cooldown numbers remain null.
 const WEAPON_CLASSES=Object.freeze({
- hitscan:split('ashe bastion baptiste cassidy dva illari junker-queen mauga juno reaper roadhog soldier-76 sombra tracer wrecking-ball widowmaker'),
- projectile:split('doomfist echo freja genji hanzo hazard junkrat orisa kiriko lifeweaver lucio mercy mizuki jetpack-cat pharah sigma sierra torbjorn venture wuyang zenyatta'),
+ hitscan:split('ashe bastion baptiste cassidy emre hudson shion dva illari junker-queen mauga juno reaper roadhog soldier-76 sombra tracer wrecking-ball widowmaker'),
+ projectile:split('anran doomfist echo freja genji hanzo hazard junkrat orisa kiriko lifeweaver lucio mercy mizuki jetpack-cat pharah sigma sierra torbjorn venture wuyang zenyatta'),
  beam:split('domina moira symmetra winston zarya'),
  melee:split('brigitte reinhardt vendetta'),
  dual:split('ana dmon mei ramattra sojourn'),
- unknown:split('anran doctrine emre hudson shion')
+ unknown:split('doctrine')
 });
 // Role and normal-weapon geometry drive actual attack availability, not just whether a hero owns a projectile skill.
 // 'mode' means a real alternate base weapon, 'window' is a temporary separate ability, not normal output.
@@ -699,7 +747,7 @@ function weaponProfile(id,range){
  const secondaryInterceptable=['hitscan','projectile'].includes(secondary)?'yes':['beam','melee'].includes(secondary)?'no':null;
  return Object.freeze({primary,secondary,activation:detail.activation||null,core,range,interceptable,secondaryInterceptable,
   precision:{falloffStart:null,falloffEnd:null,projectileSpeed:null},source:OFFICIAL_PAGES[id]||OFFICIAL_ROSTER,
-  status:'draft-classification',note:'攻击形态依据能力说明进行人工分类；无可靠数据的精确参数不填值。'});
+  reportedPrimary:id==='doctrine'?'hitscan':null,sourceConfidence:['emre','hudson','shion'].includes(id)?'community-corroborated':id==='doctrine'?'unconfirmed':id==='anran'?'official-description':'draft-classification',status:'draft-classification',note:'攻击形态依据能力说明进行人工分类；无可靠数据的精确参数不填值。'});
 }
 function healingProfile(id){
  const profile=HEAL_GEOMETRY[id];return profile?Object.freeze({...profile,limits:Object.freeze(profile.limits),source:OFFICIAL_PAGES[id],status:'draft-classification'}):null;
@@ -734,7 +782,7 @@ const rows=[
  ['wrecking-ball','破坏球','tank','close-mid','dive','dive burst control','engage vertical disrupt','front peel mobility burst','remoteSupport','抓钩和撞击创造空间；团队护盾有条件，不能取代持续正面掩护。'],
  ['zarya','查莉娅','tank','close','rush','beam sustain barrier','front beamBypass peel','pressure barrier approach','closeSupport','双屏障保护与蓄能，近距离光束克制拦截；依赖能量与有效距离。'],
  // 输出
- ['anran','安燃','damage','close','dive rush','dive rush burst','engage disrupt','area selfSave pressure','remoteSupport','火焰与短时无敌切入；缺少远程枪线，稳定作用距离需复核。','provisional'],
+ ['anran','安燃','damage','close','dive rush','dive rush burst','engage disrupt','area selfSave pressure','remoteSupport','主射是火焰投射物；短时无敌切入。十一月取消冲刺击退，不把冲刺当可靠打断。','provisional'],
  ['ashe','艾什','damage','long','poke','poke burst','antiAir longPressure','peel area burst vertical','peel remoteSupport','开镜枪线与对空可靠；短筒偏自保，遇贴身多角度切入需保护。'],
  ['bastion','堡垒','damage','mid','poke rush','poke burst','barrierBreak pressure','antiAir burst longPressure','peel closeSupport','高火力模式适合正面压制，机动受限；不能只靠一个爆发窗口。'],
  ['cassidy','卡西迪','damage','mid','poke rush','poke burst control','antiAir peel burst','pressure longPressure disrupt','peel','中距离直射和位移限制能反突；远距离衰减与高台机动是限制。'],
@@ -743,7 +791,7 @@ const rows=[
  ['freja','弗蕾娅','damage','mid-long','poke dive','poke burst','longPressure vertical burst','engage pressure area','remoteSupport','高速爆炸弩箭、疾冲和上升角度；并非持续飞行，远程压制依赖弹道命中。'],
  ['genji','源氏','damage','close-mid','dive','dive burst intercept','engage vertical burst','intercept approach peel selfSave','remoteSupport interceptReliance','位移与反弹帮助切入，只挡可反弹飞射物；光束、控制和离场路线是限制。'],
  ['hanzo','半藏','damage','long','poke','poke burst','longPressure burst','vertical barrierBreak area antiAir','peel','远距离箭矢、视野和高台有价值；弹道不等同稳定直射对空。'],
- ['hudson','哈德逊','damage','mid','dive rush','dive control','engage disrupt','peel cover mobility burst','remoteSupport','飞索、击退、伞和视野干扰，核心射程与可靠性仍需实战核对。','provisional'],
+ ['hudson','哈德逊','damage','close-mid','dive rush','dive control','engage disrupt','peel cover mobility burst vertical','remoteSupport','四发即时命中手枪偏近中距；抓钩连接地形、近身减速、伞阻挡与烟幕相互独立，垂直路线有条件。','provisional'],
  ['junkrat','狂鼠','damage','close-mid','rush poke','area burst control','area barrierBreak burst','peel disrupt vertical','closeSupport','爆炸物与陷阱压制狭窄区域和推进；对空和远距离直射不足。'],
  ['mei','美','damage','close-mid','rush','rush control area','peel area disrupt','barrier cover longPressure selfSave','closeSupport','减速、冰墙分割和自保；墙也可能阻断己方枪线或治疗。'],
  ['pharah','法老之鹰','damage','mid-long','poke dive','air poke area','vertical area longPressure','peel burst','remoteSupport cover','持续空中角度和火箭压地；对可靠直射敏感，非稳定对空手。'],
@@ -762,7 +810,7 @@ const rows=[
  ['ana','安娜','support','long','poke dive','antiheal control','remoteHeal mainHeal antiHeal','antiAir peel burstSave closeHeal','peel','远距单体主治疗；睡眠反突有条件，对空需在治疗任务允许时进行。'],
  ['baptiste','巴蒂斯特','support','mid-long','poke rush','poke','mainHeal closeHeal burstSave','antiAir remoteHeal cover vertical pressure','peel','范围治疗与维生装置；分散高空队友覆盖较难，救援装置有冷却可被打掉。'],
  ['brigitte','布丽吉塔','support','close','rush dive','control','peel closeHeal','remoteHeal front cover burstSave','closeSupport','击退和屏障保护，恢复包补远处队友；光环依赖命中及距离，不是远距主治疗。'],
- ['doctrine','血律','support','mid','poke dive','burst','burstHeal mobility','remoteHeal pressure','peel','用户复核：灌注左键以瞬间抬血与输出为主，不计稳定范围治疗；中距治疗覆盖仍待核对。','provisional'],
+ ['doctrine','血律','support','mid','poke dive','burst','burstHeal mobility','remoteHeal pressure vertical','peel','用户复核：灌注左键以瞬间抬血与输出为主，不计稳定范围治疗；中距治疗覆盖仍待核对；普通冲刺水平，只有灌注后才能飞行。','provisional'],
  ['illari','伊拉锐','support','mid-long','poke','poke burst','longPressure closeHeal','antiAir peel remoteHeal mainHeal','peel','充能远距火力与中距治疗光束/光塔；塔可被清除，覆盖依赖站位。'],
  ['jetpack-cat','飞天猫','support','mid','dive','airMobility airAssist control','vertical mobility','antiAir remoteHeal closeHeal peel burstSave','cover remoteSupport','用户复核：可视为半个空中输出，能有效限制法老之鹰，计可靠辅助对空；其余治疗覆盖仍待确认。','provisional'],
  ['juno','朱诺','support','mid','rush dive','poke','mainHeal remoteHeal speed','closeHeal vertical mobility burstSave','peel','远近中距治疗与环域加速；治疗/输出受视野和技能节奏限制。'],

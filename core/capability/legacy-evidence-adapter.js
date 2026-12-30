@@ -72,7 +72,7 @@ function evaluateCached(OW,opts={}){
 }
 function summary(result){
  if(!result||!['ok','empty'].includes(result.status))return null;
- return {decision:result.decision||'hold',text:result.text,blocked:(result.blocked||[]).map(x=>({heroName:x.heroName,enemies:x.risks.flatMap(r=>r.enemies)})),directions:(result.directions||[]).map(d=>({
+ return {decision:result.decision||'hold',text:result.text+(result.decision==='hold'&&result.current?.holdReasons?.length?' '+result.current.holdReasons.slice(0,2).join('；'):''),current:result.current,blocked:(result.blocked||[]).map(x=>({heroName:x.heroName,enemies:x.risks.flatMap(r=>r.enemies)})),directions:(result.directions||[]).map(d=>({
    title:d.title,heroName:d.heroName,kind:d.kind,gains:d.gains,costs:d.costs,remaining:d.remaining,
    matchups:d.matchups.map(m=>({name:m.name,marker:m.marker})),conditions:d.conditions
  }))};
