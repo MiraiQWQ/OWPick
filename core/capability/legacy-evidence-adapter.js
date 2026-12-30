@@ -57,12 +57,7 @@ function evaluateCurrent(OW,{map}={}){
  }))]));
  const currentEvidence=oldEvidence(OW,R.evalHero(current.id,ctx));
  const result=Engine.rankCandidates(ally,enemy,S.me,{mode:OW.cfg.slots,map:terrain.terrain,pool,evidence,statScore,mateEvidence,currentEvidence});
- // 当整队能力基本等价，原有引擎有可靠的同职责换人依据时，保留一个条件性对位优化方向。
- const oldId=legacyPlan?.best?.h?.id, oldRow=result.rows?.find(r=>r.candidate===oldId), ev=evidence[oldId];
- if(result.status==='ok'&&result.directions.length<3&&legacyPlan?.kind==='go'&&oldRow?.kind==='hold'&&oldRow.viability?.status==='clear'&&!oldRow.conditions.length&&!(oldRow.unresolvedCritical||[]).length&&ev?.kind==='supported'&&!ev.risks.length&&!result.directions.some(d=>d.hero===oldId)){
-  result.directions.push({direction:'matchup',title:'同功能的对位优化',priority:'important',hero:oldId,heroName:oldRow.candidateName,kind:'conditional',reason:['原有实测/经验对位支持换人'],gains:['保持整队功能，改善已核对的对位'],effects:[],abilityNote:oldRow.capabilityNote,matchups:oldRow.matchups,disadvantages:oldRow.matchups.filter(x=>x.negative.length).map(x=>({enemy:x.name,reasons:x.negative})),evidenceTargets:ev.targets.map(id=>OW.data.H[id]?.cn||id),costs:[],remaining:[],conditions:['旧版统计和经验只作同功能的条件性优化，不保证胜率。'],evidence:ev.kind,alternatives:[]});
-  if(result.decision==='hold'){result.decision='review';result.text='旧对位证据支持同功能的条件性优化，不强制换人。';}
- }
+ // 旧引擎保留排序证据和对照，不再在能力无改善时单独创造换人方向。
  return {...result,terrain,evidence,statScore,legacy:{version:'2.1.0',recommended:legacyPlan?.best?.h?.id||null,kind:legacyPlan?.kind||'none'}};
 }
 const cache=new WeakMap();

@@ -18,15 +18,387 @@ const shot=new Set(split('ana ashe baptiste bastion cassidy emre freja hanzo hud
 const nonshot=new Set(split('domina reinhardt winston zarya symmetra moira vendetta brigitte'));
 const mixed=new Set(split('dmon echo genji mei ramattra venture anran'));
 const attackType=id=>shot.has(id)?'shot':nonshot.has(id)?'nonshot':mixed.has(id)?'mixed':'unknown';
+// 交战能力只描述单个英雄的机制和使用条件；没有英雄对英雄的特例。
+// 主动接近、被动反击、持续覆盖、技能窗口分别建模。未审核字段不视作不存在。
+const CONTACT_OVERRIDES=Object.freeze({
+ // 直接限制位移的短距手段，与单次命中/击退窗口区分。
+ cassidy:{stop:'contact',escape:'limited'},brigitte:{stop:'contact',escape:'limited'},
+ mei:{stop:'sustained',escape:'limited'},sigma:{stop:'window',denial:'window',escape:'limited'},
+ ana:{stop:'window',escape:'limited'},roadhog:{stop:'window',escape:'limited'},
+ orisa:{stop:'window',denial:'window',escape:'limited'},reinhardt:{stop:'window',escape:'limited'},
+ dva:{denial:'repeatable',escape:'active'},genji:{denial:'window',escape:'active'},
+ zarya:{denial:'none',escape:'limited'},winston:{escape:'active'},tracer:{escape:'active'},
+ widowmaker:{escape:'limited'},hanzo:{escape:'limited'},ashe:{escape:'limited'},
+ // A support's ally-dependent movement does not imply autonomous offensive access.
+ mercy:{escape:'ally-dependent'},lifeweaver:{escape:'limited'},kiriko:{escape:'ally-dependent'},
+ lucio:{escape:'active',stop:'window'},moira:{escape:'active'},'jetpack-cat':{escape:'active'},
+ 'junker-queen':{stop:'window'},juno:{escape:'limited'},baptiste:{escape:'limited'}
+});
+function engagement(id,role,range,styles,threats,primary,assist,status){
+ const p=split(primary),a=split(assist),s=split(styles),t=split(threats),self=SELF_DEFENSE[id]||[];
+ const vertical=p.includes('vertical'),engage=p.includes('engage'),mobility=p.includes('mobility')||self.includes('escape');
+ const activeDive=role!=='support'&&s[0]==='dive'&&engage&&(vertical||mobility||self.includes('briefInvuln'));
+ const air=t.includes('air');
+ const access=air?'air-angle':activeDive?'active-dive':vertical&&role!=='support'?'highground':role==='support'&&(vertical||mobility)?'support-mobility':p.includes('approach')||engage?'team-push':'lane';
+ const station=role==='tank'?(activeDive?'roaming-front':'front'):air?'air':role==='support'?'support':activeDive?'flank':s[0]==='rush'?'close-front':'lane';
+ return Object.freeze({access,station,range,escape:mobility?'active':'limited',stop:'unknown',
+  denial:p.includes('intercept')?'window':a.includes('intercept')?'window':'none',
+  hasPressure:role!=='support'&&(p.some(k=>['burst','pressure','longPressure','area','beamBypass','engage','barrierBreak'].includes(k))||t.some(k=>['dive','beam','rush','air'].includes(k))),
+  confidence:status==='provisional'?'provisional':'draft',...CONTACT_OVERRIDES[id]});
+}
+
+// OWN DATABASE PROVENANCE: per-field evidence is not blanket verification of tactical judgments.
+const OFFICIAL_ROSTER='https://overwatch.blizzard.com/en-us/heroes/';
+const PATCH_SOURCE='https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/12/';
+const OFFICIAL_PAGES=Object.freeze({
+ "winston": "https://overwatch.blizzard.com/en-us/heroes/winston/",
+ "zarya": "https://overwatch.blizzard.com/en-us/heroes/zarya/",
+ "reinhardt": "https://overwatch.blizzard.com/en-us/heroes/Reinhardt/",
+ "orisa": "https://overwatch.blizzard.com/en-us/heroes/orisa/",
+ "hazard": "https://overwatch.blizzard.com/en-us/heroes/hazard/",
+ "wrecking-ball": "https://overwatch.blizzard.com/en-us/heroes/wrecking-ball/",
+ "doomfist": "https://overwatch.blizzard.com/en-us/heroes/doomfist/",
+ "sigma": "https://overwatch.blizzard.com/en-us/heroes/sigma/",
+ "ramattra": "https://overwatch.blizzard.com/en-us/heroes/ramattra/",
+ "junker-queen": "https://overwatch.blizzard.com/en-us/heroes/junker-queen/",
+ "roadhog": "https://overwatch.blizzard.com/en-gb/heroes/roadhog/",
+ "mauga": "https://overwatch.blizzard.com/en-us/heroes/mauga/",
+ "hanzo": "https://overwatch.blizzard.com/en-us/heroes/hanzo/",
+ "bastion": "https://overwatch.blizzard.com/en-us/heroes/bastion/",
+ "widowmaker": "https://overwatch.blizzard.com/en-us/Heroes/widowmaker/",
+ "ashe": "https://overwatch.blizzard.com/en-us/heroes/ashe/",
+ "echo": "https://overwatch.blizzard.com/en-us/heroes/echo/",
+ "tracer": "https://overwatch.blizzard.com/en-us/heroes/tracer/",
+ "pharah": "https://overwatch.blizzard.com/en-us/heroes/pharah/",
+ "soldier-76": "https://overwatch.blizzard.com/en-us/heroes/soldier-76/",
+ "torbjorn": "https://overwatch.blizzard.com/en-us/heroes/torbjorn/",
+ "junkrat": "https://overwatch.blizzard.com/en-us/heroes/junkrat/",
+ "mei": "https://overwatch.blizzard.com/en-us/heroes/mei/",
+ "symmetra": "https://overwatch.blizzard.com/en-us/heroes/symmetra/",
+ "freja": "https://overwatch.blizzard.com/en-us/heroes/freja/",
+ "reaper": "https://overwatch.blizzard.com/en-us/heroes/reaper/",
+ "venture": "https://overwatch.blizzard.com/en-us/heroes/venture/",
+ "sojourn": "https://overwatch.blizzard.com/en-us/heroes/sojourn/",
+ "emre": "https://overwatch.blizzard.com/en-us/heroes/emre/",
+ "anran": "https://overwatch.blizzard.com/en-us/heroes/anran/",
+ "genji": "https://overwatch.blizzard.com/en-us/heroes/genji/",
+ "vendetta": "https://overwatch.blizzard.com/en-us/heroes/vendetta/",
+ "illari": "https://overwatch.blizzard.com/en-us/heroes/illari/",
+ "juno": "https://overwatch.blizzard.com/en-us/heroes/juno/",
+ "brigitte": "https://overwatch.blizzard.com/en-us/heroes/brigitte/",
+ "baptiste": "https://overwatch.blizzard.com/en-gb/heroes/baptiste/",
+ "kiriko": "https://overwatch.blizzard.com/en-us/heroes/kiriko/",
+ "lucio": "https://overwatch.blizzard.com/en-us/heroes/lucio/",
+ "mercy": "https://overwatch.blizzard.com/en-us/heroes/mercy/",
+ "lifeweaver": "https://overwatch.blizzard.com/en-us/heroes/lifeweaver/",
+ "mizuki": "https://overwatch.blizzard.com/en-us/heroes/mizuki/",
+ "wuyang": "https://overwatch.blizzard.com/en-us/heroes/wuyang/",
+ "moira": "https://overwatch.blizzard.com/en-us/heroes/moira/",
+ "zenyatta": "https://overwatch.blizzard.com/en-us/heroes/zenyatta/",
+ "sierra": "https://overwatch.blizzard.com/en-us/heroes/sierra/",
+ "dmon": "https://overwatch.blizzard.com/en-us/heroes/dmon/",
+ "domina": "https://overwatch.blizzard.com/en-us/heroes/domina/",
+ "doctrine": "https://overwatch.blizzard.com/en-us/heroes/doctrine/",
+ "jetpack-cat": "https://overwatch.blizzard.com/en-us/heroes/jetpack-cat/",
+ "hudson": "https://overwatch.blizzard.com/en-us/heroes/hudson/",
+ "sombra": "https://overwatch.blizzard.com/en-us/heroes/sombra/",
+ "shion": "https://overwatch.blizzard.com/en-us/heroes/shion/",
+ "cassidy": "https://overwatch.blizzard.com/en-us/heroes/cassidy/",
+ "dva": "https://overwatch.blizzard.com/en-us/heroes/dva/",
+ "ana": "https://overwatch.blizzard.com/en-us/heroes/ana/"
+});
+const FIELD_EVIDENCE=Object.freeze({
+ "sigma": [
+  [
+   "intercept",
+   "动能吸收作用在正面飞射物；重力崩引是一次投射控制。",
+   "mechanic"
+  ],
+  [
+   "barrier",
+   "可投放和收回的实体屏障。",
+   "mechanic"
+  ]
+ ],
+ "dva": [
+  [
+   "intercept",
+   "矩阵拦截飞射物；推进器是独立位移机制。",
+   "mechanic"
+  ],
+  [
+   "engage",
+   "推进器可主动接近或转移空间。",
+   "mechanic"
+  ]
+ ],
+ "genji": [
+  [
+   "engage",
+   "突进位移可主动接近，反弹针对飞射物。",
+   "mechanic"
+  ]
+ ],
+ "cassidy": [
+  [
+   "peel",
+   "闪光弹可减速并封锁面前敌人的位移手段。",
+   "mechanic"
+  ]
+ ],
+ "ana": [
+  [
+   "antiHeal",
+   "生化手雷能阻止敌人恢复生命。",
+   "mechanic"
+  ],
+  [
+   "peel",
+   "睡眠镖需要命中目标，非持续反突。",
+   "mechanic"
+  ]
+ ],
+ "dmon": [
+  [
+   "barrier",
+   "正面能量屏障及展开时的前推攻击。",
+   "mechanic"
+  ],
+  [
+   "approach",
+   "推进器用于位移，另有可切换远近攻击的武器。",
+   "mechanic",
+   "https://overwatch.blizzard.com/en-us/news/24295381/reign-of-talon-season-4-heroes-of-busan-brings-out-the-best/"
+  ]
+ ],
+ "domina": [
+  [
+   "barrier",
+   "硬光屏障可封锁区域。",
+   "mechanic"
+  ],
+  [
+   "range",
+   "官方发布介绍定位远程 poke 坦克；实际有效射程待实测。",
+   "description",
+   "https://overwatch.blizzard.com/en-gb/news/24246206/"
+  ]
+ ],
+ "doctrine": [
+  [
+   "burstHeal",
+   "用户实战确认灌注左键以瞬间抬血、伤害为主，不是稳定范围治疗。",
+   "user"
+  ],
+  [
+   "range",
+   "基础权杖用于中距离伤害/治疗，队友无人机提供治疗和攻速。",
+   "mechanic"
+  ]
+ ],
+ "jetpack-cat": [
+  [
+   "antiAir",
+   "用户实战确认可辅助限制法老之鹰，半个空中输出。",
+   "user"
+  ],
+  [
+   "closeHeal",
+   "多数辅助功能受与队友的距离限制。",
+   "description",
+   "https://overwatch.blizzard.com/en-us/news/24265934/weekly-recall-jetpack-cat-the-purr-fect-storm/"
+  ]
+ ],
+ "sombra": [
+  [
+   "remoteHeal",
+   "用户实战确认当前支援版 Shift 和右键治疗距离不算远。",
+   "user"
+  ],
+  [
+   "role",
+   "官方已将其列为支援，可使队友恢复、干扰敌方和部署物。",
+   "mechanic"
+  ]
+ ],
+ "hudson": [
+  [
+   "cover",
+   "伞抵挡伤害并击退，抓钩连接地形进行接近；烟雾限制视野。",
+   "mechanic"
+  ]
+ ],
+ "shion": [
+  [
+   "engage",
+   "官方描述多段冲刺与近身持续压迫。",
+   "description",
+   "https://overwatch.blizzard.com/en-us/news/24271881/ride-in-with-claws-out-for-reign-of-talon-season-3-into-the-tigers-den/"
+  ]
+ ],
+ "anran": [
+  [
+   "engage",
+   "有向前冲刺的攻击，也有短时躲伤并回复自身的近身攻击。",
+   "mechanic"
+  ]
+ ],
+ "emre": [
+  [
+   "attackType",
+   "基础枪械为三连发。有效射程与稳定对空仍待核对。",
+   "description"
+  ]
+ ],
+ "zarya": [
+  [
+   "beamBypass",
+   "主要攻击是短程光束。",
+   "mechanic"
+  ]
+ ],
+ "reinhardt": [
+  [
+   "barrier",
+   "正面屏障与冲锋是不同功能。",
+   "mechanic"
+  ]
+ ],
+ "wrecking-ball": [
+  [
+   "mobility",
+   "球形态提供移动速度能力。",
+   "mechanic"
+  ]
+ ],
+ "junker-queen": [
+  [
+   "speed",
+   "怒吼为自身及队友提供临时生命和移动速度。",
+   "mechanic"
+  ]
+ ],
+ "mauga": [
+  [
+   "sustain",
+   "心脏超载提供减伤并让附近友军靠伤害自疗。",
+   "mechanic"
+  ]
+ ],
+ "ramattra": [
+  [
+   "area",
+   "漩涡在地面位置制造减速及向下牵引。",
+   "mechanic"
+  ]
+ ],
+ "mei": [
+  [
+   "area",
+   "主射短距离持续减速，不只依赖单次控制。",
+   "mechanic"
+  ]
+ ],
+ "symmetra": [
+  [
+   "beamBypass",
+   "主射为近程、可提高伤害的光束。",
+   "mechanic"
+  ]
+ ],
+ "widowmaker": [
+  [
+   "range",
+   "瞄准模式为远程狙击；抓钩可转移至高处。",
+   "mechanic"
+  ]
+ ],
+ "ashe": [
+  [
+   "range",
+   "开镜提高精度和单次伤害，降低射击节奏。",
+   "mechanic"
+  ]
+ ],
+ "venture": [
+  [
+   "engage",
+   "地上或地下冲刺可击退，钻地下时能躲避伤害。",
+   "mechanic"
+  ]
+ ],
+ "reaper": [
+  [
+   "selfSave",
+   "幽灵形态暂时免疫伤害，期间不能主动射击。",
+   "mechanic"
+  ]
+ ],
+ "junkrat": [
+  [
+   "attackType",
+   "基础攻击是可反弹的爆炸投射物。",
+   "mechanic"
+  ]
+ ],
+ "illari": [
+  [
+   "closeHeal",
+   "副射使用中距离消耗资源的治疗光束。",
+   "mechanic"
+  ]
+ ],
+ "juno": [
+  [
+   "speed",
+   "加速环提升经过其中队友的移动速度。",
+   "mechanic"
+  ]
+ ],
+ "kiriko": [
+  [
+   "remoteHeal",
+   "治疗符可跟随指定队友。",
+   "mechanic"
+  ]
+ ],
+ "mercy": [
+  [
+   "boost",
+   "可提升当前连接队友的伤害。",
+   "mechanic"
+  ]
+ ],
+ "moira": [
+  [
+   "closeHeal",
+   "主射面向前方可同时治疗多名队友。",
+   "mechanic"
+  ]
+ ],
+ "zenyatta": [
+  [
+   "antiSustain",
+   "易伤珠提高指定敌方承受的伤害。",
+   "mechanic"
+  ]
+ ]
+});
+function provenance(id){
+ return Object.freeze({roster:OFFICIAL_ROSTER,officialPage:OFFICIAL_PAGES[id]||null,patchReference:PATCH_SOURCE,auditDate:'2026-12-30',
+  fieldEvidence:Object.freeze((FIELD_EVIDENCE[id]||[]).map(([field,claim,type,url])=>Object.freeze({field,claim,type,source:type==='user'?'user-confirmed':url||OFFICIAL_PAGES[id],checked:'2026-12-30'}))),
+  status:FIELD_EVIDENCE[id]?'partial-field-audit':'source-located',inference:'战术分类为 OWPick 自有推导，未宣称暴雪给出了克制结论。'});
+}
+
 const make=(id,cn,role,range,styles,threats,primary,assist,needs,note,status='draft')=>Object.freeze({
- id,cn,role,range,attackType:attackType(id),selfDefense:Object.freeze(SELF_DEFENSE[id]||[]),recoveryReliance:recoveryReliance[id]||'none',styles:Object.freeze(split(styles)),threats:Object.freeze(split(threats)),
+ id,cn,role,range,provenance:provenance(id),engagement:engagement(id,role,range,styles,threats,primary,assist,status),attackType:attackType(id),selfDefense:Object.freeze(SELF_DEFENSE[id]||[]),recoveryReliance:recoveryReliance[id]||'none',styles:Object.freeze(split(styles)),threats:Object.freeze(split(threats)),
  primary:Object.freeze(split(primary)),assist:Object.freeze(split(assist)),needs:Object.freeze(split(needs)),
  note,status,verified:Object.freeze(verifiedByUser[id]||[]),reliableAux:Object.freeze(reliableAux[id]||[]),reviewed:'2026-12-30'
 });
 const rows=[
  // 坦克
- ['dmon','D.Mon','tank','close-mid','rush','rush barrier burst','front barrier peel','approach burst','closeSupport','屏障、水平助推、剑和机枪可推进；垂直接近及持续对空仍待复核。','provisional'],
- ['domina','金驭','tank','mid','poke rush','barrier beam poke','front barrier beamBypass peel','burst area','closeSupport','分段屏障与击退守线；中距离光束不等于可靠远程对空。','provisional'],
+ ['dmon','D.Mon','tank','mixed','rush','rush barrier burst','front barrier peel','approach burst','closeSupport','正面屏障、推进器、剑及切换远近武器；垂直接近与稳定对空待实战确认。','provisional'],
+ ['domina','金驭','tank','mid-long','poke rush','barrier beam poke','front barrier beamBypass peel','burst area','closeSupport','官方定位远程枪线与区域控制；具体武器有效射程及对空稳定性待复核。','provisional'],
  ['doomfist','末日铁拳','tank','close','dive','dive burst','engage vertical disrupt','front peel approach','remoteSupport','突进及击退为主，格挡主要保自身；退出路线和冷却决定成败。'],
  ['dva','D.Va','tank','close','dive','dive intercept burst','engage vertical intercept peel','front antiAir approach burst','remoteSupport interceptReliance','矩阵挡飞射物，不挡光束；能短时垂直追击，不算稳定远距对空。'],
  ['hazard','骇灾','tank','close-mid','dive rush','dive control area','engage vertical disrupt area','front peel barrier approach','remoteSupport','跳跃、尖刺墙和击退可切入；墙/格挡并非持续远程掩护。'],
