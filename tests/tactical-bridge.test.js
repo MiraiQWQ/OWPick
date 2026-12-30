@@ -36,3 +36,14 @@ test('data conflicts and stale records remain visible',()=>{
  const {OW}=setup();const e=oldEvidence(OW,{h:{id:'ashe'},evidenceBy:{mercy:{}},partEvidence:{mercy:{rawConflict:true}},reviews:{mercy:{conflict:true}},staleReasons:{mercy:'待补丁复核'},coverage:.8,targets:['mercy'],negative:[],risks:[{text:'旧阵容提示'}]});
  assert.equal(e.kind,'conflict');assert.deepEqual(e.conflicted,['mercy']);assert.deepEqual(e.stale,['mercy']);assert.deepEqual(e.risks,['旧阵容提示']);
 });
+
+test('standard maps in data.json resolve to explicit terrain profiles instead of unknown',()=>{
+ const {mapContext}=require('../core/capability/legacy-evidence-adapter');
+ const known=data.maps.filter(m=>mapContext({data:{curMap:()=>({id:m.id})}}).terrain!=='unknown');
+ assert.ok(known.length>=29,`expected >=29 mapped terrains, got ${known.length}`);
+ assert.equal(mapContext({data:{curMap:()=>({id:'route-66'})}}).terrain,'long');
+ assert.equal(mapContext({data:{curMap:()=>({id:'hollywood'})}}).terrain,'vertical');
+ assert.equal(mapContext({data:{curMap:()=>({id:'new-queen-street'})}}).terrain,'vertical');
+ assert.equal(mapContext({data:{curMap:()=>({id:'busan'})}}).terrain,'close');
+ assert.equal(mapContext({data:{curMap:()=>({id:'aatlis'})}}).terrain,'close');
+});

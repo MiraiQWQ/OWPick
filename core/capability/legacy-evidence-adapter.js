@@ -3,11 +3,11 @@
  */
 'use strict';
 const Engine=typeof module!=='undefined'?require('./team-capability-engine.js'):window.OWPickTacticalAlpha;
-// 已知地图的宽泛地形倾向，仅限参考；不推断攻守或当前点位。
+// 已知地图的宽泛地形倾向（覆盖全部标准图，未核对新图保持 unknown）；仅限参考，不推断攻守或当前点位。
 const MAP_PROFILES=Object.freeze({
- havana:'long','circuit-royal':'long',junkertown:'long',rialto:'long',
- 'watchpoint-gibraltar':'vertical',numbani:'vertical',dorado:'vertical',paraiso:'vertical',
- 'lijiang-tower':'close','kings-row':'close',nepal:'close',oasis:'close',samoa:'close','antarctic-peninsula':'close'
+ havana:'long','circuit-royal':'long',junkertown:'long',rialto:'long','shambali-monastery':'long','route-66':'long',midtown:'long',colosseo:'long',
+ 'watchpoint-gibraltar':'vertical',numbani:'vertical',dorado:'vertical',paraiso:'vertical',hollywood:'vertical',eichenwalde:'vertical','blizzard-world':'vertical',esperanca:'vertical','new-queen-street':'vertical',runasapi:'vertical',
+ 'lijiang-tower':'close','kings-row':'close',nepal:'close',oasis:'close',samoa:'close','antarctic-peninsula':'close',busan:'close',ilios:'close','new-junk-city':'close',suravasa:'close',aatlis:'close'
 });
 function mapContext(OW){const id=OW.data.curMap?.()?.id;const terrain=MAP_PROFILES[id]||'unknown';return {terrain,note:terrain==='unknown'?'未假设地图具体枪线或点位':'地图地形倾向参考，实际交火点位与攻守仍未知'};}
 function oldEvidence(OW,row){

@@ -280,3 +280,54 @@ test('hold decisions always provide non-empty holdReasons and expose critical te
  assert.ok(r.current.holdReasons.length>0);
  assert.ok(r.current.currentRisk.some(x=>x.includes('持续治疗能力')));
 });
+
+test('general weapon and frontline mechanics cover classic OW matchups without hero hardcoding',()=>{
+ const {opponentView}=require('../core/capability/team-capability-engine');
+ assert.ok(opponentView('ramattra',['reinhardt'])[0].marker.includes('up'));
+ assert.ok(opponentView('ramattra',['dva'])[0].marker.includes('up'));
+ assert.ok(opponentView('reaper',['winston'])[0].marker.includes('up'));
+ assert.ok(opponentView('moira',['genji'])[0].marker.includes('up'));
+ assert.ok(!opponentView('moira',['dva'])[0].marker.includes('up'));
+ assert.ok(opponentView('mei',['dva'])[0].marker.includes('up'));
+ assert.ok(opponentView('orisa',['reinhardt'])[0].marker.includes('up'));
+ assert.ok(opponentView('zarya',['sigma'],null,{map:'close'})[0].marker.includes('up'));
+ assert.ok(!opponentView('zarya',['sigma'],null,{map:'long'})[0].marker.includes('up'));
+});
+
+test('short-range ground tanks do not falsely claim long-lane approach coverage or lock into hold',()=>{
+ const a=['junker-queen','domina','vendetta','symmetra','brigitte','sombra'];
+ const e=['dmon','winston','sojourn','genji','illari','jetpack-cat'];
+ const r=rankCandidates(a,e,0,{mode:6,map:'long'});
+ assert.notEqual(r.decision,'hold');
+ assert.ok(!r.current.holdReasons.some(s=>s.includes('接近远程枪线')||s.includes('短射程接近长枪线的风险')));
+ assert.ok(r.directions.length>0);
+});
+
+test('Kiriko does not falsely trigger frontline stacked-contact risk against dive comps',()=>{
+ const {evaluateViability}=require('../core/capability/viability');
+ const v=evaluateViability('kiriko',['winston','cassidy','echo','ana','kiriko'],['doomfist','vendetta','venture','ana','jetpack-cat'],{map:'vertical'});
+ assert.ok(!v.risks.some(x=>x.key==='stacked-contact'));
+});
+
+test('non-hold decisions never show contradictory hold fallback wording and anti-rush uses its own title',()=>{
+ const r=rankCandidates(['ramattra','sojourn','hanzo','ana','doctrine'],['dva','freja','pharah','mercy','juno'],2,{map:'close'});
+ assert.notEqual(r.decision,'hold');
+ assert.ok(!r.current.holdReasons.some(s=>s.includes('未发现必须由本位置强制替换的短板')));
+ const a=['reinhardt','cassidy','ashe','ana','zenyatta'],e=['reinhardt','mei','reaper','moira','lucio'];
+ const r2=rankCandidates(a,e,1,{map:'close'});
+ for(const d of r2.directions)if(d.direction==='antiRush')assert.match(d.title,/推进/);
+});
+
+test('clean zero-loss upgrade solving a confirmed critical gap yields consider decision',()=>{
+ const a=['sigma','hanzo','torbjorn','ana','baptiste'],e=['orisa','pharah','cassidy','ana','lucio'];
+ const r=rankCandidates(a,e,1,{pool:['ashe','soldier-76','cassidy'],map:'long'});
+ assert.equal(r.decision,'consider');
+ assert.equal(r.directions[0].kind,'candidate');
+ assert.equal(r.directions[0].costs.length,0);
+});
+
+test('long-map aerial spread teams mark close-range healer swaps as critical geometry mismatch',()=>{
+ const a=['dva','echo','emre','kiriko','zenyatta'],e=['wrecking-ball','widowmaker','shion','jetpack-cat','kiriko'];
+ const c=compare(a,e,4,'brigitte',{map:'long'});
+ assert.ok(c.lost.some(x=>x.key==='coordination:heal-geometry'&&x.priority==='critical'));
+});

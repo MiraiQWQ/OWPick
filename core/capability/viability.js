@@ -16,7 +16,7 @@ function evaluateViability(candidate,allies,enemies,{map='unknown',matchups=[],m
  const isFront=c.role==='tank'&&(c.styles[0]!=='dive'||main(c,'front'));
  const rushing=c.styles[0]==='rush';
  const shortFront=c.role!=='support'&&((close&&(isFront||rushing))||(isFront&&rushing&&c.range==='mid'));
- const dive=c.styles[0]==='dive';
+ const dive=c.role!=='support'&&c.styles[0]==='dive';
  const air=c.threats.includes('air');
  const barrierReliant=main(c,'barrier')&&shortFront;
  const self=Array.isArray(c.selfDefense)?c.selfDefense:[];
