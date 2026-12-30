@@ -10,7 +10,8 @@
  const evidenceLabel={supported:'旧证据支持',mixed:'部分证据',unknown:'证据不足',conflict:'数据有冲突'};
  function render(result){
   const ds=result.directions||[];
-  if(!ds.length)return '<div class="tac-empty">'+esc(result.text||'没有足够明确的换人方向')+'</div>';
+  const blocked=(result.blocked||[]).length?'<details class="tac-more tac-blocked"><summary><span class="dis-marker">▼</span> 高风险候选（不列为首选）</summary>'+result.blocked.map(x=>'<div class="tac-detail"><b>'+esc(x.heroName)+'</b>'+x.risks.map(v=>'<div class="dis-marker">'+esc(v.enemies.join('、'))+' · '+esc(v.reason)+'</div>').join('')+'</div>').join('')+'</details>':'';
+  if(!ds.length)return '<div class="tac-empty">'+esc(result.text||'没有足够明确的换人方向')+'</div>'+blocked;
   return ds.map(d=>`<article class="tac-card">
    <div class="tac-head"><div><div class="tac-dir">${esc(d.title)}</div><strong class="tac-hero hname" data-hero="${esc(d.hero)}">${esc(d.heroName)}</strong></div><span class="tac-status ${esc(d.kind)}">${esc(label[d.kind]||'参考')}</span></div>
    <div class="tac-line"><span class="adv-marker">▲</span> 改善：${esc(d.gains.join('、'))}</div>
@@ -23,7 +24,7 @@
    <div class="tac-line muted">${esc(evidenceLabel[d.evidence]||'证据不足')} · ${esc(d.abilityNote||'')}</div>
    <details class="tac-more"><summary>逐个对位依据</summary>${(d.matchups||[]).map(x=>'<div class="tac-detail"><b>'+esc(x.name)+'</b> '+marks(x.marker)+x.positive.map(p=>'<div class="adv-marker">▲ '+esc(p)+'</div>').join('')+x.negative.map(p=>'<div class="dis-marker">▼ '+esc(p)+'</div>').join('')+(!x.positive.length&&!x.negative.length?'<div class="muted">暂无明确方向，不能当作五五开</div>':'')+'</div>').join('')}</details>
    ${d.alternatives?.length?'<div class="tac-line muted">同方向备选：'+esc(d.alternatives.map(x=>x.heroName).join('、'))+'</div>':''}
-  </article>`).join('');
+  </article>`).join('')+blocked;
  }
  const css=`.tac-card{background:#14243a;border:1px solid #314660;border-top:3px solid #f99e1a;margin-bottom:14px;padding:14px 18px;border-radius:5px}.tac-head{display:flex;justify-content:space-between;align-items:center;gap:12px}.tac-dir{color:#9fb3cd;font-size:13px}.tac-hero{font-size:22px}.tac-status{font-size:12px;border:1px solid #526881;padding:4px 8px;border-radius:4px;color:#ffd17a}.tac-status.candidate{color:#4fd18b}.tac-enemies{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:6px;margin:9px 0}.tac-enemy{display:flex;align-items:center;justify-content:space-between;background:#0c1728;padding:7px 8px;border:1px solid #2c405b;gap:4px;font-size:13px}.adv-marker{color:#4fd18b;font-weight:800}.dis-marker{color:#ff5468;font-weight:800}.unknown-marker{color:#91a3b9}.tac-line{font-size:13px;line-height:1.5;margin-top:6px}.tac-chip{display:inline-block;background:#223d53;color:#d7e7f5;font-size:12px;padding:3px 7px;margin:2px 3px 2px 0}.tac-more{margin-top:10px;border-top:1px solid #314660;padding-top:8px}.tac-more summary{cursor:pointer;color:#9fb3cd}.tac-detail{padding:8px 0;border-bottom:1px solid #314660;font-size:12px}.tac-detail div{font-weight:400}.tac-empty{color:#9fb3cd;padding:20px}`;
  if(typeof module!=='undefined')module.exports={render,css};

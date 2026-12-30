@@ -168,6 +168,7 @@ function render(d){
       }
       body.append(row);
     }
+    if(full&&a.blocked?.length)body.append(el('div','why neg','高风险非首选：'+a.blocked.map(x=>x.heroName).join('、')));
     if(s.me?.perks)body.append(perkEl(s.me.perks,full));
     if(full&&s.check)body.append(el('div','foot warn','有 '+s.check+' 个头像待确认'));
     if(full&&s.dataAge>3)body.append(el('div','foot warn','克制数据已过期，请谨慎参考'));

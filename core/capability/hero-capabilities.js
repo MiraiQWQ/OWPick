@@ -9,13 +9,15 @@ const split=s=>s?s.split(' '):[];
 const verifiedByUser={'doctrine':['burstHeal'],'jetpack-cat':['antiAir']};
 // 稳定辅助覆盖另作资料标签；不能因为有辅助对空就自动视为可靠第二火力位。
 const reliableAux={ana:['antiAir'],baptiste:['antiAir'],illari:['antiAir'],sojourn:['antiAir']};
+// 事实型自保机制：屏障/格挡、短时间护盾、抗控或脱离方式不同，不能自动补偿所有敌方压力。
+const SELF_DEFENSE={dva:['intercept','escape'],zarya:['bubble'],orisa:['resistControl'],mauga:['resistControl'],ramattra:['barrier','stance'],reinhardt:['barrier'],sigma:['barrier','intercept'],winston:['barrier','escape'],doomfist:['escape'],hazard:['escape'], 'wrecking-ball':['escape'], 'junker-queen':['temporaryHealth'],roadhog:['selfHeal'],tracer:['escape'],genji:['escape','intercept'],reaper:['briefInvuln','escape'],mei:['briefInvuln'],venture:['briefInvuln','escape'],anran:['briefInvuln','escape'],echo:['escape'],pharah:['escape'],sojourn:['escape'],freja:['escape'],moira:['briefInvuln','escape'],kiriko:['briefInvuln','escape'],lucio:['escape'], 'lifeweaver':['escape'],sombra:['escape'],wuyang:['escape'], 'jetpack-cat':['escape']};
 // 基础攻击类型用于解释可拦截性，不等于英雄全部技能或实时伤害。
 const shot=new Set(split('ana ashe baptiste bastion cassidy emre freja hanzo hudson illari junkrat juno kiriko lifeweaver lucio mercy mizuki orisa pharah reaper roadhog shion sierra sojourn soldier-76 sombra torbjorn tracer widowmaker wuyang zenyatta wrecking-ball sigma doomfist dva hazard junker-queen jetpack-cat doctrine'));
 const nonshot=new Set(split('domina reinhardt winston zarya symmetra moira vendetta brigitte'));
 const mixed=new Set(split('dmon echo genji mei ramattra venture anran'));
 const attackType=id=>shot.has(id)?'shot':nonshot.has(id)?'nonshot':mixed.has(id)?'mixed':'unknown';
 const make=(id,cn,role,range,styles,threats,primary,assist,needs,note,status='draft')=>Object.freeze({
- id,cn,role,range,attackType:attackType(id),styles:Object.freeze(split(styles)),threats:Object.freeze(split(threats)),
+ id,cn,role,range,attackType:attackType(id),selfDefense:Object.freeze(SELF_DEFENSE[id]||[]),styles:Object.freeze(split(styles)),threats:Object.freeze(split(threats)),
  primary:Object.freeze(split(primary)),assist:Object.freeze(split(assist)),needs:Object.freeze(split(needs)),
  note,status,verified:Object.freeze(verifiedByUser[id]||[]),reliableAux:Object.freeze(reliableAux[id]||[]),reviewed:'2026-12-30'
 });

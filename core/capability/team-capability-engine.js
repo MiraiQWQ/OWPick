@@ -5,6 +5,7 @@
 'use strict';
 const CC=typeof module!=='undefined'?require('./hero-capabilities.js'):window.OWPickCapabilityCards;
 const {cards,labels}=CC;
+const Viability=typeof module!=='undefined'?require('./viability.js'):window.OWPickTacticalViability;
 const present=(ids)=>ids.map(id=>cards[id]||null);
 const name=c=>c.cn;
 const uniq=a=>[...new Set(a)];
@@ -237,7 +238,11 @@ function compare(allies,enemies,slot,candidate,opts={}){
  if(evidence?.kind==='conflict'){if(kind==='candidate')kind='conditional';conditions.push('已有对位数据来源有冲突，需人工复核。');}
  if(evidence?.risks?.length){if(kind==='candidate')kind='conditional';conditions.push('现有引擎提示风险：'+evidence.risks.join('；'));}
  const matchups=opponentView(candidate,enemies,evidence);
- return {candidate,current:cur.id,currentName:cur.cn,candidateName:next.cn,kind,improved,lost,matchups,capabilityNote:next.note,conditions:uniq(conditions),unresolvedCritical,changes,before,after:post,
+ const viability=Viability.evaluateViability(candidate,after,enemies,{map:opts.map,matchups,mateEvidence:opts.mateEvidence||{}});
+ const beforeViability=Viability.evaluateViability(cur.id,allies,enemies,{map:opts.map,matchups:opponentView(cur.id,enemies,opts.currentEvidence),mateEvidence:opts.mateEvidence||{}});
+ if(viability.status==='blocked'){kind='avoid';conditions.push('战术可行性筛选：'+viability.risks.filter(x=>x.level==='blocked').map(x=>x.reason+'（'+x.enemies.join('、')+'）').join('；'));}
+ else if(viability.status==='conditional'){if(kind==='candidate')kind='conditional';conditions.push(...viability.risks.map(x=>x.reason+'（'+x.enemies.join('、')+'）'));}
+ return {candidate,current:cur.id,currentName:cur.cn,candidateName:next.cn,kind,improved,lost,matchups,viability,beforeViability,capabilityNote:next.note,conditions:uniq(conditions),unresolvedCritical,changes,before,after:post,
   evidence,text:({candidate:'改善整队关键需求且未发现功能代价，可尝试；非实测胜率。',conditional:'可能改善阵容，存在未确认能力或打法代价；仅条件推荐。',tradeoff:'同时有收益或潜在代价，需根据实际战况决定。',avoid:'会扩大关键阵容缺口，不宜作为默认换人。',unknown:'已识别信息不足，不给强制换人结论。',hold:'未发现值得强制换人的阵容改善。'})[kind]};
 }
 /* 按需要解决的战术目标挑选不同方向，不把前三名当成三个相似高分英雄。
@@ -280,7 +285,7 @@ function diverseDirections(rows,limit=3){
   out.push({direction:p.dir,title:DIRECTION_CN[p.dir],priority:p.critical?'critical':'important',
    hero:p.r.candidate,heroName:p.r.candidateName,kind:p.r.kind,reason:p.reasons.map(x=>x.label),
    gains:p.r.improved.map(x=>x.label),effects:p.r.improved.map(x=>({label:x.label,affected:x.affected||[],origin:x.origin,reason:x.reason})),abilityNote:p.r.capabilityNote||'',matchups:p.r.matchups||[],disadvantages:(p.r.matchups||[]).filter(x=>x.negative.length).map(x=>({enemy:x.name,reasons:x.negative})),evidenceTargets:(p.r.evidence?.targets||[]).map(id=>cards[id]?.cn||id),costs:p.r.lost.map(x=>x.label),remaining:(p.r.unresolvedCritical||[]).map(x=>({label:x.label,state:x.state})),conditions:p.r.conditions,
-   evidence:p.r.evidence?.kind||'unknown',alternatives:[]});
+   viability:p.r.viability,evidence:p.r.evidence?.kind||'unknown',alternatives:[]});
   if(out.length>=limit)break;
  }
  // 只有在方向已经确定后才列同方向替代；不会把某个方向首选在别处重复列成备选。
@@ -290,7 +295,8 @@ function diverseDirections(rows,limit=3){
  const tradeoffs=rows.filter(r=>acceptableTradeoff(r)&&!usedHero.has(r.candidate)).slice(0,3).map(r=>({
   hero:r.candidate,heroName:r.candidateName,kind:'tradeoff',gains:r.improved.map(x=>x.label),costs:r.lost.map(x=>x.label),remaining:(r.unresolvedCritical||[]).map(x=>({label:x.label,state:x.state})),conditions:r.conditions
  }));
- return {directions:out,tradeoffs,notice:out.length?'不同方向是不同战术解法，并非要求一个英雄克制所有对手。':'没有足够明确的整队改善，不强行凑推荐；保留现英雄或查看有代价的备选。'};
+ const blocked=rows.filter(r=>r.viability?.status==='blocked'&&r.improved.some(i=>i.priority!=='contextual')).slice(0,3).map(r=>({hero:r.candidate,heroName:r.candidateName,risks:r.viability.risks.filter(x=>x.level==='blocked'),gains:r.improved.map(x=>x.label)}));
+ return {directions:out,tradeoffs,blocked,notice:out.length?'不同方向是不同战术解法，并非要求一个英雄克制所有对手。':'没有足够明确的整队改善，不强行凑推荐；保留现英雄或查看有代价的备选。'};
 }
 function rankCandidates(allies,enemies,slot,{pool=null,evidence={},statScore={},...opts}={}){
  if(!Number.isInteger(slot)||slot<0||slot>=allies.length)throw Error('无效的自己位置');
