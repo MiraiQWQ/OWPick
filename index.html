@@ -127,7 +127,7 @@ label.pref .small{display:block;line-height:1.4}
   <button class="primary" id="btnFile">选择图片</button>
   <button id="btnSettings">设置</button>
   <button id="btnPool" title="你会玩的英雄：自动从截图里攒，也可以手动选">我的</button>
-  <button id="btnFeedback">意见反馈</button>
+  <button id="btnFeedback" title="打开 GitHub Issues（发帖需登录，内容公开）">意见反馈</button>
   <a class="btn desk" id="lnkDesk" href="https://github.com/MiraiQWQ/OWPick/releases/latest" target="_blank" rel="noopener" title="Windows 桌面版：游戏里按住 Tab 再按 I，推荐直接显示在游戏画面上">下载桌面版</a>
   <input type="file" id="fileInput" accept="image/*" hidden>
 <div class="game-toolbar web-game-toolbar" aria-label="本局设置"><div class="seg" id="modeSeg" title="切换 5v5 / 6v6，两种模式的头像位置分别记忆"><button data-n="5">5v5</button><button data-n="6">6v6</button></div><span id="rankBox"></span><button id="btnMap" title="选当前地图，推荐会参考英雄在这张图上的胜率">地图：未选</button></div>
@@ -338,8 +338,6 @@ label.pref .small{display:block;line-height:1.4}
 <script src="ui/picker.js"></script>
 <script src="ui/herocard.js"></script>
 <script src="ui/mine.js"></script>
-<script src="ui/feedback-config.js"></script>
-<script src="ui/feedback.js"></script>
 <script>
 'use strict';
 /* 网页版界面：只管布局、网页专用的截图输入（粘贴 / 拖入 / 选文件 / 自动读剪贴板 / 监视截图文件夹 / 手动框头像），
@@ -793,7 +791,7 @@ document.addEventListener('keydown', e=>{
   clip.ready = true; renderClip(); pollClip();
 })();
 
-ui.feedback.mount($('#btnFeedback'), () => $('#webVer').textContent || document.querySelector('header h1 small').textContent, () => ui.feedback.context(D, Ss.state, cfg));
+$('#btnFeedback').onclick = () => window.open('https://github.com/MiraiQWQ/OWPick/issues', '_blank', 'noopener,noreferrer');
 
 /* 测试用（成员名不要改，测试脚本靠它） */
 window.OWPick = {hist:Hs.hist, famStats:Hs.famStats, gameShares:Hs.gameShares, histNewShot:Hs.histNewShot, noteMe:Hs.noteMe, deskSummary:R.deskSummary,

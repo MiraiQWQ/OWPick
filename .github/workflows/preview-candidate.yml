@@ -62,3 +62,36 @@ jobs:
             desktop/release/OWPick-Setup-${{ steps.version.outputs.version }}.exe.blockmap
             desktop/release/latest.yml
           if-no-files-found: error
+  browser-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install preview-only browser test dependency
+        run: |
+          pip install playwright
+          sudo apt-get update -qq && sudo apt-get install -y fonts-noto-cjk
+      - name: Verify the Web and desktop renderer with Chromium
+        shell: bash
+        run: |
+          set -euo pipefail
+          if command -v google-chrome >/dev/null; then
+            export CHROME_BIN="$(command -v google-chrome)"
+          else
+            python -m playwright install --with-deps chromium
+          fi
+          python -m http.server 8765 --bind 127.0.0.1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          python tests/browser_preview.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: owpick-ui-preview
+          path: preview-screenshots/*.png
+          if-no-files-found: warn

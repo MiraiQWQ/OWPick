@@ -253,12 +253,4 @@ details.hc-sec>summary{cursor:pointer;font:italic 800 15px var(--fh);color:var(-
 .profile-card{margin-bottom:12px}
 .profile-card h2,.profile-card h3{margin:0 0 10px}
 .profile-card h2:not(:first-child),.profile-card h3:not(:first-child){margin-top:15px}
-.feedback-dialog{color:inherit;background:var(--card,#122035);border:1px solid var(--line,#34445b);border-radius:12px;padding:18px;width:min(560px,calc(100vw - 28px));max-height:90vh;overflow:auto;box-sizing:border-box}
-.feedback-dialog::backdrop{background:#0009}
-.feedback-dialog label:not(.feedback-check){display:block;margin-top:12px}
-.feedback-dialog input[type="text"],.feedback-dialog select,.feedback-dialog textarea{width:100%;box-sizing:border-box;margin:4px 0 8px}
-.feedback-dialog textarea{min-height:110px;resize:vertical}
-.feedback-dialog pre{padding:9px;max-height:150px;overflow:auto;white-space:pre-wrap;word-wrap:break-word;background:#0003;border-radius:6px}
-.feedback-dialog .feedback-check{display:flex;align-items:start;gap:8px;margin:12px 0}
-.feedback-dialog .feedback-status{min-height:1.2em}
 @media(max-width:640px){.game-toolbar{padding:8px;gap:6px}.rankpick .small{font-size:11px}.rankpick select{min-width:62px;padding:5px 4px}}
