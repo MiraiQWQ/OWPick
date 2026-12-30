@@ -14,11 +14,19 @@ test('全部地图开局不依赖敌人，按自己的胜率提升筛选，主�
   for(const map of D.mapList()){
     D.setMap(map.id);
     const res=R.recList(), s=R.deskSummary(3);
-    assert.ok(res.ctx.mapOpening && s.mapOpening);
-    assert.equal(res.rows.length,D.HEROES.filter(h=>map.b[h.id]>=2 || (map.b[h.id]>=1 && OW.review.mapConfirmed(map.id,h.id))).length);
+    const count=D.HEROES.filter(h=>map.b[h.id]>=2 || (map.b[h.id]>=1 && OW.review.mapConfirmed(map.id,h.id))).length;
+    assert.ok(res.ctx.mapOpening);
     assert.deepEqual(s.picks.map(p=>p.cn),res.rows.slice(0,3).map(r=>r.h.cn));
-    assert.ok(res.rows.every((r,i)=>r.mb>=1 && !r.targets.length && (!i||(!r.confirmed && res.rows[i-1].confirmed)||r.mb<=res.rows[i-1].mb)));
-    assert.match(OW.ui.recRowsHtml(res),/本图胜率/);
+    if(count){
+      assert.equal(s.openingMode,'map');assert.ok(s.mapOpening);
+      assert.equal(res.rows.length,count);
+      assert.ok(res.rows.every((r,i)=>r.mb>=1 && !r.targets.length && (!i||(!r.confirmed && res.rows[i-1].confirmed)||r.mb<=res.rows[i-1].mb)));
+      assert.match(OW.ui.recRowsHtml(res),/本图胜率/);
+    }else{
+      assert.equal(s.openingMode,'version');assert.ok(!s.mapOpening);
+      assert.ok(res.rows.length && res.rows.every(r=>r.versionOpening && r.st.wr>=51.5 && !r.targets.length));
+      assert.match(OW.ui.recRowsHtml(res),/版本强势/);
+    }
   }
 });
 test('门槛包含 1.0，弱提升、缺值、已选队友以及英雄池外人选不能补位',()=>{
