@@ -23,10 +23,10 @@ test('no heroes selected: own scoreboard role alone activates opening and filter
   }
 });
 test('manual override, pool restriction, and already-picked teammates still work',()=>{
-  const {s,R,OW}=fixture({poolOnly:true,pool:['ana','ashe','mercy']});
+  const {s,R,OW}=fixture({poolOnly:true,pool:['ana','ashe','brigitte']});
   s.roleOverride='support';s.ally[3].hero='ana';
   assert.equal(R.prePickRole(),'support');
-  assert.deepEqual(plain(R.recList().cands.map(h=>h.id)),['mercy']);
+  assert.deepEqual(plain(R.recList().cands.map(h=>h.id)),['brigitte']);
   assert.equal(R.deskSummary().picks[0].role,'support');
   assert.match(R.recSubText(R.recList()),/手动指定/);
   s.roleOverride='all';assert.equal(R.prePickRole(),'');
