@@ -21,6 +21,7 @@ const attackType=id=>shot.has(id)?'shot':nonshot.has(id)?'nonshot':mixed.has(id)
 // 交战能力只描述单个英雄的机制和使用条件；没有英雄对英雄的特例。
 // 主动接近、被动反击、持续覆盖、技能窗口分别建模。未审核字段不视作不存在。
 const CONTACT_OVERRIDES=Object.freeze({
+ dmon:{access:'team-push'},
  // 直接限制位移的短距手段，与单次命中/击退窗口区分。
  cassidy:{stop:'contact',escape:'limited'},brigitte:{stop:'contact',escape:'limited'},
  mei:{stop:'sustained',escape:'limited'},sigma:{stop:'window',denial:'window',escape:'limited'},
@@ -169,6 +170,11 @@ const FIELD_EVIDENCE=Object.freeze({
    "推进器用于位移，另有可切换远近攻击的武器。",
    "mechanic",
    "https://overwatch.blizzard.com/en-us/news/24295381/reign-of-talon-season-4-heroes-of-busan-brings-out-the-best/"
+  ],
+  [
+   "vertical",
+   "用户实战确认推进器仅能在地面移动，不能作为垂直上高台或主动追空中英雄的能力。",
+   "user"
   ]
  ],
  "domina": [
@@ -459,6 +465,11 @@ const FIELD_EVIDENCE=Object.freeze({
    "antiAir",
    "标记后步枪射弹可追踪目标；命中标记是追踪生效的前提，实际空战稳定性待核对。",
    "mechanic"
+  ],
+  [
+   "antiAirReliability",
+   "用户实战确认延迟弹道导致对空不稳定；只列条件性辅助对空，不计可靠主要或可靠辅助覆盖。",
+   "user"
   ]
  ],
  "sojourn": [
@@ -556,7 +567,7 @@ const make=(id,cn,role,range,styles,threats,primary,assist,needs,note,status='dr
 });
 const rows=[
  // 坦克
- ['dmon','D.Mon','tank','mixed','rush','rush barrier burst','front barrier peel','approach burst','closeSupport','正面屏障、推进器、剑及切换远近武器；垂直接近与稳定对空待实战确认。','provisional'],
+ ['dmon','D.Mon','tank','mixed','rush','rush barrier burst','front barrier peel','approach burst','closeSupport','正面屏障、推进器、剑及切换远近武器；用户确认推进器只能地面移动，不提供垂直接近。','provisional'],
  ['domina','金驭','tank','mid-long','poke rush','barrier beam poke','front barrier beamBypass peel','burst area','closeSupport','官方定位远程枪线与区域控制；具体武器有效射程及对空稳定性待复核。','provisional'],
  ['doomfist','末日铁拳','tank','close','dive','dive burst','engage vertical disrupt','front peel approach','remoteSupport','突进及击退为主，格挡主要保自身；退出路线和冷却决定成败。'],
  ['dva','D.Va','tank','close','dive','dive intercept burst','engage vertical intercept peel','front antiAir approach burst','remoteSupport interceptReliance','矩阵挡飞射物，不挡光束；能短时垂直追击，不算稳定远距对空。'],
@@ -587,7 +598,7 @@ const rows=[
  ['pharah','法老之鹰','damage','mid-long','poke dive','air poke area','vertical area longPressure','peel burst','remoteSupport cover','持续空中角度和火箭压地；对可靠直射敏感，非稳定对空手。'],
  ['reaper','死神','damage','close','rush dive','rush burst sustain','pressure burst selfSave','engage peel','closeSupport approach','贴身爆发自愈、幽灵撤退；射程短，需可靠接近路线。'],
  ['shion','死怨','damage','close-mid','dive rush','dive burst','engage burst','selfSave pressure mobility','remoteSupport','连发手枪和疾冲可突入，远距有效性与摩托实际作用需复核。','provisional'],
- ['sierra','西拉','damage','mid','poke dive','poke area','pressure vertical','antiAir longPressure engage','peel','追踪标记和抓钩扩大可攻击角度；追踪有条件，不等同无条件对空。','provisional'],
+ ['sierra','西拉','damage','mid','poke dive','poke area','pressure vertical','antiAir longPressure engage','peel','用户确认追踪射弹存在弹道延迟，对空不稳定；仅列条件性辅助对空，不能作为主要对空。','provisional'],
  ['sojourn','索杰恩','damage','mid-long','poke','poke burst','longPressure burst vertical','antiAir area mobility','peel','滑铲抢高台与蓄能强力射击；主射和蓄能限制对空稳定性。'],
  ['soldier-76','士兵：76','damage','mid-long','poke','poke','antiAir longPressure pressure','mobility closeHeal burst selfSave','peel','持续直射、疾跑与局部治疗；不是主治疗，缺乏有效硬控。'],
  ['symmetra','秩序之光','damage','close','rush','beam area','beamBypass area','barrierBreak approach cover mobility','closeSupport approach','近距离光束、炮台和传送；需要接近或预先布置，远距持续对空有限。'],
