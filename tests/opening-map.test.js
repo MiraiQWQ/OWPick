@@ -119,3 +119,11 @@ test('开局版本回退不把缺失数据当强势，不把5v5胜率当6v6；�
   assert.equal(R.recList().rows.length,0);
   assert.equal(R.deskSummary().picks.length,0);
 });
+
+test('版本回退且当前英雄缺同模式数据时，只提供参考、不声称已知换人改善',()=>{
+  const snapshot=structuredClone(data);snapshot.stats={'5v5':{ashe:{wr:54,pr:10,t:'S',n:5000}}};
+  const {R,D,OW,setLineup}=fixture(snapshot);D.curMap().b={};OW.cfg.tierOn=true;
+  setLineup({ally:['genji'],me:0});const sw=R.swapPlan(R.recCtx());
+  assert.ok(sw.comparisonUnknown);assert.equal(sw.kind,'close');
+  assert.match(OW.ui.swapHtml(sw),/强度差未知/);assert.match(R.deskSummary().swap.text,/暂不建议盲目换人/);
+});

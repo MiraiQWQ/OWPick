@@ -243,8 +243,8 @@ function swapHtml(p){
   else if(p.kind === 'close') verdict = `<div class="verdict stay">差别不大：${esc(H[mine].cn)} 和同职业最好的只差 ${diff.toFixed(1)} 分，按手感来就行</div>`;
   else verdict = `<div class="verdict stay">不用换：${esc(H[mine].cn)} 已经是这一局${poolOn ? '你英雄池里' : ''}最合适的${ROLE_CN[role]}</div>`;
   if(best && !p.opening && (best.confidence==='低'||p.seen<p.total)) verdict+='<div class="small warn">'+[best.confidence==='低'?'证据有限':'',p.seen<p.total?'仅识别 '+p.seen+'/'+p.total+' 敌方英雄':''].filter(Boolean).join('，')+'，建议仅供参考。</div>';
-  const row = (r, isCur) => `<div class="swap${isCur?' cur':''}"><div><span class="hname" data-hero="${r.h.id}" title="查看简介">${esc(r.h.cn)}</span>${!p.opening||r.st?tierTag(r.h.id):''}${isCur?'<span class="tag cur">你现在</span>':`<span class="diff ${r.score>=cur.score?'pos':'neg'}">比现在 ${fmt(r.score-cur.score)}</span>`}${poolTag(r.h.id, r.fb)}${recentTag(r.h.id)}</div>
-    <div class="score ${r.score>=0?'pos':'neg'}">${fmt(r.score)}</div><div class="chips">${reasonChips(r, 3)}</div></div>`;
+  const row = (r, isCur) => `<div class="swap${isCur?' cur':''}"><div><span class="hname" data-hero="${r.h.id}" title="查看简介">${esc(r.h.cn)}</span>${!p.opening||r.st?tierTag(r.h.id):''}${isCur?'<span class="tag cur">你现在</span>':p.comparisonUnknown?'<span class="small muted">强度差未知</span>':`<span class="diff ${r.score>=cur.score?'pos':'neg'}">比现在 ${fmt(r.score-cur.score)}</span>`}${poolTag(r.h.id, r.fb)}${recentTag(r.h.id)}</div>
+    <div class="score ${r.score>=0?'pos':'neg'}">${p.comparisonUnknown&&isCur?'暂无':fmt(r.score)}</div><div class="chips">${reasonChips(r, 3)}</div></div>`;
   const alts=p.alts.slice();
   if(best && !alts.some(r=>r.h.id===best.h.id)) alts.unshift(best);
   return verdict + row(cur,true)+alts.map(r=>row(r,false)).join('')+(p.riskAlts?.length?'<div class="small warn">风险备选 · 非首选</div>'+p.riskAlts.map(r=>row(r,false)).join(''):'');
