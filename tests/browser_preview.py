@@ -54,6 +54,66 @@ with sync_playwright() as p:
         popup.close()
         # No feedback form, no submission, and no personal data sent.
         assert page.locator('dialog.feedback-dialog').count()==0
+        if label=='desktop':
+            page.locator('#rankBox select[data-rank=lo]').select_option('5')
+            page.locator('#btnClear').click()
+            assert not page.locator('#shotCard').evaluate('(el)=>el.open')
+            assert not page.locator('#thumb').is_visible()
+            assert page.locator('#btnCapture').is_visible()
+            assert page.locator('#prefGrid').count()==0
+            assert page.locator('#profilePrefGrid input[data-pref]').count()>0
+            left=page.locator('.lineup-col').bounding_box()
+            right=page.locator('.recommend-col').bounding_box()
+            assert right['x']>left['x']+left['width']-1
+            assert abs(right['y']-left['y'])<5
+            assert page.locator('#allySlots .slot').count()==5
+            assert page.locator('#enemySlots .slot').count()==5
+            page.locator('#shotCard summary').click()
+            assert page.locator('#shotEmpty').is_visible()
+            assert not page.locator('#thumb').is_visible(), 'blank canvas should stay hidden'
+            page.locator('#shotCard summary').click()
+            page.locator('#enemySlots .pick').first.click()
+            assert page.locator('.ow-pop.open').is_visible()
+            page.keyboard.press('Escape')
+            page.locator('#modeSeg button[data-n="6"]').click()
+            assert page.locator('#allySlots .slot').count()==6 and page.locator('#enemySlots .slot').count()==6
+            page.locator('#modeSeg button[data-n="5"]').click()
+            page.wait_for_timeout(3500)
+            page.screenshot(path=str(OUT/'desktop-clean-empty.png'))
+            # Synthetic manually entered, complete 5v5 match; no real user data or result inference.
+            page.evaluate("""() => {
+              const a=['winston','ashe','tracer','ana','lucio'];
+              const e=['dva','pharah','reaper','mercy','kiriko'];
+              for(const [team,ids] of [['ally',a],['enemy',e]]){
+                ids.forEach((id,i)=>{ if(!OW.data.H[id])throw Error('Unknown hero '+id); Object.assign(OWPick.state[team][i],{hero:id,manual:true}); });
+              }
+              OWPick.state.me=1; OWPick.state.meManual=true; OWPick.state.clock=120; OWPick.renderAll();
+            }""")
+            assert page.locator('#swapCard').is_visible()
+            assert page.locator('#swapVerdict .verdict').count()==1
+            assert page.locator('#recList .quick-row').count()>0
+            assert page.locator('#recList .quick-row').count()<=3
+            assert not page.locator('#recDetails').evaluate('(el)=>el.open')
+            assert page.locator('#recFull .rec').count()>0
+            assert page.locator('#matchHeadline').inner_text().startswith('粗估')
+            assert page.locator('#recList').bounding_box()['y']<600
+            page.screenshot(path=str(OUT/'desktop-clean-match.png'))
+            page.locator('#recDetails summary').click()
+            assert page.locator('#recFull .rec').first.is_visible()
+            page.locator('#recDetails summary').click()
+            page.locator('#matchCard summary').click()
+            assert page.locator('#matchBody .mhead').is_visible()
+            page.locator('#matchCard summary').click()
+            page.locator('#swapDetails summary').click()
+            assert page.locator('#swapBody .swap').first.is_visible()
+            page.locator('#swapDetails summary').click()
+            page.set_viewport_size({'width':1000,'height':750})
+            left=page.locator('.lineup-col').bounding_box()
+            right=page.locator('.recommend-col').bounding_box()
+            assert right['x']>=left['x']+left['width']-1
+            assert page.evaluate("document.querySelector('main').scrollWidth <= document.querySelector('main').clientWidth + 1")
+            page.screenshot(path=str(OUT/'desktop-clean-1000.png'))
+            page.set_viewport_size({'width':1280,'height':900})
         page.screenshot(path=str(OUT/(label+'-game.png')))
         assert not errors,errors
         print(label,'PASS: rank synchronization/persistence; pool; 5v5/6v6; direct GitHub Issues link; no renderer errors')
