@@ -175,6 +175,12 @@ const FIELD_EVIDENCE=Object.freeze({
    "vertical",
    "用户实战确认推进器仅能在地面移动，不能作为垂直上高台或主动追空中英雄的能力。",
    "user"
+  ],
+  [
+   "vertical",
+   "官方技能页明确限定推进器为水平移动。",
+   "mechanic",
+   "https://overwatch.blizzard.com/en-us/heroes/dmon/"
   ]
  ],
  "domina": [
@@ -470,6 +476,12 @@ const FIELD_EVIDENCE=Object.freeze({
    "antiAirReliability",
    "用户实战确认延迟弹道导致对空不稳定；只列条件性辅助对空，不计可靠主要或可靠辅助覆盖。",
    "user"
+  ],
+  [
+   "projectileTravel",
+   "官方九月补丁确认远距离弹道时间影响武器可靠性，随后提高弹速；仍不等于稳定对空。",
+   "description",
+   "https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/09/"
   ]
  ],
  "sojourn": [
