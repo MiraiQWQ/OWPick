@@ -160,9 +160,10 @@ table.games button{font-size:12px;padding:4px 12px}
           <h2>我方阵容 <span class="sub" id="allyNeed"></span></h2>
           <div class="slots" id="allySlots"></div>
         </section>
-        <p id="gameCaptureHint">游戏中打开记分板，按 <kbd id="emptyKey">I</kbd> 识别阵容；也可手动选择英雄。</p>
+        <p id="gameCaptureHint">游戏中打开记分板，按 <kbd id="emptyKey">I</kbd> 识别阵容；也可粘贴截图或手动选择英雄。</p>
         <div class="tools">
           <button id="btnCapture" class="primary" title="截鼠标所在的屏幕">截图识别</button>
+          <button id="btnPaste" title="从剪贴板粘贴记分板截图（Ctrl+V）" aria-label="粘贴截图">粘贴</button>
           <button id="btnRerun">重新识别</button>
           <button id="btnSwap" title="识别时我方和敌方弄反了，就点这个">交换阵容</button>
           <button id="btnClear" class="danger">清空</button>
@@ -303,7 +304,7 @@ table.games button{font-size:12px;padding:4px 12px}
       <section class="card">
         <h2>隐私和安全</h2>
         <ul>
-          <li>只在你按快捷键时截一次屏幕，<b>不读游戏内存、不改游戏文件、不注入游戏</b>。</li>
+          <li>只在你按快捷键或点击截图时截一次屏幕；仅在你主动点击粘贴或按 Ctrl+V 时读取剪贴板图片。<b>不读游戏内存、不改游戏文件、不注入游戏</b>。</li>
           <li>快捷键只「听」按键，不拦截：Tab 和 I 照样传给游戏。</li>
           <li>截图只在这台电脑上识别，不上传。联网只用来更新克制数据、检查新英雄名单、第一次认地图时下载文字识别组件。</li>
           <li>对局记录、英雄池、学到的头像都存在这台电脑上。</li>
@@ -648,6 +649,39 @@ ui.bindPrefs(document.body);
 $('#thumb').addEventListener('click', e=>e.currentTarget.classList.toggle('big'));
 $('#shotCard').addEventListener('toggle', ()=>{ if(!$('#shotCard').open) $('#thumb').classList.remove('big'); renderShot(); });
 $('#btnCapture').onclick = ()=>{ if(desk){ desk.capture(); toast('截好后会自动识别'); } };
+let pasteBusy=false;
+async function pasteImage(blob){
+  if(page!=='game')return;
+  if(shotPending){toast('正在识别，请稍后再粘贴');return;}
+  if(!blob || !blob.size){toast('剪贴板里没有图片，请先复制记分板截图');return;}
+  await ingestShot(blob,false);
+}
+$('#btnPaste').onclick=async()=>{
+  if(pasteBusy || shotPending){toast('正在识别，请稍后再粘贴');return;}
+  pasteBusy=true;
+  try{
+    let blob=null;
+    if(desk?.readClipboardImage){
+      const bytes=await desk.readClipboardImage();
+      if(bytes?.length) blob=new Blob([bytes],{type:'image/png'});
+    }else if(navigator.clipboard?.read){
+      for(const item of await navigator.clipboard.read()){
+        const type=item.types.find(t=>t.startsWith('image/'));
+        if(type){blob=await item.getType(type);break;}
+      }
+    }else{toast('请直接按 Ctrl+V 粘贴图片');return;}
+    await pasteImage(blob);
+  }catch{toast('无法读取剪贴板，请复制截图后按 Ctrl+V');}
+  finally{pasteBusy=false;}
+};
+document.addEventListener('paste',e=>{
+  if(page!=='game'||e.target?.closest?.('input,textarea,[contenteditable="true"]'))return;
+  const data=e.clipboardData;
+  const item=[...(data?.items||[])].find(i=>i.kind==='file'&&i.type.startsWith('image/'));
+  const blob=item?.getAsFile()||[...(data?.files||[])].find(f=>f.type.startsWith('image/'));
+  if(!blob)return; // 普通文本粘贴不拦截。
+  e.preventDefault(); void pasteImage(blob);
+});
 $('#btnRerun').onclick = ()=>{ if(!Ss.src) return toast('还没有截图'); Ss.rerun(); };
 $('#btnSwap').onclick = ()=>{ ui.picker.close(); Ss.swapTeams(); toast('已交换我方和敌方'); };
 $('#btnClear').onclick = ()=>Ss.clearLineup();
@@ -686,18 +720,26 @@ OW.on('recognized', info=>{
   if(shotPending && pendingShotId === info.shotId){ shotPending = false; pendingShotId = null; push(true); }
 });
 
-/* ---------- Tab+I 截的图 ---------- */
+/* ---------- 截图输入：Tab+I 和主动粘贴共享同一条识别路径 ---------- */
+async function ingestShot(blob,fromGame){
+  const request=++shotRequest;
+  shotPending=true; pendingShotId=null;
+  let ok;
+  try{ok=await Ss.takeImage(blob,fromGame?'这张截图':'粘贴的图片',true);}
+  catch{ok=false;}
+  if(request!==shotRequest || ok===undefined)return;
+  if(!ok){
+    shotPending=false;
+    if(fromGame)desk?.noBoard();
+    else toast('粘贴的图片里没找到记分板，原阵容已保留');
+    return;
+  }
+  pendingShotId=Ss.shotId;
+  shotTime=Date.now();
+  if(page==='game')renderShot();
+}
 if(desk){
-  desk.onShot(async bytes=>{
-    const request = ++shotRequest;
-    shotPending = true; pendingShotId = null;
-    const ok = await Ss.takeImage(new Blob([bytes], {type:'image/png'}), '这张截图', true);
-    if(request !== shotRequest || ok === undefined) return;
-    if(!ok){ shotPending = false; desk.noBoard(); return; }
-    pendingShotId = Ss.shotId;
-    shotTime = Date.now();
-    if(page === 'game') renderShot();
-  });
+  desk.onShot(bytes=>ingestShot(new Blob([bytes],{type:'image/png'}),true));
   desk.onPage(p=>showPage(p));
   // 只是更新状态 / 下载进度变了（下载时每 1% 来一次）：只刷新更新提示，别整页重画设置（会冲掉正在输入的内容）
   const UPD_KEYS = ['update', 'updateState', 'updateProgress', 'updateErr'];

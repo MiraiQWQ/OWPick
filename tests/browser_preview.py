@@ -97,6 +97,39 @@ with sync_playwright() as p:
             assert page.locator('#recFull .rec').count()>0
             assert page.locator('#matchHeadline').inner_text().startswith('粗估')
             assert page.locator('#recList').bounding_box()['y']<600
+            assert page.locator('#btnPaste').is_visible()
+            # Clipboard button path: simulate OS clipboard values in Chromium.
+            # Real Electron clipboard uses the isolated IPC bridge instead.
+            page.evaluate("""() => {
+              Object.defineProperty(navigator,'clipboard',{configurable:true,value:{read:async()=>[]}});
+            }""")
+            page.locator('#btnPaste').click()
+            page.wait_for_function("document.querySelector('#owToast')?.textContent.includes('剪贴板里没有图片')")
+            page.evaluate("""async () => {
+              const c=document.createElement('canvas');c.width=128;c.height=72;
+              const blob=await new Promise(r=>c.toBlob(r,'image/png'));
+              window.testPasteBlob=blob;
+              navigator.clipboard.read=async()=>[{types:['image/png'],getType:async()=>blob}];
+            }""")
+            page.locator('#btnPaste').click()
+            page.wait_for_function("document.querySelector('#owToast')?.textContent.includes('原阵容已保留')")
+            assert page.evaluate("OWPick.state.ally[1].hero==='ashe' && OWPick.state.enemy[1].hero==='pharah'")
+            page.evaluate("""() => {
+              // A real image paste event must hit the existing classifier, and text paste must remain untouched.
+              const d=new DataTransfer();
+              d.items.add(new File([window.testPasteBlob],'ordinary.png',{type:'image/png'}));
+              const ev=new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true});
+              document.body.dispatchEvent(ev);
+              if(!ev.defaultPrevented)throw Error('image paste not handled');
+              const txt=new DataTransfer();txt.setData('text/plain','hello');
+              const te=new ClipboardEvent('paste',{clipboardData:txt,bubbles:true,cancelable:true});
+              document.body.dispatchEvent(te);
+              if(te.defaultPrevented)throw Error('text paste was blocked');
+            }""")
+            page.wait_for_function("document.querySelector('#owToast')?.textContent.includes('原阵容已保留')")
+            assert page.evaluate("OWPick.state.ally[1].hero==='ashe' && OWPick.state.enemy[1].hero==='pharah'")
+            # Wait for any paste status to clear before taking the clean screenshot.
+            page.wait_for_timeout(3500)
             page.screenshot(path=str(OUT/'desktop-clean-match.png'))
             page.locator('#recDetails summary').click()
             assert page.locator('#recFull .rec').first.is_visible()

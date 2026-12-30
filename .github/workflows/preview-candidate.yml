@@ -89,6 +89,8 @@ jobs:
           python -m http.server 8765 --bind 127.0.0.1 &
           server=$!
           trap 'kill "$server" || true' EXIT
+          node --check desktop/main.js
+          node --check desktop/preload.js
           python tests/browser_preview.py
       - uses: actions/upload-artifact@v4
         if: always()

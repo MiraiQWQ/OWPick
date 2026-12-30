@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('owDesk', {
   onPage: cb => ipcRenderer.on('desk:page', (_e, p) => cb(p)),
   /** 立即截图 / 预览悬浮窗 / 调整悬浮窗位置 / 隐藏悬浮窗 */
   capture: () => ipcRenderer.send('desk:capture'),
+  readClipboardImage: () => ipcRenderer.invoke('desk:readClipboardImage'),
   preview: () => ipcRenderer.send('desk:preview'),
   adjust: () => ipcRenderer.send('desk:adjust'),
   hideOverlay: () => ipcRenderer.send('desk:hide'),

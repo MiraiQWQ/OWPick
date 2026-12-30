@@ -10,7 +10,7 @@
    程序本身的清单写了“需要管理员”（requireAdministrator），双击时 Windows 自己弹确认框。
    有新版本时只提示，用户点「下载并更新」才用 electron-updater 下载，下好后自动重启装好（见下面“检查更新”）。
    1.2.3 及以前是便携单文件 OWPick.exe（每次启动先解压到临时目录，很慢），现在不再发这种了 */
-const { app, BrowserWindow, Tray, Menu, desktopCapturer, screen, ipcMain, protocol, net, nativeImage, shell, globalShortcut, dialog } = require('electron');
+const { app, BrowserWindow, Tray, Menu, desktopCapturer, screen, clipboard, ipcMain, protocol, net, nativeImage, shell, globalShortcut, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -567,6 +567,15 @@ ipcMain.handle('desk:setSettings', (_e, patch)=>{
   return publicSettings();
 });
 ipcMain.on('desk:capture', ()=>capture());
+// 只允许主界面在前台、主动点「粘贴」时请求图片；不读文本，不轮询、不上传。
+ipcMain.handle('desk:readClipboardImage', e=>{
+  if(!main || !main.isFocused() || e.sender!==main.webContents || e.senderFrame?.url!==HOME) return null;
+  const image=clipboard.readImage();
+  if(image.isEmpty())return null;
+  const {width,height}=image.getSize();
+  if(width*height>48000000)throw Error('Clipboard image too large');
+  return image.toPNG();
+});
 ipcMain.on('desk:preview', ()=>showLast());
 ipcMain.on('desk:adjust', ()=>startAdjust());
 ipcMain.on('desk:hide', ()=>hideOverlay());
