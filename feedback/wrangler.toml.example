@@ -1,0 +1,23 @@
+name = "owpick-feedback"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+ALLOWED_ORIGINS = "https://miraiqwq.github.io,owpick://app"
+
+[observability]
+enabled = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "owpick-feedback"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+[[ratelimits]]
+name = "FEEDBACK_LIMITER"
+namespace_id = "8101"
+[ratelimits.simple]
+limit = 5
+period = 60

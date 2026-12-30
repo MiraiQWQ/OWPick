@@ -122,12 +122,15 @@ label.pref .small{display:block;line-height:1.4}
   <span class="badge" id="dataBadge">数据加载中…</span>
   <span class="badge" id="tplBadge"></span>
   <span class="spacer"></span>
-  <div class="seg" id="modeSeg" title="切换 5v5 / 6v6，两种模式的头像位置分别记忆"><button data-n="5">5v5</button><button data-n="6">6v6</button></div>
-  <span id="rankBox"></span>
+  
+  
   <button class="primary" id="btnFile">选择图片</button>
   <button id="btnSettings">设置</button>
+  <button id="btnPool" title="你会玩的英雄：自动从截图里攒，也可以手动选">我的</button>
+  <button id="btnFeedback">意见反馈</button>
   <a class="btn desk" id="lnkDesk" href="https://github.com/MiraiQWQ/OWPick/releases/latest" target="_blank" rel="noopener" title="Windows 桌面版：游戏里按住 Tab 再按 I，推荐直接显示在游戏画面上">下载桌面版</a>
   <input type="file" id="fileInput" accept="image/*" hidden>
+<div class="game-toolbar web-game-toolbar" aria-label="本局设置"><div class="seg" id="modeSeg" title="切换 5v5 / 6v6，两种模式的头像位置分别记忆"><button data-n="5">5v5</button><button data-n="6">6v6</button></div><span id="rankBox"></span><button id="btnMap" title="选当前地图，推荐会参考英雄在这张图上的胜率">地图：未选</button></div>
 </header>
 
 <div class="wrap">
@@ -160,8 +163,8 @@ label.pref .small{display:block;line-height:1.4}
           <div class="seg" id="roleSeg">
             <button data-role="all">全部</button><button data-role="tank">坦克</button><button data-role="damage">输出</button><button data-role="support">支援</button>
           </div>
-          <button id="btnMap" title="选当前地图，推荐会参考英雄在这张图上的胜率">地图：未选</button>
-          <button id="btnPool" title="你会玩的英雄：自动从截图里攒，也可以手动选">英雄池</button>
+          
+          
         </div>
         <details class="prefs" id="prefs">
           <summary>推荐偏好 <span class="small muted" id="prefsSum"></span></summary>
@@ -248,7 +251,7 @@ label.pref .small{display:block;line-height:1.4}
       <h3>英雄池与对局记录</h3>
       <div class="field">
         <span class="small muted" id="setPoolStat"></span>
-        <div class="row"><button id="btnPool2">打开英雄池</button></div>
+        <div class="row"><button id="btnPool2">打开我的</button></div>
       </div>
     </section>
     <section class="sgroup">
@@ -277,7 +280,7 @@ label.pref .small{display:block;line-height:1.4}
 <!-- 英雄池 -->
 <div class="modal" id="poolModal">
   <div class="box narrow">
-    <h2>我的英雄池</h2>
+    <h2>我的</h2><section class="profile-card"><h3>我的段位</h3><div id="profileRankBox"></div><p class="small muted">与顶栏同步，设置保存在此浏览器。</p><h3>推荐偏好</h3><div class="prefgrid" id="profilePrefGrid"></div></section><h3>英雄池与使用记录</h3>
     <span class="small muted">网页会从你的记分板截图里记下自己用的英雄：一个英雄<b>至少 3 局</b>里用过一阵子，就自动进英雄池（标「自动」），常玩的推荐时加分。开局随便选、很快换掉的英雄只算一点点。也可以手动点选：点一下加入，再点一下移出；自动进来的英雄点一下就「排除」，以后不再自动加入。</span>
     <div class="small muted" id="histStat"></div>
     <div id="poolList"></div>
@@ -335,6 +338,8 @@ label.pref .small{display:block;line-height:1.4}
 <script src="ui/picker.js"></script>
 <script src="ui/herocard.js"></script>
 <script src="ui/mine.js"></script>
+<script src="ui/feedback-config.js"></script>
+<script src="ui/feedback.js"></script>
 <script>
 'use strict';
 /* 网页版界面：只管布局、网页专用的截图输入（粘贴 / 拖入 / 选文件 / 自动读剪贴板 / 监视截图文件夹 / 手动框头像），
@@ -360,13 +365,14 @@ function renderMapBar(){
 }
 function renderPrefs(){
   $('#prefGrid').innerHTML = ui.prefsHtml();
+  $('#profilePrefGrid').innerHTML = ui.prefsHtml();
   $('#prefsSum').textContent = ui.prefsSummary();
 }
 function renderRecs(){
   const res = R.recList();
   document.querySelectorAll('#roleSeg button').forEach(b=>b.classList.toggle('on', b.dataset.role===(R.prePickRole() || cfg.role)));
   const np = Hs.poolIds().length;
-  $('#btnPool').textContent = np ? `英雄池（${np}）` : '英雄池';
+  $('#btnPool').textContent = np ? `我的（${np}）` : '我的';
   // 这局形势
   const mv = ui.matchView();
   $('#matchCard').hidden = !mv.show; $('#matchSub').textContent = mv.sub; $('#matchBody').innerHTML = mv.html;
@@ -419,8 +425,8 @@ OW.on('clock', ()=>{ renderRecs(); });
 OW.on('pool', ()=>{ renderRecs(); renderPrefs(); if($('#poolModal').classList.contains('open')) renderPool(); renderSetPool(); });
 OW.on('prefs', ()=>{ renderPrefs(); renderRecs(); renderRank(); $('#footNote').textContent = D.footText(); });
 /** 顶栏的段位区间（只影响版本强度） */
-function renderRank(){ $('#rankBox').innerHTML = ui.rankPickerHtml(); }
-ui.bindRankPicker($('#rankBox'));
+function renderRank(){ for(const id of ['rankBox','profileRankBox']) $('#'+id).innerHTML = ui.rankPickerHtml(); }
+for(const id of ['rankBox','profileRankBox']) ui.bindRankPicker($('#'+id));
 OW.on('openPool', ()=>openPool());
 OW.on('lineup', renderAll);
 OW.on('shot', renderGuide);
@@ -723,6 +729,7 @@ $('#mineModal').addEventListener('click', e=>{ if(e.target===e.currentTarget) $(
 
 /* ---------- 英雄池弹窗 ---------- */
 function renderPool(){
+  renderPrefs(); renderRank();
   $('#poolList').innerHTML = ui.poolGridHtml();
   $('#poolCount').textContent = ui.poolCountText();
   $('#histStat').innerHTML = ui.histStatHtml('网页');
@@ -744,7 +751,7 @@ $('#poolModal').addEventListener('click', e=>{ if(e.target===e.currentTarget) $(
 /* ---------- 其它按钮 ---------- */
 document.querySelectorAll('#roleSeg button').forEach(b=>b.onclick=()=>{ Ss.setRoleFilter(b.dataset.role); renderRecs(); });
 $('#btnMap').onclick = e=>ui.mapPicker.toggle(e.currentTarget);
-ui.bindPrefs($('#prefGrid'));
+ui.bindPrefs($('#prefGrid')); ui.bindPrefs($('#profilePrefGrid'));
 $('#btnRerun').onclick = ()=>{ if(!Ss.src) return toast('还没有截图'); if(!V.tplCount() && !V.useBuiltin()) return toast('还没学过头像，先在格子里选一次英雄'); Ss.rerun(); };
 $('#btnSwap').onclick = ()=>{ ui.picker.close(); Ss.swapTeams(); toast('已交换我方和敌方'); };
 $('#btnLearnAll').onclick = ()=>{ const n = Ss.learnAll(); toast(n ? `新记住 ${n} 个头像` : '没有需要新记的头像'); };
@@ -785,6 +792,8 @@ document.addEventListener('keydown', e=>{
   restoreWatch();
   clip.ready = true; renderClip(); pollClip();
 })();
+
+ui.feedback.mount($('#btnFeedback'), () => $('#webVer').textContent || document.querySelector('header h1 small').textContent, () => ui.feedback.context(D, Ss.state, cfg));
 
 /* 测试用（成员名不要改，测试脚本靠它） */
 window.OWPick = {hist:Hs.hist, famStats:Hs.famStats, gameShares:Hs.gameShares, histNewShot:Hs.histNewShot, noteMe:Hs.noteMe, deskSummary:R.deskSummary,
