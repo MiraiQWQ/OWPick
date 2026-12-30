@@ -211,7 +211,8 @@ const threatsSub = t => t.hasAllies ? '按对我方的威胁排序 · 对每个�
 function swapHtml(p){
   const {mine, role, cur, best, diff} = p, poolOn = Hs.poolOn();
   let verdict;
-  if(!best && p.mapOpening) verdict = '<div class="verdict stay">当前没有其他本图胜率明显提高的候选。</div>';
+  if(poolOn && !Hs.poolIds().length) verdict = '<div class="verdict stay">英雄池为空，请先添加会玩的英雄。</div>';
+  else if(!best && p.mapOpening) verdict = '<div class="verdict stay">当前没有其他本图胜率明显提高的候选。</div>';
   else if(!best && !p.opening) verdict = '<div class="verdict stay">当前候选中暂无明显克制的换人选择。</div>';
   else if(p.kind === 'nodata') verdict = `<div class="verdict">${esc(H[mine].cn)} 暂时没有克制数据，下面是同职业里推荐分最高的。</div>`;
   else if(p.over && p.kind === 'go') verdict = `<div class="verdict go">队友已经有够多${ROLE_CN[role]}了，建议改玩 <b class="hname" data-hero="${best.h.id}">${esc(best.h.cn)}</b>（${ROLE_CN[best.h.role]}）</div>`;
@@ -273,19 +274,19 @@ const PREFS = [
   ['fill', '优先补齐我方空位', '我方还有空位时，把缺的职业排在前面；已经满员的职业排到后面'],
   ['mapOn', '参考地图胜率', '5v5 开局有第二来源支持时要求提升至少 1 个百分点，否则至少 2 个百分点。识别对手后以克制为主。'],
   ['mapAuto', '截图认地图', '读截图右上角的“模式 | 地图名”，自动选上地图。第一次要下载文字识别组件（几 MB），之后会缓存'],
-  ['poolOnly', '只看我的英雄池', '推荐和换人建议只在你的英雄池里挑'],
+  ['poolOnly', '只看我的英雄池', '推荐和换人建议只在你的英雄池里挑，池为空时不会推荐其他英雄'],
   ['famOn', '参考我的熟练度', '按常用程度计算辅助原值，最常玩的 +4 分，玩得少的按比例少加；手动加入英雄池、还没记录的 +2.4'],
   ['synOn', '参考队友搭配', '辅助项按队友搭配计算，两个英雄同队时比各自平时多赢的百分点 × 1.5（Counterwatch 搭档统计）', ()=>!D.hasSyn()],
   ['tierOn', '参考版本强度', '辅助项参考版本强度，整体胜率比 50% 高 / 低的百分点 × 1（默认 Counterwatch 梯队榜、全段位；选了段位就用暴雪官网这个段位的胜率）', ()=>!D.hasStats()],
   ['styleOn', '参考阵容风格', '对面阵容明显偏远程消耗 / 抱团推进 / 突进时，克它的风格加分、被它克的减分（最多 ±2 分，经验分）'],
   ['openOn', '开局推荐', '还没识别出任何敌人时，不看克制，按地图胜率、和队友的搭配、和队友打法合不合来推荐'],
 ];
-/** 改一个推荐偏好。返回 false = 没改（比如英雄池是空的不能只看英雄池） */
+/** 改一个推荐偏好。空池也可开启严格模式，同时提示用户配置英雄池。 */
 function setPref(key, on){
-  if(key === 'poolOnly' && on && !Hs.poolIds().length){ OW.util.toast('英雄池还是空的：多截几局图会自动攒，也可以先手动选'); OW.emit('openPool'); return false; }
   cfg[key] = on; OW.util.saveCfg();
   if(key === 'mapAuto' && on && Ss.src) OW.mapocr.detectMap(Ss.src, true);
   OW.emit('prefs', key);
+  if(key === 'poolOnly' && on && !Hs.poolIds().length){ OW.util.toast('已开启只看英雄池。英雄池为空，请先添加会玩的英雄'); OW.emit('openPool'); }
   return true;
 }
 /** 推荐偏好开关画成一列复选框（放在折叠区 / 设置页里） */
@@ -327,7 +328,7 @@ function poolGridHtml(){
 }
 function poolCountText(){
   const ids = Hs.poolIds(), np = ids.length, na = ids.filter(id=>Hs.autoIn(id) && !Hs.manualIn(id)).length;
-  return np ? `英雄池 ${np} 名（自动 ${na}，手动 ${np - na}）` : '英雄池还是空的';
+  return np ? `英雄池 ${np} 名（自动 ${na}，手动 ${np - na}）` : Hs.poolOn() ? '英雄池为空，请先添加会玩的英雄（只看英雄池已开启）' : '英雄池还是空的';
 }
 /** 记录了几局 + 最近几局用的英雄 */
 function histStatHtml(word='网页'){

@@ -142,6 +142,9 @@ function render(d){
     body.append(el('div', 'msg err', '没认出敌方英雄：点托盘图标打开主界面看看'));
     return done();
   }
+  const emptyMessage = s.poolEmpty ? '英雄池为空，请先在主界面添加会玩的英雄'
+    : s.mapOpening ? '本图暂无胜率明显提高的候选'
+    : s.opening ? '这个位置没有可推荐的英雄' : '当前候选中暂无明显克制的英雄';
   if(briefResult){
     const list = el('div','shortlist');
     s.picks.slice(0,3).forEach((p,i)=>{
@@ -150,7 +153,7 @@ function render(d){
       if(s.mapOpening) item.append(' +'+p.map.toFixed(1)+'点');
       list.append(item);
     });
-    if(!list.childNodes.length) list.append(s.mapOpening?'本图暂无胜率明显提高的候选':s.opening?'这个位置没有可推荐的英雄':'当前候选中暂无明显克制的英雄');
+    if(!list.childNodes.length) list.append(emptyMessage);
     body.append(list);
     if(s.me?.perks) body.append(perkEl(s.me.perks,false));
     return done();
@@ -205,7 +208,7 @@ function render(d){
     }
     body.append(row);
   });
-  if(!s.picks.length) body.append(el('div', 'msg', s.mapOpening?'本图暂无胜率明显提高的候选':s.opening?'这个位置没有可推荐的英雄':'当前候选中暂无明显克制的英雄'));
+  if(!s.picks.length) body.append(el('div', 'msg', emptyMessage));
   if(full){
     // 重点针对
     if(s.focus){

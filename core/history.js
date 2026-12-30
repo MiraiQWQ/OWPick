@@ -82,7 +82,8 @@ const excluded = id => cfg.poolNo.includes(id);
 const autoIn = id => famStats().auto.has(id);
 const inPool = id => !excluded(id) && (manualIn(id) || autoIn(id));
 const poolIds = () => D.HEROES.filter(h=>inPool(h.id)).map(h=>h.id);
-const poolOn = () => cfg.poolOnly && poolIds().length > 0;
+// 严格模式与池是否为空是两个独立状态；用户明确关掉开关才能恢复全英雄推荐。
+const poolOn = () => !!cfg.poolOnly;
 /** 熟练度加分：自动进池的按（熟练度 / 同职业最高）开根号 × 4；手动加入的至少 × 0.6；不在池里的 0 */
 function famProf(id){
   if(!inPool(id)) return 0;
@@ -97,18 +98,16 @@ function togglePool(id){
   const drop = x => x !== id;
   if(inPool(id)){ cfg.pool = cfg.pool.filter(drop); if(autoIn(id)) cfg.poolNo = cfg.poolNo.concat(id); }
   else{ cfg.poolNo = cfg.poolNo.filter(drop); if(!autoIn(id)) cfg.pool = cfg.pool.concat(id); }
-  if(!poolIds().length) cfg.poolOnly = false;
   saveCfg(); emit('pool');
 }
 /** 清掉手动加入和排除的英雄（游戏记录不动） */
 function clearManual(){
-  cfg.pool = []; cfg.poolNo = []; if(!poolIds().length) cfg.poolOnly = false;
+  cfg.pool = []; cfg.poolNo = [];
   saveCfg(); emit('pool');
 }
 /** 删掉全部游戏记录 */
 function clearHist(){
   hist.games = []; curShot = null; saveHist();
-  if(!poolIds().length) cfg.poolOnly = false;
   saveCfg(); emit('pool');
 }
 /** 对局记录页用：有记录的局，最新的在前 [{i: 在 hist.games 里的位置, n, map, start, end, shots, shares:[[英雄, 份额]...]}] */
@@ -125,7 +124,6 @@ function deleteGame(i){
   hist.games.splice(i, 1);
   if(curShot && curShot.g === g) curShot = null;
   saveHist();
-  if(!poolIds().length) cfg.poolOnly = false;
   saveCfg(); emit('pool');
   return true;
 }

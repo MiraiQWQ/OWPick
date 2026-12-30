@@ -366,7 +366,7 @@ function deskSummary(n=3){
   const ctx = recCtx(), mine = myHero();
   const needs = cfg.fill ? allyNeeds() : null;
   const {roles, over} = pickRoles(mine, needs);
-  const usePool = !!cfg.poolOnly;
+  const usePool = !!cfg.poolOnly, poolEmpty = usePool && !Hs.poolIds().length;
   const rows = candidateHeroes(ctx, roles, !!mine).map(h=>evalHero(h.id, ctx)).filter(r=>eligible(r,ctx)).sort(comparePicks);
   const names = list => list.map(p=>H[p[0]].cn);
   const picks = rows.slice(0, n).map(r=>{
@@ -418,7 +418,7 @@ function deskSummary(n=3){
     mapOpening:ctx.mapOpening, opening: ctx.opening ? openingText(ctx.opening) : '',
     enemies: ctx.enemies.map(e=>({cn:H[e].cn, role:H[e].role})),
     me: mine ? {cn:H[mine].cn, role:H[mine].role, perks: perkBrief(mine)} : null,
-    roleCn: rolesCn(roles), usePool, picks, swap, impact:swapImpact(), rankAdvice:ctx.opening ? null : rankAdvice(rows.slice(0,n)),
+    roleCn: rolesCn(roles), usePool, poolEmpty, picks, swap, impact:swapImpact(), rankAdvice:ctx.opening ? null : rankAdvice(rows.slice(0,n)),
     focus: focus && {cn:focus.cn, hits:focus.hits},
     check: state.ally.concat(state.enemy).filter(OW.session.needsCheck).length,
     famN: Hs.famStats().n,
