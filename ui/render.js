@@ -374,8 +374,8 @@ function rankPickerHtml(){
   const r = D.rankRange(), opt = (sel, list) => list.map(([v, t])=>`<option value="${v}"${String(sel)===String(v)?' selected':''}>${t}</option>`).join('');
   const ranks = D.RANK_CN.map((t,i)=>[i, t]);
   return `<span class="rankpick" title="5v5 选段位后，英雄强度用暴雪官网统计；全段位对位统计按青铜–白金 100%、翡翠–钻石 75%、大师–宗师 50% 的经验权重调整。跨段位取平均，不是实测分段位对位；6v6 保持全段位">`
-    + `<label>段位 <select data-rank="lo">${opt(r ? r[0] : '', [['', '全部'], ...ranks])}</select></label>`
-    + (r ? `<label>~ <select data-rank="hi">${opt(r[1], ranks)}</select></label>` : '')
+    + `<label class="rank-label">段位 <select aria-label="最低段位" data-rank="lo">${opt(r ? r[0] : '', [['', '全部'], ...ranks])}</select></label>`
+    + (r ? `<label class="rank-label">~ <select aria-label="最高段位" data-rank="hi">${opt(r[1], ranks)}</select></label>` : '')
     + (D.rankActive() ? '<span class="small muted">统计权重 '+Number((D.rankCounterWeight()*100).toFixed(1))+'% · 非分段位实测</span>' : '')
     + (D.rankActive() && r[1]>=7 ? '<span class="small warn">宗师数据样本不足（对位统计）</span>' : '')
     + (r && D.is6() ? '<span class="small warn">6v6 没有分段位数据，按全段位算</span>' : '') + `</span>`;

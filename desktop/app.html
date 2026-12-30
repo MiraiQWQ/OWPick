@@ -96,10 +96,11 @@ table.games button{font-size:12px;padding:4px 12px}
   <div class="ver" id="ver">桌面版</div>
   <a class="upd" id="navUpd" target="_blank" rel="noopener" hidden></a>
   <button data-page="game" class="on"><i class="ic">◆</i>本局</button>
-  <button data-page="pool"><i class="ic">★</i>英雄池<span class="cnt" id="navPool"></span></button>
+  <button data-page="pool"><i class="ic">★</i>我的<span class="cnt" id="navPool"></span></button>
   <button data-page="history"><i class="ic">≡</i>对局记录<span class="cnt" id="navHist"></span></button>
   <button data-page="mine"><i class="ic">✎</i>我的标注<span class="cnt" id="navMine"></span></button>
   <button data-page="settings"><i class="ic">⚙</i>设置</button>
+  <button id="btnFeedback"><i class="ic">✉</i>意见反馈</button>
   <button data-page="help"><i class="ic">?</i>帮助</button>
   <span class="grow"></span>
   <div class="keyhint">游戏里按住 <b>Tab</b> 再按 <b id="navKey">I</b>：截图识别，推荐显示在游戏画面上。<span id="navToggle"></span></div>
@@ -109,6 +110,7 @@ table.games button{font-size:12px;padding:4px 12px}
 <main>
   <!-- 本局 -->
   <section class="page on" id="page-game">
+    <div class="game-toolbar desktop-game-toolbar" aria-label="本局设置"><div class="seg" id="modeSeg" title="一般会从截图自动判断"><button data-n="5">5v5</button><button data-n="6">6v6</button></div><span id="rankBox"></span><button id="btnMap" title="地图认错或没认出来时手动选">地图：未选</button></div>
     <div class="shotrow">
       <section class="card" id="shotCard">
         <h2>最近一次截图 <span class="sub" id="shotSub"></span></h2>
@@ -123,7 +125,7 @@ table.games button{font-size:12px;padding:4px 12px}
           <div id="shotInfo">
             <div class="when" id="shotWhen"></div>
             <div class="small muted" id="shotNote"></div>
-            <div class="row"><button id="btnMap" title="地图认错或没认出来时手动选">地图：未选</button></div>
+            
             <div class="row"><button id="btnPreview" title="把这次的推荐再显示到悬浮窗上">在悬浮窗上再看一眼</button></div>
           </div>
         </div>
@@ -144,8 +146,8 @@ table.games button{font-size:12px;padding:4px 12px}
           <div class="slots" id="allySlots"></div>
         </section>
         <div class="tools">
-          <div class="seg" id="modeSeg" title="一般会从截图自动判断"><button data-n="5">5v5</button><button data-n="6">6v6</button></div>
-          <span id="rankBox"></span>
+          
+          
           <button id="btnRerun">重新识别</button>
           <button id="btnSwap" title="识别时我方和敌方弄反了，就点这个">交换我方 / 敌方</button>
           <button id="btnClear" class="danger">清空阵容</button>
@@ -181,8 +183,9 @@ table.games button{font-size:12px;padding:4px 12px}
 
   <!-- 英雄池 -->
   <section class="page" id="page-pool">
-    <div class="phead"><h2>英雄池</h2><span class="sub" id="poolCount"></span></div>
-    <section class="card">
+    <div class="phead"><h2>我的</h2><span class="sub" id="poolCount"></span></div>
+    <section class="card profile-card"><h2>我的段位</h2><div id="profileRankBox"></div><p class="small muted">与本局顶栏同步，设置保存在本机。</p><h2>推荐偏好</h2><div class="prefgrid" id="profilePrefGrid"></div></section>
+    <section class="card"><h2>英雄池与使用记录</h2>
       <p class="small muted" style="margin-top:0">每次截图认出「我」那一行，就记下你用的英雄：一个英雄<b>至少 3 局</b>里用过一阵子，就自动进英雄池（标「自动」），常玩的推荐时加分。也可以手动点：点一下加入，再点一下移出；自动进来的点一下就「排除」，以后不再自动加入。</p>
       <div class="small muted" id="histStat" style="margin-bottom:10px;line-height:1.6"></div>
       <div class="row" style="margin-bottom:12px">
@@ -307,6 +310,8 @@ table.games button{font-size:12px;padding:4px 12px}
 <script src="../ui/picker.js"></script>
 <script src="../ui/herocard.js"></script>
 <script src="../ui/mine.js"></script>
+<script src="../ui/feedback-config.js"></script>
+<script src="../ui/feedback.js"></script>
 <script>
 'use strict';
 /* 桌面版主界面。截图只来自 Tab+I（main.js 截好传进来），识别、推荐、记录都在 ../core/ 里，和网页版共用 */
@@ -377,6 +382,7 @@ function renderMapBar(){
 }
 function renderPrefs(){
   $('#prefGrid').innerHTML = ui.prefsHtml();
+  $('#profilePrefGrid').innerHTML = ui.prefsHtml();
   $('#prefsSum').textContent = ui.prefsSummary();
   document.querySelectorAll('input[data-pref]').forEach(i=>{ if(!i.closest('#prefGrid')) i.checked = !!cfg[i.dataset.pref]; });
 }
@@ -424,7 +430,7 @@ function renderPool(){
   $('#poolGrid').innerHTML = ui.poolGridHtml();
   $('#poolCount').textContent = ui.poolCountText();
   $('#histStat').innerHTML = ui.histStatHtml('程序');
-  renderPrefs();
+  renderPrefs(); renderRank();
 }
 $('#poolGrid').addEventListener('click', e=>{ const b = e.target.closest('button[data-pool]'); if(b) Hs.togglePool(b.dataset.pool); });
 $('#poolClear').onclick = ()=>{
@@ -612,8 +618,8 @@ OW.on('clock', ()=>{ renderRecs(); push(); });
 OW.on('pool', ()=>{ renderPage(); push(); });
 OW.on('prefs', ()=>{ renderPrefs(); renderRecs(); renderRank(); if(page === 'pool') renderPool(); push(); });
 /** 本局页的段位区间（只影响版本强度） */
-function renderRank(){ $('#rankBox').innerHTML = ui.rankPickerHtml(); }
-ui.bindRankPicker($('#rankBox'));
+function renderRank(){ for(const id of ['rankBox','profileRankBox']) $('#'+id).innerHTML = ui.rankPickerHtml(); }
+for(const id of ['rankBox','profileRankBox']) ui.bindRankPicker($('#'+id));
 OW.on('openPool', ()=>showPage('pool'));
 OW.on('lineup', ()=>{ if(page === 'game') renderGame(); else renderPage(); if(!shotPending) push(); });
 OW.on('shot', info=>{
@@ -659,6 +665,8 @@ if(desk){
   // 主界面常驻托盘，一开就是好几天：每 6 小时再拉一次在线数据（顺便刷新标签上的“几天前”）
   setInterval(()=>{ if(cfg.dataUrl) D.loadRemoteData(); else paintBadge(); }, 6 * 3600e3);
 })();
+
+ui.feedback.mount($('#btnFeedback'), () => deskSet.version || document.querySelector('nav h1 small').textContent, () => ui.feedback.context(D, Ss.state, cfg));
 
 /* 测试用（成员名和网页版一样） */
 window.OWPick = {hist:Hs.hist, famStats:Hs.famStats, gameShares:Hs.gameShares, histNewShot:Hs.histNewShot, noteMe:Hs.noteMe, deskSummary:R.deskSummary,
