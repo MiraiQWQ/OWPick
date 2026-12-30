@@ -84,7 +84,9 @@ label.pref .small{display:block;line-height:1.4}
 #scrim{position:fixed;inset:0;z-index:11;background:rgba(2,6,14,.5);display:none}
 #scrim.open{display:block}
 /* 英雄池弹窗 / 校准 */
-#poolList{overflow:auto;min-height:0}
+#poolModal .box.narrow{overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box}
+#poolModal .box.narrow > *{flex-shrink:0}
+#poolList{overflow:visible;min-height:0;flex:none}
 #histStat{line-height:1.6}
 #calModal .box{height:100%}
 #calWrap{overflow:auto;flex:1;min-height:0;border:1px solid var(--line);background:#000}

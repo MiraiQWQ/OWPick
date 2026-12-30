@@ -11,5 +11,6 @@ for(const path of ['index.html','desktop/app.html'])test(path+' profile and quic
  assert.match(html,/window\.open\('https:\/\/github\.com\/MiraiQWQ\/OWPick\/issues', '_blank', 'noopener,noreferrer'\)/);
  assert.doesNotMatch(html,/feedback-config\.js|ui\.feedback\.mount|OWPICK_FEEDBACK_ENDPOINT/);
  assert.match(html,/id="profilePrefGrid"/);
+ if(path==='index.html'){assert.match(html,/#poolModal \.box\.narrow > \*\{flex-shrink:0\}/);assert.match(html,/#poolList\{overflow:visible;min-height:0;flex:none\}/);}
  for(const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g))assert.doesNotThrow(()=>new vm.Script(m[1]));
 });
