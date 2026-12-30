@@ -1,5 +1,9 @@
 """Regression tests for Counterwatch counter score extraction."""
 import unittest
+import json
+import tempfile
+from pathlib import Path
+import update_data
 from update_data import parse_counter_page, parse_counter_details, fetch_counters, counter_coverage_ok, dataset_status
 from unittest.mock import patch
 
@@ -85,6 +89,51 @@ class CounterParserTests(unittest.TestCase):
                          {"status":"retained","updatedAt":"2026-12-29"})
         self.assertEqual(dataset_status(old,"maps",True,True,"2026-12-30"),
                          {"status":"refreshed","updatedAt":"2026-12-30"})
+
+
+    def test_main_entrypoint_rejects_incomplete_batch_without_overwriting(self):
+        ids=["ashe","mercy","winston","tracer","ana"]
+        roster=json.dumps([{"key":h,"name":h,"role":"damage"} for h in ids])
+        sitemap="<urlset>"+"".join(f"<loc>https://www.counterwatch.gg/stats/overwatch/counters/{h}</loc>" for h in ids)+"</urlset>"
+        def get(url):
+            return sitemap if url.endswith("sitemap.xml") else roster
+        def fetch(slug,*args,**kwargs):
+            if slug!="ashe": raise RuntimeError("simulated network error")
+            return "".join(row(x,"+1.0") for x in ids if x!=slug),False
+        options=["update_data.py","--no-info","--no-maps","--no-synergy","--no-stats","--no-rank","--no-6v6"]
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/"data.json"
+            old={"heroes":[{"id":h} for h in ids],"matrix":[[None if a==b else 1 for b in ids] for a in ids]}
+            path.write_text(json.dumps(old))
+            before=path.read_bytes()
+            with patch.object(update_data,"HERE",folder),patch("sys.argv",options),patch.object(update_data,"get",side_effect=get),patch.object(update_data,"fetch_page",side_effect=fetch):
+                self.assertEqual(update_data.main(),1)
+            self.assertEqual(path.read_bytes(),before)
+            self.assertFalse((Path(folder)/"data.js").exists())
+
+    def test_main_entrypoint_writes_independent_schema_and_retained_status(self):
+        ids=["ashe","mercy","winston","tracer","ana"]
+        roster=json.dumps([{"key":h,"name":h,"role":"damage"} for h in ids])
+        sitemap="<urlset>"+"".join(f"<loc>https://www.counterwatch.gg/stats/overwatch/counters/{h}</loc>" for h in ids)+"</urlset>"
+        def get(url):
+            return sitemap if url.endswith("sitemap.xml") else roster
+        def fetch(slug,*args,**kwargs):
+            # Both real pages contribute distinct sample counts.
+            return "".join(row(x,"+1.0" if x<slug else "-1.0").replace('</a><a href="/stats/overwatch/counters/',f'<abbr title="{ids.index(slug)+100} players contributed duel data for this rating">Confidence</abbr></a><a href="/stats/overwatch/counters/') for x in ids if x!=slug),False
+        options=["update_data.py","--no-info","--no-maps","--no-synergy","--no-stats","--no-rank","--no-6v6"]
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/"data.json"
+            path.write_text(json.dumps({"heroes":[{"id":h} for h in ids],"maps":[{"id":"fixture-map"}]}))
+            with patch.object(update_data,"HERE",folder),patch("sys.argv",options),patch.object(update_data,"get",side_effect=get),patch.object(update_data,"fetch_page",side_effect=fetch):
+                self.assertIsNone(update_data.main())
+            new=json.loads(path.read_text())
+            self.assertEqual(new["counterMetaSource"]["5v5"],"observed")
+            self.assertEqual(new["counterMeta"]["5v5"][0][1][2],101)
+            self.assertEqual(new["counterMeta"]["5v5"][1][0][2],100)
+            self.assertEqual(new["datasetStatus"]["counter5v5"]["status"],"refreshed")
+            self.assertEqual(new["datasetStatus"]["maps"],{"status":"retained","updatedAt":None})
+            self.assertEqual(new["datasetStatus"]["counter6v6"]["status"],"unavailable")
+            self.assertIn("window.OWPICK_DATA", (Path(folder)/"data.js").read_text())
 
 
 if __name__ == "__main__":
