@@ -114,36 +114,77 @@ def fetch_page(slug, cache, kind="counters"):
     return html, True
 
 
-def fetch_counters(slugs, keymap, ids, cache, kind="counters", meta=None):
-    """抓一组页面，指数和证据始终来自同一条记录，并同步镜像。"""
+def fetch_counters(slugs, keymap, ids, cache, kind="counters", meta=None, coverage=None):
+    """每个方向的证据只从实际页面记录。评分矩阵仍保持反对称，择真实人数较多的原始评分；
+    同人数时固定选字典序，无论抓取顺序如何都一致。缺少反向观测不生成假证据。
+    """
     M = {h: {} for h in ids}
+    observations = {}
+    page_counts = {}
     for i, slug in enumerate(slugs):
+        tgt = keymap.get(norm(slug))
+        if not tgt or tgt not in M:
+            print("  跳过未知英雄", slug)
+            continue
         try:
             html, fresh = fetch_page(slug, cache, kind)
         except Exception as e:
             print(f"  {kind}/{slug} 获取失败：{e}")
             continue
-        tgt = keymap.get(norm(slug))
-        if not tgt:
-            print("  跳过未知英雄", slug)
-            continue
+        count = 0
         for x, (v, detail) in parse_counter_details(html).items():
             a = keymap.get(norm(x))
-            if a:
-                M[a][tgt] = v
-                M[tgt][a] = -v
+            if a in M and a != tgt:
+                # 元数据保存实测值及其同一行的指数（最后一项），不制造另一方向的人数或比例。
+                observed = (detail or [None, None, None]) + [v]
+                observations[(a, tgt)] = observed
                 if meta is not None:
-                    if detail is None:
-                        meta[a].pop(tgt, None)
-                        meta[tgt].pop(a, None)
-                    else:
-                        meta[a][tgt] = detail
-                        meta[tgt][a] = [100 - x if x is not None else None for x in detail[:2]] + [detail[2]]
+                    meta[a][tgt] = observed
+                count += 1
+        page_counts[tgt] = count
         if (i + 1) % 10 == 0 or i + 1 == len(slugs):
             print(f"  [{i + 1}/{len(slugs)}] {slug}")
         if fresh:
             time.sleep(1.5)
+    # 稳定择优。不把两个原始指数平均或拼成新的“原始指数”。
+    for a, b in sorted({tuple(sorted(pair)) for pair in observations}):
+        options = [(x, observations[x]) for x in ((a,b),(b,a)) if x in observations]
+        direction, observation = max(options, key=lambda x: x[1][2] if x[1][2] is not None else -1)
+        x, y = direction
+        M[x][y] = observation[3]
+        M[y][x] = -observation[3]
+    if coverage is not None:
+        coverage.update({"pages": page_counts, "observed": len(observations)})
     return M
+
+
+def counter_coverage_ok(M, ids, coverage, old_matrix=None, old_ids=()):
+    """防止镜像、估算或少数成功页面掩盖数据缺失。门槛和旧表比较都使用真实观测。
+    允许新英雄/稀疏段位的合理缺口，但不发布大幅退化的全段位表。
+    """
+    n = len(ids)
+    possible = n * (n - 1)
+    # 一页至少覆盖一半其他英雄才算真正成功，非空不足以说明解析完整。
+    pages = sum(v >= (n - 1) * .5 for v in coverage.get("pages", {}).values())
+    observed = coverage.get("observed", 0)
+    directions = sum(len(row) for row in M.values())
+    prev = 0
+    if old_matrix and old_ids:
+        old_idx = {h: i for i, h in enumerate(old_ids)}
+        shared = [old_idx[h] for h in ids if h in old_idx]
+        prev = sum(old_matrix[i][j] is not None for i in shared for j in shared if i != j)
+    ok = (n >= 2 and pages >= n * .8 and observed >= possible * .6
+          and directions >= possible * .7 and directions >= prev * .85)
+    print(f"  覆盖：{pages}/{n} 个有效英雄页、{observed}/{possible} 条实际方向、"
+          f"{directions}/{possible} 条矩阵方向（旧表共有英雄 {prev} 条）")
+    return ok
+
+
+def dataset_status(old, key, refreshed, available, now):
+    """旧格式没有分项日期，不能把整包历史更新时间假定为其刷新日期。"""
+    previous = (old.get("datasetStatus") or {}).get(key) or {}
+    return {"status": "refreshed" if refreshed else "retained" if available else "unavailable",
+            "updatedAt": now if refreshed else previous.get("updatedAt") if available else None}
 
 
 def apply_manual(M):
@@ -257,19 +298,23 @@ def fetch_rank_stats(keymap, ids):
                 k = keymap.get(norm(h))
                 if k:
                     acc.setdefault((k, ri), []).append(v)
-            got += bool(rows)
+            got += sum(norm(h) in keymap for h in rows) >= len(ids) * .8
             time.sleep(1)
         print(f"  {rank}：{got}/{len(BZ_REGIONS)} 个服务器")
+        if got != len(BZ_REGIONS):
+            print("  此段位地区覆盖不足，保留旧版完整分段表")
+            return None
     out = {}
     for h in ids:
         row = []
         for ri in range(len(RANKS)):
             vs = acc.get((h, ri))
-            row.append([round(sum(v[0] for v in vs) / len(vs), 1), round(sum(v[1] for v in vs) / len(vs), 1)] if vs else None)
+            row.append([round(sum(v[0] for v in vs) / len(vs), 1), round(sum(v[1] for v in vs) / len(vs), 1)]
+                       if vs and len(vs) == len(BZ_REGIONS) else None)
         if any(row):
             out[h] = row
-    if len(out) < len(ids) * 0.8:
-        print(f"  只取到 {len(out)} 名英雄，可能暴雪官网改版了")
+    if any(sum(row[ri] is not None for row in out.values()) < len(ids) * .8 for ri in range(len(RANKS))):
+        print("  至少一个段位的完整三地区英雄数不足，可能暴雪官网改版了")
         return None
     return {"src": "暴雪官网英雄统计（竞技职责排位 · 键鼠 · 美洲 / 亚洲 / 欧洲平均）", "ranks": [r.lower() for r in RANKS], "h": out}
 
@@ -730,48 +775,57 @@ def main():
         print("注意：这些英雄还没有国服译名，暂用台服名：", ", ".join(newbies))
 
     ids = [h["id"] for h in heroes]
-    same_roster = bool(old.get("heroes")) and [h["id"] for h in old["heroes"]] == ids
+    old_ids = [h["id"] for h in old.get("heroes", [])]
+    same_roster = old_ids == ids
+    refreshed = set()
     print("获取克制统计（5v5）…")
     sitemap = get(f"{CW}/sitemap.xml")
     slugs = sorted(set(re.findall(r"stats/overwatch/counters/([a-z0-9-]+)<", sitemap)) - {"6v6", "stadium"})
     details5 = {h: {} for h in ids}
-    M = fetch_counters(slugs, keymap, ids, args.cache, meta=details5)
-    estimated = apply_manual(M)
+    coverage5 = {}
+    M = fetch_counters(slugs, keymap, ids, args.cache, meta=details5, coverage=coverage5)
     evidence_coverage(details5, M, "5v5")
-    nodata = [h["id"] for h in heroes if not M[h["id"]]]
-    if len(nodata) > len(heroes) * 0.2:
-        # 大概率是网站改版导致解析失败，不要用残缺数据覆盖旧数据
-        print(f"错误：{len(nodata)}/{len(heroes)} 个英雄没有克制数据，放弃写入")
+    if not counter_coverage_ok(M, ids, coverage5, old.get("matrix"), old_ids):
+        print("错误：5v5 实际页面或对位覆盖不足，放弃写入")
         return 1
+    refreshed.add("counter5v5")
+    # 人工估算只在真实覆盖检查通过后补缺，不能用它掩盖抓取失败。
+    estimated = apply_manual(M)
+    nodata = [h["id"] for h in heroes if not M[h["id"]]]
 
-    # 6v6 单独一份克制表（两个坦克，克制关系和 5v5 不完全一样）；取不到就沿用旧的，网页再退回 5v5
+    # 6v6：失败则保留同名单的矩阵和原始来源格式，不用旧的镜像证据冒充实测。
     matrix6 = old.get("matrix6") if same_roster else None
-    meta6 = (old.get("counterMeta") or {}).get("6v6") if same_roster and matrix6 else None
+    meta6 = (old.get("counterMeta") or {}).get("6v6") if matrix6 else None
+    source6 = (old.get("counterMetaSource") or {}).get("6v6") if matrix6 else None
     if not args.no_6v6:
         print("获取克制统计（6v6）…")
         slugs6 = sorted(set(re.findall(r"stats/overwatch/counters/6v6/([a-z0-9-]+)<", sitemap)))
         details6 = {h: {} for h in ids}
-        M6 = fetch_counters(slugs6, keymap, ids, args.cache, kind="counters/6v6", meta=details6) if slugs6 else {h: {} for h in ids}
-        apply_manual(M6)
+        coverage6 = {}
+        M6 = fetch_counters(slugs6, keymap, ids, args.cache, kind="counters/6v6", meta=details6, coverage=coverage6)
         evidence_coverage(details6, M6, "6v6")
-        miss6 = [h for h in ids if not M6[h]]
-        if len(miss6) <= len(ids) * 0.2:
+        if counter_coverage_ok(M6, ids, coverage6, old.get("matrix6"), old_ids):
+            apply_manual(M6)
             matrix6 = to_matrix(M6, ids)
             meta6 = meta_matrix(details6, ids)
+            source6 = "observed"
+            refreshed.add("counter6v6")
         else:
-            print(f"  6v6：{len(miss6)}/{len(ids)} 个英雄没有数据，" + ("沿用旧数据" if matrix6 else "不生成"))
+            print("  6v6 实际页面或对位覆盖不足，" + ("沿用旧数据" if matrix6 else "不生成"))
 
     stats = old.get("stats") or {}
     if not args.no_stats:
         print("获取英雄强度（梯队榜）…")
         s = fetch_stats(keymap, args.cache)
         stats = {**stats, **s}
+        refreshed.update("stats" + mode for mode in s)
     rank_stats = old.get("rankStats")
     if not args.no_rank:
         print("获取分段位英雄强度（暴雪官网）…")
         r = fetch_rank_stats(keymap, ids)
         if r:
             rank_stats = r
+            refreshed.add("rankStats")
         else:
             print("  沿用旧数据" if rank_stats else "  没有分段位数据")
     info, patches, npatch = old.get("info", {}), old.get("patches", {}), 0
@@ -788,14 +842,21 @@ def main():
         p, npatch = fetch_patches(names, conv)
         if npatch:
             patches = p
+            refreshed.add("patches")
         else:
             print("  没取到任何补丁，沿用旧数据")
     maps = old.get("maps", [])
     if not args.no_maps:
         print("获取地图胜率…")
-        m = fetch_maps(sitemap, keymap, args.cache)
-        if len(m) >= 10:
+        try:
+            m = fetch_maps(sitemap, keymap, args.cache)
+        except Exception as e:
+            print(f"  地图获取失败：{e}")
+            m = []
+        # 相比旧表地图数量不应骤降（季节轮换仍允许小幅变化）。
+        if len(m) >= max(10, len(maps) * .8):
             maps = m
+            refreshed.add("maps")
             print(f"  {len(maps)} 张地图")
         else:
             print(f"  只取到 {len(m)} 张地图，可能网站改版了，沿用旧数据")
@@ -809,18 +870,30 @@ def main():
             s = None
         if s:
             synergy = s
+            refreshed.add("synergy")
         else:
             print("  沿用旧数据" if synergy else "  没有协同数据")
+    now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+    availability = {
+        "counter5v5": bool(M), "counter6v6": bool(matrix6),
+        "stats5v5": bool(stats.get("5v5")), "stats6v6": bool(stats.get("6v6")),
+        "rankStats": bool(rank_stats), "maps": bool(maps), "synergy": bool(synergy),
+        "patches": bool(patches),
+    }
+    dataset_statuses = {key: dataset_status(old, key, key in refreshed, available, now)
+                        for key, available in availability.items()}
     data = {
         "version": 1,
         "updated": datetime.date.today().isoformat(),
         # 完整生成时间（UTC），网页 / 桌面版靠它算“几天前”、判断本地数据是不是最新一批（定时任务常晚跑，只有日期算不准）
-        "updatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+        "updatedAt": now,
+        "datasetStatus": dataset_statuses,
         "source": "Counterwatch 对局统计 + OverFast API 英雄名单",
         "heroes": heroes,
         "matrix": to_matrix(M, ids),
         "matrix6": matrix6,
         "counterMeta": {"5v5": meta_matrix(details5, ids), "6v6": meta6},
+        "counterMetaSource": {"5v5": "observed", "6v6": source6},
         "stats": stats,
         "rankStats": rank_stats,
         "estimated": estimated,

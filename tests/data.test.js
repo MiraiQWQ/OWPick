@@ -227,24 +227,39 @@ test('用真实数据加载核心：initData 成功，推荐 / 形势 / 悬浮�
   if(plan) eq(plan.map(t => t.tier), ['minor', 'major']);
 });
 
-test('counterMeta（若存在）与矩阵同形、比例及样本镜像有效',()=>{
+test('counterMeta（若存在）与矩阵同形，实测方向独立、旧版镜像可读',()=>{
   if(!D.counterMeta)return;
   const n=D.heroes.length;
   for(const [mode,raw] of [['5v5',D.matrix],['6v6',D.matrix6]]){
     const table=D.counterMeta[mode];if(table==null)continue;
+    const observed=D.counterMetaSource?.[mode]==='observed';
     assert.ok(raw && table.length===n);
     table.forEach((row,i)=>{
       assert.equal(row.length,n);
       assert.equal(row[i],null);
       row.forEach((v,j)=>{
-        if(v===null){assert.equal(table[j][i],null);return;}
-        assert.ok(raw[i][j]!=null && Array.isArray(v) && v.length===3);
+        if(v===null){if(!observed)assert.equal(table[j][i],null);return;}
+        assert.ok(raw[i][j]!=null && Array.isArray(v) && v.length===(observed?4:3));
         for(let k=0;k<2;k++) if(v[k]!=null){
           assert.ok(Number.isFinite(v[k]) && v[k]>=0 && v[k]<=100);
-          assert.ok(Math.abs(v[k]+table[j][i][k]-100)<1e-8);
-        }else assert.equal(table[j][i][k],null);
-        if(v[2]!=null){assert.ok(Number.isInteger(v[2]) && v[2]>0);assert.equal(v[2],table[j][i][2]);}
+          if(!observed)assert.ok(Math.abs(v[k]+table[j][i][k]-100)<1e-8);
+        }else if(!observed)assert.equal(table[j][i][k],null);
+        if(v[2]!=null){
+          assert.ok(Number.isInteger(v[2]) && v[2]>=0);
+          if(!observed)assert.equal(v[2],table[j][i][2]);
+        }
+        if(observed) assert.ok(Number.isFinite(v[3]) && Math.abs(v[3])<=50);
       });
     });
+  }
+});
+test('分项数据状态存在时，区分本批刷新、沿用旧数据和不可用',()=>{
+  if(!D.datasetStatus)return;
+  for(const key of ['counter5v5','counter6v6','stats5v5','stats6v6','rankStats','maps','synergy','patches']){
+    const info=D.datasetStatus[key];
+    assert.ok(info && ['refreshed','retained','unavailable'].includes(info.status),key);
+    if(info.status==='refreshed') assert.equal(info.updatedAt,D.updatedAt,key);
+    if(info.status==='unavailable') assert.equal(info.updatedAt,null,key);
+    if(info.updatedAt!=null) assert.ok(Number.isFinite(Date.parse(info.updatedAt)),key);
   }
 });

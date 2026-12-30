@@ -60,12 +60,29 @@ let lastFail = false;      // 最近一次在线获取是不是失败了
 /** 数据标签：{text, old: 超过 3 天（标黄）, tip: 鼠标悬停的说明} */
 function badge(){
   if(!(DATA && DATA.heroes.length)) return {text:'没有找到 data.js，请先运行 update_data.py', old:false, tip:''};
-  const a = dataAge(), old = a != null && a > OLD_DAYS;
+  const a = dataAge(), dataOld = a != null && a > OLD_DAYS;
+  const labels={counter5v5:'5v5 克制',counter6v6:'6v6 克制',stats5v5:'5v5 强度',stats6v6:'6v6 强度',
+    rankStats:'段位强度',maps:'地图',synergy:'搭配',patches:'补丁'};
+  const warnings=[], details=[];
+  if(DATA.datasetStatus) for(const [key,label] of Object.entries(labels)){
+    const info=datasetInfo(key);
+    const date=info.updatedAt && !isNaN(Date.parse(info.updatedAt)) ? dataDay({updatedAt:info.updatedAt},true) : '日期未知';
+    const status=info.status==='refreshed'?'本批已更新':info.status==='retained'?'沿用旧数据':info.status==='unavailable'?'暂无数据':'状态未知';
+    details.push(label+'：'+status+'（'+date+'）');
+    if(info.status==='retained'||info.status==='unavailable') warnings.push(label);
+  }
+  const old=dataOld||warnings.length>0;
   let text = `克制数据 ${dataDay(DATA)}${a != null ? '（'+ageText(a)+'）' : ''} · ${HEROES.length} 名英雄 · ${dataLabel}`;
-  if(old && lastFail) text += ' · 在线数据获取失败，正在用旧数据';
-  return {text, old, tip: old ? `克制数据已经 ${a} 天没更新了，推荐可能和现在的版本有出入` : ''};
+  if(dataOld && lastFail) text += ' · 在线数据获取失败，正在用旧数据';
+  if(warnings.length) text += ' · '+warnings.join('、')+' 未更新';
+  const tip=[dataOld ? `克制数据已经 ${a} 天没更新了，推荐可能和现在的版本有出入` : '',
+    ...details, ...(!DATA.datasetStatus?['旧版数据未记录分项更新时间，不能确认每项是否本批刷新']:[])].filter(Boolean).join('\n');
+  return {text, old, tip};
 }
 const badgeText = () => badge().text;
+/** 旧版整包日期不等于分项日期。没有来源状态就明确返回未知。 */
+const datasetInfo = (key,d=DATA) => d?.datasetStatus?.[key] || {status:'unknown',updatedAt:null};
+
 /* 在线数据是旧版本、没有某一项（搭档 / 6v6 克制表）时，退回本地 data.js 里的（按英雄 id 查，名单顺序不同也没关系） */
 function makeTable(d, key){
   if(Array.isArray(d[key])) return {m:d[key], idx:IDX};
@@ -103,7 +120,7 @@ function metaTable(d, mode, local=false){
   const m = d && d.counterMeta && d.counterMeta[mode];
   if(!Array.isArray(m)) return null;
   const idx = local ? Object.fromEntries(d.heroes.map((h,i)=>[h.id,i])) : IDX;
-  return {m, idx};
+  return {m, idx, observed: d.counterMetaSource?.[mode]==='observed'};
 }
 const pct = x => typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= 100 ? x : null;
 // 同模式、同对手的同职业参照。删除本对位，避免用自己验证自己。
@@ -127,49 +144,56 @@ function peerMedian(table,mode,a,b){
 function counterEvidence(a, b){
   const raw = M(a,b); if(raw == null) return null;
   const mode6 = is6() && tget(MAT6,a,b) != null;
-  const m = tget(mode6 ? META6 : META5,a,b);
-  const duel = pct(m?.[0]), team = pct(m?.[1]);
-  const n = typeof m?.[2] === 'number' && Number.isFinite(m[2]) && m[2] >= 0 ? m[2] : null;
-  const winner = raw > 0 ? a : b;
-  const winningDuel = duel == null ? null : raw > 0 ? duel : 100-duel;
-  let kind = 'stat', weight = 1;
-  if(raw !== 0){
-    if(winningDuel != null){
-      if(winningDuel < 45){ kind = 'mixed'; weight = .35; }
-      else if(winningDuel < 55){ kind = 'unclear'; weight = .65; }
-      else { kind = 'duel'; }
-    }else if(LOW_DIRECT.has(winner)){ kind = 'mixed'; weight = .35; }
+  const mode=mode6?'6v6':'5v5', table=mode6?META6:META5;
+  const m=tget(table,a,b), reverse=tget(table,b,a);
+  // 展示本方向的实际观测；计算将两个方向转换到同一坐标，保证正反推荐分对称。
+  // 旧格式双向数值系人为镜像，不能用于双向样本确认。
+  const duel=pct(m?.[0]), team=pct(m?.[1]), rd=pct(reverse?.[0]);
+  const players = row => typeof row?.[2]==='number' && Number.isFinite(row[2]) && row[2]>=0 ? row[2] : null;
+  const n=players(m), rn=players(reverse);
+  const observed=!!table?.observed;
+  const sample=observed && n!=null && rn!=null && duel!=null && rd!=null ? Math.min(n,rn) : null;
+  const availableSamples=[n,rn].filter(x=>x!=null);
+  const conservativeN=availableSamples.length ? Math.min(...availableSamples) : null;
+  const calcDuel=duel==null ? (rd==null ? null : 100-rd) : rd==null ? duel : (duel+100-rd)/2;
+  const mismatch=duel!=null && rd!=null && Math.abs(duel+rd-100)>1.01;
+  // 两页的原始方向指数也必须相符；若上游批次混杂等导致冲突，保留原值供排查，暂停加分。
+  const rawConflict=observed && Number.isFinite(m?.[3]) && Number.isFinite(reverse?.[3])
+      && Math.abs(m[3]+reverse[3])>.21;
+  const winner=raw>0?a:b;
+  const winningDuel=calcDuel==null?null:raw>0?calcDuel:100-calcDuel;
+  let kind='stat', weight=1;
+  if(raw!==0){
+    if(winningDuel!=null){
+      if(winningDuel<45){kind='mixed';weight=.35;}
+      else if(winningDuel<55){kind='unclear';weight=.65;}
+      else kind='duel';
+    }else if(LOW_DIRECT.has(winner)){kind='mixed';weight=.35;}
   }
-  if(n != null){
-    weight *= Math.min(1, n/200);
-    if(n < 200 && kind === 'duel') kind = 'unclear';
-  }
-  // 阵容粗估继续使用原有统计分，不混入经验和技能判断。
-  const teamScore=raw*weight, mode=mode6?'6v6':'5v5', table=mode6?META6:META5;
-  const peer=duel==null?null:peerMedian(table,mode,a,b);
-  const opposite=duel==null?null:peerMedian(table,mode,b,a);
-  const reverse=tget(table,b,a);
-  const rn=Number.isFinite(reverse?.[2]) && reverse[2]>=0 ? reverse[2] : null;
-  const sample=n==null || rn==null ? null : Math.min(n,rn);
-  const mismatch=duel!=null && pct(reverse?.[0])!=null && Math.abs(duel+reverse[0]-100)>1;
+  if(conservativeN!=null) weight*=Math.min(1,conservativeN/200);
+  // 阵容粗估继续使用统计分，但矛盾或缺失双向证据也应保守处理。
+  const invalid=mismatch||rawConflict||conservativeN===0;
+  const teamScore=invalid?0:raw*weight*(calcDuel!=null && sample==null?.5:1);
+  const peer=calcDuel==null?null:peerMedian(table,mode,a,b);
+  const opposite=calcDuel==null?null:peerMedian(table,mode,b,a);
   if(raw && peer!=null && opposite!=null){
-    // 互杀比例受职责影响很大。两侧比较都支持才标作相对交火优势。
     const sign=Math.sign(raw);
-    const left=sign*(duel-peer), right=sign*(duel+opposite-100);
-    const extreme=peer>=85 || peer<=15 || opposite>=85 || opposite<=15;
-    if(Math.min(left,right)>=3 && sample>=200) kind='duel';
-    else if(extreme || Math.max(left,right)<=-3 || winningDuel<45) kind='mixed';
+    const left=sign*(calcDuel-peer), right=sign*(calcDuel+opposite-100);
+    const extreme=peer>=85||peer<=15||opposite>=85||opposite<=15;
+    if(Math.min(left,right)>=3 && sample!=null && sample>=200) kind='duel';
+    else if(extreme||Math.max(left,right)<=-3||winningDuel<45) kind='mixed';
     else kind='unclear';
     weight=kind==='duel'?1:kind==='mixed'?0:.5;
-    weight*=sample==null ? .5 : Math.min(1,sample/200);
+    weight*=sample==null ?.5*Math.min(1,(conservativeN??200)/200):Math.min(1,sample/200);
   }else if(kind==='mixed') weight=0;
-  else if(kind==='duel' && (sample==null || sample<200)) {
+  else if(kind==='duel' && (sample==null || sample<200)){
     kind='unclear';
-    weight=sample==null ? .5 : sample/200;
+    weight=sample==null ?.5*Math.min(1,(conservativeN??200)/200):sample/200;
   }
-  if(mismatch || sample===0 || n===0 || rn===0){ kind='unclear'; weight=0; }
-  const score=weight ? raw*weight : 0;
-  return {raw,score,teamScore,kind,duel,team,n,mode,weight,peer,opposite,sample};
+  if(invalid){kind='unclear';weight=0;}
+  const score=weight?raw*weight:0;
+  return {raw,score,teamScore,kind,duel,team,n,mode,weight,peer,opposite,sample,
+          observed,reversePlayers:observed?rn:null,paired:sample!=null,mismatch,rawConflict};
 }
 const recM = (a,b) => counterEvidence(a,b)?.score ?? null;
 /* 独立的、稀疏的技能机制规则；分值是 OWPick 保守经验权重，不是比赛数据。
@@ -451,7 +475,7 @@ function footText(){
 
 OW.data = {
   get DATA(){ return DATA; }, HEROES, H, IDX, useData, initData, badge, badgeText, get status(){ return dataStatus; },
-  OLD_DAYS, dataTime, dataDay, dataAge, nextRun, fetchFirst, localFresh, loadRemoteIfStale,
+  OLD_DAYS, dataTime, dataDay, dataAge, datasetInfo, nextRun, fetchFirst, localFresh, loadRemoteIfStale,
   makeTable, tget, is6, has6, M, counterEvidence, recM, mechanicalEvidence, MECHANIC_CAP, MECHANIC_REVIEW, S, hasSyn, hasStats, heroStat, statMode, statSrc,
   RANK_CN, TIER_CUT, tierOf, hasRank, rankRange, rankText, rankActive, setRank, rankStat,
   COMPS, STYLE_CN, STYLE_SHORT, SUB_STYLE, heroStyle, teamStyle, BEATS, beatenBy, styleEdge, DUOS, duoType, duo,

@@ -16,7 +16,10 @@ function make({enhanced=false, mode6=false}={}){
   if(mode6) pair(matrix6,m6,'mercy','ashe',-4,[10,45,1000]);
   const data={heroes,matrix,updated:'2026-12-28'};
   if(mode6)data.matrix6=matrix6;
-  if(enhanced)data.counterMeta={'5v5':m5,'6v6':mode6?m6:null};
+  if(enhanced){
+    data.counterMeta={'5v5':m5,'6v6':mode6?m6:null};
+    data.counterMetaSource={'5v5':'observed','6v6':mode6?'observed':null};
+  }
   const env=load({cfg:{slots:mode6?6:5,role:'all',excl:false,fill:false,synOn:false,tierOn:false,styleOn:false,famOn:false,mapOn:false,pool:[],poolNo:[],poolOnly:false,openOn:false}});
   env.OW.data.useData(data,'test');return {...env,D:env.OW.data,R:env.OW.recommend};
 }
@@ -51,4 +54,47 @@ test('6v6 evidence stays aligned to selected matrix, missing pair falls back to 
 });
 test('legacy unknown sample non-utility pair remains statistically informative, but not direct',()=>{
   const {D}=make();const e=D.counterEvidence('winston','ashe');assert.equal(e.kind,'stat');assert.equal(e.raw,e.score);assert.equal(e.duel,null);
+});
+
+test('actual differing directional counts use conservative minimum and scores are symmetric',()=>{
+  const {D}=make({enhanced:true});
+  const d=D.DATA, a=ids.winston,b=ids.ashe;
+  d.counterMeta['5v5'][a][b]=[62,55,600,6.1];
+  d.counterMeta['5v5'][b][a]=[38,45,100,-6.1];
+  D.useData(d,'test');
+  const e=D.counterEvidence('winston','ashe'),r=D.counterEvidence('ashe','winston');
+  assert.equal(e.n,600);assert.equal(e.reversePlayers,100);assert.equal(r.n,100);
+  assert.equal(e.sample,100);assert.equal(r.sample,100);
+  assert.equal(e.kind,'unclear');assert.equal(e.score,-r.score);
+  assert.equal(e.teamScore,-r.teamScore);
+});
+test('missing reverse observation stays missing and mirrored legacy cannot claim two-sided evidence',()=>{
+  const {D}=make({enhanced:true});
+  const d=D.DATA,a=ids.winston,b=ids.ashe;
+  d.counterMeta['5v5'][b][a]=null;
+  D.useData(d,'test');
+  const e=D.counterEvidence('winston','ashe'),r=D.counterEvidence('ashe','winston');
+  assert.equal(e.sample,null);assert.equal(e.paired,false);assert.equal(r.n,null);assert.equal(r.duel,null);
+  assert.equal(e.kind,'unclear');assert.equal(e.score,-r.score);
+  assert.equal(e.teamScore,-r.teamScore);
+  d.counterMeta['5v5'][b][a]=[38,45,1232];delete d.counterMetaSource;
+  D.useData(d,'legacy');
+  const old=D.counterEvidence('winston','ashe');
+  assert.equal(old.observed,false);assert.equal(old.sample,null);assert.equal(old.kind,'unclear');
+});
+test('conflicting actual stats disable scoring in both directions',()=>{
+  const {D}=make({enhanced:true});
+  const d=D.DATA,a=ids.winston,b=ids.ashe;
+  d.counterMeta['5v5'][a][b]=[62,55,600,6.1];
+  d.counterMeta['5v5'][b][a]=[38,45,700,-5];
+  D.useData(d,'test');
+  for(const [x,y] of [['winston','ashe'],['ashe','winston']]){
+    const e=D.counterEvidence(x,y);assert.ok(e.rawConflict);assert.equal(e.score,0);assert.equal(e.teamScore,0);
+  }
+});
+test('fresh bundle warns about retained or unavailable components',()=>{
+  const {D}=make();
+  const now=new Date().toISOString();
+  D.useData({...D.DATA,updatedAt:now,datasetStatus:{counter5v5:{status:'refreshed',updatedAt:now},counter6v6:{status:'retained',updatedAt:null}}},'test');
+  assert.ok(D.badge().old);assert.match(D.badge().text,/6v6 克制 未更新/);assert.match(D.badge().tip,/沿用旧数据（日期未知）/);
 });
