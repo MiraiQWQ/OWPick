@@ -1,0 +1,66 @@
+name: OWPick 2.0.1 candidate
+on:
+  push:
+    branches: [v201-release-candidate]
+permissions:
+  contents: read
+jobs:
+  data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m unittest discover -s tests -p test_update_data.py
+      - run: python -u update_data.py
+      - run: node --test "tests/*.test.js"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v201-validated-data
+          path: |
+            data.json
+            data.js
+          if-no-files-found: error
+  windows:
+    needs: data
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: v201-validated-data
+          path: .
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test "tests/*.test.js"
+      - run: npm ci
+        working-directory: desktop
+      - run: npm run dist
+        working-directory: desktop
+      - name: Check packaged watcher and update manifest
+        shell: pwsh
+        run: |
+          $w = Start-Process "desktop/release/win-unpacked/resources/OWPickGameWatcher.exe" -ArgumentList "--self-test" -Wait -PassThru
+          if ($w.ExitCode -ne 0) { throw "Packaged game watcher failed" }
+          $installer = Get-Item "desktop/release/OWPick-Setup-2.0.1.exe"
+          $sum = (Get-FileHash $installer -Algorithm SHA512).Hash
+          $manifest = Get-Content "desktop/release/latest.yml" -Raw
+          if ($manifest -notmatch '(?m)^version: 2\.0\.1\s*$') { throw "Incorrect version" }
+          $base64 = [Convert]::ToBase64String([Convert]::FromHexString($sum))
+          if (!$manifest.Contains($base64)) { throw "Installer hash mismatch" }
+          if (!$manifest.Contains("size: $($installer.Length)")) { throw "Installer size mismatch" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v201-windows
+          path: |
+            desktop/release/OWPick-Setup-2.0.1.exe
+            desktop/release/OWPick-Setup-2.0.1.exe.blockmap
+            desktop/release/latest.yml
+          if-no-files-found: error
