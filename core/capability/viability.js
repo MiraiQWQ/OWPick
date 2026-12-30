@@ -76,6 +76,19 @@ function evaluateViability(candidate,allies,enemies,{map='unknown',matchups=[],m
   add('stacked-dive',dangerous?'blocked':'conditional',divers,
     dangerous?'多个切入目标容易同时到达后排；自身缺少可靠自保或队友主要保护，不能仅因治疗标签高就选为首选。':'多个切入方向会分散治疗和保护注意力，需要确认站位、保护冷却和逃生路线。',['peel','burstSave','cleanse']);
  }
+ // 当前英雄的自体恢复依赖对禁疗和前线伤害叠加敏感，不能仅检查队友有没有主治疗。
+ const anti=e.filter(x=>main(x,'antiHeal')||x.threats.includes('antiheal'));
+ if(c.recoveryReliance!=='none'&&anti.length){
+  const closeThreats=pressure.filter(x=>x.threats.includes('burst')||x.threats.includes('beam')||x.threats.includes('rush')||x.threats.includes('sustain'));
+  const threats=[...anti,...closeThreats,...zone];
+  if(shortFront&&closeThreats.length){
+   const escape=defensive('escape')||defensive('briefInvuln')||defensive('resistControl');
+   const clean=supports(['cleanse']);
+   const severe=c.recoveryReliance==='high'&&!escape&&!clean.length&&uniq(threats).length>=2;
+   add('stacked-recovery',severe?'blocked':'conditional',threats,
+    severe?'自身持续自疗是前线生存核心，同时遭遇禁疗与近身火力/控制，且队友无可靠净化。受到禁疗时继续交换伤害风险显著上升。':'自身恢复可能被禁疗打断，需确认净化、脱离和恢复技能窗口。',['cleanse','burstSave','peel','cover']);
+  }else add('recovery-window','conditional',anti,'自身依赖自疗或命中续航；敌方禁疗会使续航窗口失效，需确认躲避/净化和撤退条件。',['cleanse','burstSave','mobility']);
+ }
  const enemyAntiAir=e.filter(x=>main(x,'antiAir')&&x.status!=='provisional');
  if(air&&enemyAntiAir.length>=2){
   const enoughShelter=supports(['cover','barrier']).length&&supports(['remoteHeal']).length;
