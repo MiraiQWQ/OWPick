@@ -42,6 +42,7 @@ const TIER_W = 1;      // 英雄胜率比 50% 高 / 低的百分点 × 1 = 加�
 const STYLE_W = 2;     // 风格优势（-1 ~ 1）× 2 = 加进推荐分的分数
 const DUO_W = 1.5;     // 6v6 双坦搭配（duos.js，约 -3 ~ 3，和搭档一样按“多赢几个百分点”估）× 1.5 = 加进推荐分的分数
 const SWAP_MIN = 2;
+const LOW_COVERAGE_SWAP_MIN=4; // 证据覆盖不足一半，较小分差不宜推动换人。
 const FIT_MARGIN = 1; // 不确定的阵容适配至少领先明确克制 1 分，才作为首选的条件性替换。    // 同职业里最好的比现在的英雄高出这么多分，才建议换
 /** 对面坦克的克制分要乘的倍数：5v5 只有一个坦克，大家都要和它打交道，影响最大；6v6 有两个，稍微加一点 */
 const tankW = () => D.is6() ? 1.2 : 1.5;
@@ -208,6 +209,21 @@ function sharedImprovement(row,cur,ctx){
 function comparePicks(a,b){
   return Number(b.confirmed)-Number(a.confirmed) || b.score-a.score;
 }
+// 分差不超过 1 分时，用覆盖≥75%的候选替代覆盖<50%的组首；不改原分数、不伪造额外证据。
+function orderCandidates(rows,ctx,tier=()=>0){
+  rows.sort((a,b)=>tier(a.h)-tier(b.h)||comparePicks(a,b));
+  if(ctx.opening)return rows;
+  for(let start=0;start<rows.length;){
+    let end=start+1;while(end<rows.length&&tier(rows[end].h)===tier(rows[start].h))end++;
+    const top=rows[start];
+    if(top.coverage<.5){const j=rows.findIndex((r,i)=>i>start&&i<end&&r.coverage>=.75&&top.score-r.score<=1);
+      if(j>=0){const r=rows.splice(j,1)[0];r.reliabilityPreferred=true;rows.splice(start,0,r);}
+    }
+    start=end;
+  }
+  return rows;
+}
+const swapThreshold=(row,ctx)=>!ctx.opening&&row?.coverage<.5?LOW_COVERAGE_SWAP_MIN:SWAP_MIN;
 function recList(){
   const ctx = recCtx(), enemies = ctx.enemies, mine = myHero();
   const needs = cfg.fill ? allyNeeds() : null;
@@ -220,8 +236,8 @@ function recList(){
   const fitRows=evaluated.filter(r=>fitEligible(r,ctx));
   // 未标自己：缺的职业优先，已满员的职业靠后。个人推荐已筛选实际职责，按分数与悬浮窗一致。
   const tier = h => !needs || personal ? 0 : needs[h.role] > 0 ? 0 : needs[h.role] === 0 ? 1 : 2;
-  rows.sort((a,b)=>tier(a.h)-tier(b.h) || comparePicks(a,b));
-  fitRows.sort((a,b)=>tier(a.h)-tier(b.h) || comparePicks(a,b));
+  orderCandidates(rows,ctx,tier);
+  orderCandidates(fitRows,ctx,tier);
   const lack = needs ? ROLE_ORDER.filter(r=>needs[r]>0).map(r=>`${ROLE_CN[r]} ${needs[r]}`) : [];
   return {ctx, enemies, mine, cands, rows, fitRows, needs, lack, personal};
 }
@@ -273,19 +289,19 @@ function swapPlan(ctx){
   const {roles, over} = pickRoles(mine, cfg.fill ? allyNeeds() : null);
   const cur = evalHero(mine, ctx);
   const evaluated=candidateHeroes(ctx,roles,true).filter(h=>h.id!==mine).map(h=>evalHero(h.id,ctx));
-  const alts=evaluated.filter(r=>eligible(r,ctx)).sort(comparePicks).slice(0,3);
-  const fitAlts=evaluated.filter(r=>fitEligible(r,ctx)).sort(comparePicks).slice(0,3);
+  const alts=orderCandidates(evaluated.filter(r=>eligible(r,ctx)),ctx).slice(0,3);
+  const fitAlts=orderCandidates(evaluated.filter(r=>fitEligible(r,ctx)),ctx).slice(0,3);
   let best=alts[0], bestType=best?'clear':'';
   const fit=fitAlts[0];
   if(fit && (!best || (fit.coverage>=.5 && fit.score>=best.score+FIT_MARGIN))){best=fit;bestType='fit';}
   // 严格池内的保底只能依据双方均有方向证据的对位改善，绝不能因为候选缺数据而获益。
-  if(cfg.poolOnly&&!ctx.opening&&!over&&cur.matchupScore<0&&(!best||best.score-cur.score<SWAP_MIN)){
-    const safer=evaluated.filter(r=>{const shared=sharedImprovement(r,cur,ctx);return r.score-cur.score>=SWAP_MIN &&
+  if(cfg.poolOnly&&!ctx.opening&&!over&&cur.matchupScore<0&&(!best||best.score-cur.score<swapThreshold(best,ctx))){
+    const safer=evaluated.filter(r=>{const shared=sharedImprovement(r,cur,ctx);return r.score-cur.score>=swapThreshold(r,ctx) &&
       r.matchupScore-cur.matchupScore>=SWAP_MIN && shared.n>=2 && shared.delta>=SWAP_MIN;}).sort(comparePicks)[0];
     if(safer){best=safer;bestType='fallback';}
   }
   const diff=best?best.score-cur.score:0;
-  const kind = over ? (best ? 'go' : 'none') : !cur.known ? 'nodata' : !best ? 'none' : diff >= SWAP_MIN ? 'go' : diff > 0 ? 'close' : 'stay';
+  const kind = over ? (best ? 'go' : 'none') : !cur.known ? 'nodata' : !best ? 'none' : diff >= swapThreshold(best,ctx) ? 'go' : diff > 0 ? 'close' : 'stay';
   return {mine, role, cur, alts, fitAlts, best, bestType, diff, kind, over, roles, seen:ctx.enemies.length, total:cfg.slots, opening:!!ctx.opening, mapOpening:ctx.mapOpening,
     sub: (over ? `队友${ROLE_CN[role]}已满，在缺人的职业（${rolesCn(roles)}）里比一比` : `同职业（${ROLE_CN[role]}）里比一比`) + useMapText() + (cfg.poolOnly ? ' · 只看英雄池' : '') + (ctx.useSyn && ctx.mates.length ? ' · 含队友搭配' : '')};
 }
@@ -435,8 +451,8 @@ function deskSummary(n=3){
   const {roles, over} = personal || fallback || pickRoles(mine, needs);
   const usePool = !!cfg.poolOnly, poolEmpty = usePool && !Hs.poolIds().length;
   const evaluated=candidateHeroes(ctx,roles,!!mine||!!personal).map(h=>evalHero(h.id,ctx));
-  const rows=evaluated.filter(r=>eligible(r,ctx)).sort(comparePicks);
-  const fitRows=evaluated.filter(r=>fitEligible(r,ctx)).sort(comparePicks);
+  const rows=orderCandidates(evaluated.filter(r=>eligible(r,ctx)),ctx);
+  const fitRows=orderCandidates(evaluated.filter(r=>fitEligible(r,ctx)),ctx);
   const names = list => list.map(p=>H[p[0]].cn);
   const summarize=r=>{
     const st = heroStat(r.h.id);
@@ -450,7 +466,7 @@ function deskSummary(n=3){
         .sort((a,b)=>Math.abs(r.partEvidence[b[0]].raw)-Math.abs(r.partEvidence[a[0]].raw)).slice(0,1).map(p=>H[p[0]].cn),
       mechanics: r.mechanics.filter(p=>!p[1].stale).sort((a,b)=>Math.abs(b[1].score)-Math.abs(a[1].score)).slice(0,2)
         .map(([e,m])=>({cn:H[e].cn, positive:m.direction>0, kind:m.kind, reason:m.reason, reviewed:m.reviewed})),
-      conditions:Object.entries(r.conditions||{}).map(([e,c])=>H[e].cn+'：'+c.reason), mapSource:r.mapSource?.source||'', experience:r.experience, rankBoost:r.rankAdjusted?r.rankBoost:null, confidence:r.confidence, coverage:r.coverage, unknown:r.unknown.map(id=>H[id].cn),
+      conditions:Object.entries(r.conditions||{}).map(([e,c])=>H[e].cn+'：'+c.reason), mapSource:r.mapSource?.source||'', experience:r.experience, rankBoost:r.rankAdjusted?r.rankBoost:null, reliabilityPreferred:!!r.reliabilityPreferred, confidence:r.confidence, coverage:r.coverage, unknown:r.unknown.map(id=>H[id].cn),
       sources:Object.entries(r.reviews).filter(([,v])=>v.tier>=2).map(([e,v])=>v.label+' '+(v.score>0?'优 ':'劣 ')+H[e].cn),
       mechanicOnly: !r.statKnown && !r.experience && !!r.mechanics.some(p=>!p[1].stale),
       map: r.mb ? +r.mb.toFixed(1) : 0,
@@ -469,10 +485,10 @@ function deskSummary(n=3){
       : !best ? {kind:'stay',text:ctx.opening ? '当前没有其他合适的开局候选' : '暂无明显克制或阵容适配的换人选择'}
       : over ? {kind:'go',text:`队友已经有够多${ROLE_CN[H[mine].role]}了，建议改玩 ${best.h.cn}`}
       : !cur.known ? {kind:'stay',text:`${H[mine].cn} 暂时没有克制数据`}
-      : plan.kind==='go' ? {kind:'go',type:bestType,text:bestType==='fallback'?`可尝试换 ${best.h.cn} 缓解劣势（+${d.toFixed(1)}，非明确克制）`:bestType==='fit'?`阵容适配：可尝试 ${best.h.cn}（+${d.toFixed(1)}，非明确克制）`:`建议换成 ${best.h.cn}（+${d.toFixed(1)}）`}
-      : d>0 ? {kind:'stay',text:`${H[mine].cn} 和最好的只差 ${d.toFixed(1)} 分，按手感来`}
+      : plan.kind==='go' ? {kind:'go',type:bestType,text:bestType==='fallback'?`可尝试换 ${best.h.cn} 缓解劣势（+${d.toFixed(1)}，非明确克制）`:bestType==='fit'?`阵容适配：可尝试 ${best.h.cn}（+${d.toFixed(1)}，非明确克制）`:`${best.confidence==='低'?'可尝试换成':'建议换成'} ${best.h.cn}（+${d.toFixed(1)}）`}
+      : d>0 ? {kind:'stay',text:best.coverage<.5&&!ctx.opening?`证据有限，${best.h.cn} 高 ${d.toFixed(1)} 分，暂按手感来`:`${H[mine].cn} 和最好的只差 ${d.toFixed(1)} 分，按手感来`}
       : {kind:'stay',text:`不用换，${H[mine].cn} 就是最合适的`};
-    if(best && !ctx.opening && (best.confidence==='低'||ctx.enemies.length<cfg.slots)) swap.text+=' · '+[best.confidence==='低'?'证据有限':'',ctx.enemies.length<cfg.slots?'仅识别 '+ctx.enemies.length+'/'+cfg.slots:''].filter(Boolean).join('，');
+    if(best && !ctx.opening && ((best.confidence==='低'&&!swap.text.includes('证据有限'))||ctx.enemies.length<cfg.slots)) swap.text+=' · '+[best.confidence==='低'&&!swap.text.includes('证据有限')?'证据有限':'',ctx.enemies.length<cfg.slots?'仅识别 '+ctx.enemies.length+'/'+cfg.slots:''].filter(Boolean).join('，');
   }
   // 威胁最大的敌人：对我方每个人的克制分之和
   const allies = state.ally.map(s=>s.hero).filter(x=>H[x]);
@@ -497,7 +513,7 @@ function deskSummary(n=3){
 }
 
 OW.recommend = {
-  SYN_W, TIER_W, STYLE_W, DUO_W, SWAP_MIN, MATCH_K, PERK_CLOSE, TIER_CN, PERK_RULES, PERK_TRAITS,
+  SYN_W, TIER_W, STYLE_W, DUO_W, SWAP_MIN, LOW_COVERAGE_SWAP_MIN, orderCandidates, swapThreshold, MATCH_K, PERK_CLOSE, TIER_CN, PERK_RULES, PERK_TRAITS,
   allyNeeds, tankW, roleW, roleWeightFor, myHero, prePickRole, recCtx, evalHero, recList, fitEligible, sharedImprovement, rankAdvice, recSubText, useMapText, threats, swapPlan, swapImpact,
   OPEN_SEC, FIT_W, openingInfo, openingText, styleFit,
   teamSynSum, teamDuo, matchup, styleName, hasTrait, perkCond, perkPlan, perkBrief, deskSummary,

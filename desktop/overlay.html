@@ -192,6 +192,7 @@ function render(d){
     row.append(el('span', 'rk', String(i + 1)), nm, el('span', 'sc ' + (p.score >= 0 ? 'pos' : 'neg'), fmt(p.score)));
     if(full){
       const why = el('div', 'why');
+      if(p.reliabilityPreferred) why.append('分差 ≤1，优先证据更充分的候选 · ');
       if(s.enemies.length&&p.coverage!=null) why.append('证据覆盖 '+Math.round(p.coverage*100)+'% · '+p.confidence+(p.unknown?.length?' · 未确认：'+p.unknown.join('、'):'')+' · ');
       if(p.targets?.length) why.append(el('span','g','针对 '+(p.targetLabels||p.targets).join('、')));
       if(p.good.length){ if(why.childNodes.length) why.append(' · '); why.append('对拼优 '); why.append(el('span', 'g', p.good.join('、'))); }

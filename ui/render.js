@@ -98,6 +98,7 @@ function reasonChips(r, maxEach=99){
   }
   if(r.targets?.length) out.unshift('<b class="pos">明确针对 '+r.targets.map(id=>esc(H[id].cn)+'（'+esc(r.strengths[id])+'）').join('、')+'</b>');
   for(const [e,c] of Object.entries(r.conditions||{}).slice(0,maxEach))out.push('<span class="small warn">'+esc(H[e].cn)+'：'+esc(c.reason)+'</span>');
+  if(r.reliabilityPreferred) out.push('<span class="small muted">分差 ≤1，优先证据更充分的候选</span>');
   if(Object.keys(r.evidenceBy||{}).length) out.push('<span class="small '+(r.confidence==='低'?'warn':'muted')+'" title="未知对位并不等于五五开；双站、机制或可靠对拼权重 1，单站经验 0.5">证据覆盖 '+Math.round(r.coverage*100)+'% · '+r.confidence+(r.unknown?.length?' · 未确认：'+r.unknown.map(id=>esc(H[id].cn)).join('、'):'')+'</span>');
   if(r.targets?.length && r.contextScore) out.push('<span class="small muted" title="地图、版本、熟练度和队友搭配等合并后最多调整 0.45 分">辅助调整 '+fmt(r.contextScore)+'</span>');
   if(r.experience){
@@ -225,7 +226,8 @@ function swapHtml(p){
   else if(p.over) verdict = `<div class="verdict go">队友已经有够多${ROLE_CN[role]}了，建议换个缺人的职业${poolOn ? '（英雄池里没有合适的，可以取消「只看我的英雄池」）' : ''}</div>`;
   else if(p.kind === 'none') verdict = `<div class="verdict stay">${poolOn ? '英雄池里没有别的' + ROLE_CN[role] + '英雄可以换。' : '没有别的' + ROLE_CN[role] + '英雄可以换。'}</div>`;
   else if(p.kind === 'go' && (p.bestType==='fit'||p.bestType==='fallback')) verdict = `<div class="verdict go">${p.bestType==='fallback'?'英雄池内缓解劣势':'阵容适配'}：可尝试 <b class="hname" data-hero="${best.h.id}">${esc(best.h.cn)}</b>（+${diff.toFixed(1)}，非明确克制）</div>`;
-  else if(p.kind === 'go') verdict = `<div class="verdict go">建议换成 <b class="hname" data-hero="${best.h.id}">${esc(best.h.cn)}</b>：推荐分比现在的 ${esc(H[mine].cn)} 高 <b class="pos">${diff.toFixed(1)}</b></div>`;
+  else if(p.kind === 'go') verdict = `<div class="verdict go">${best.coverage<.5&&!p.opening?'可尝试换成':'建议换成'} <b class="hname" data-hero="${best.h.id}">${esc(best.h.cn)}</b>：推荐分比现在的 ${esc(H[mine].cn)} 高 <b class="pos">${diff.toFixed(1)}</b></div>`;
+  else if(p.kind === 'close' && best.coverage<.5&&!p.opening) verdict=`<div class="verdict stay">证据有限：${esc(best.h.cn)} 高 ${diff.toFixed(1)} 分，暂按手感来。</div>`;
   else if(p.kind === 'close') verdict = `<div class="verdict stay">差别不大：${esc(H[mine].cn)} 和同职业最好的只差 ${diff.toFixed(1)} 分，按手感来就行</div>`;
   else verdict = `<div class="verdict stay">不用换：${esc(H[mine].cn)} 已经是这一局${poolOn ? '你英雄池里' : ''}最合适的${ROLE_CN[role]}</div>`;
   if(best && !p.opening && (best.confidence==='低'||p.seen<p.total)) verdict+='<div class="small warn">'+[best.confidence==='低'?'证据有限':'',p.seen<p.total?'仅识别 '+p.seen+'/'+p.total+' 敌方英雄':''].filter(Boolean).join('，')+'，建议仅供参考。</div>';

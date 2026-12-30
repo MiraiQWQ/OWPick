@@ -381,7 +381,9 @@ test('evalHero 6v6：双坦搭配（duos.js）计入，坦克之间不用搭档�
 test('swapPlan：同职业最好的高出 SWAP_MIN（2）分才建议换', () => {
   assert.equal(setup().R.SWAP_MIN, 2);
   const plan = d2 => {
-    const {R, setLineup} = setup({data: {counter: [['d1', 'd4', 1], ['d2', 'd4', d2], ['s1', 'd4', 9]]}});
+    const {R, OW, setLineup} = setup({data: {counter: [['d1', 'd4', 1], ['d2', 'd4', d2], ['s1', 'd4', 9]]}});
+    // 这里单测充分证据下的原始两分门槛；低覆盖的门槛独立测试。
+    const pair=OW.review.pair;OW.review.pair=(a,b)=>{const p=pair(a,b);return p.score==null?p:{...p,review:{state:p.score>=0?'good':'bad',tier:2,score:0,label:'合成证据'}};};
     setLineup({ally: ['d1'], enemy: ['d4'], me: 0});
     return R.swapPlan(R.recCtx());
   };
