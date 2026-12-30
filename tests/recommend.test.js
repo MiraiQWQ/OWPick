@@ -110,9 +110,57 @@ test('pickRoles 5v5：固定职责，队友看起来占满了自己的职业也�
   assert.equal(s.roleCn, '输出');
   assert.ok(s.picks.every(p => p.role === 'damage'));
   assert.ok(!s.swap || !/够多/.test(s.swap.text), '不该提示“队友已经有够多输出了”');
-  const rows = R.recList().rows;
-  const firstOther = rows.findIndex(r => r.h.role !== 'damage');
-  assert.ok(firstOther < 0 || rows.slice(firstOther).every(r => r.h.role !== 'damage'), '推荐列表里输出排在最前面');
+  const res = R.recList();
+  assert.ok(res.rows.length > 0 && res.rows.every(r => r.h.role === 'damage'), '推荐列表里也只能出现输出');
+  assert.ok(res.cands.every(h => h.role === 'damage'), '逐个应对的个人候选也限定为输出');
+});
+
+test('5v5 个人推荐：无同职责克制时不退到其他职责；取消标记可以查看理论应对', () => {
+  const {R, cfg, setLineup} = setup({data:{counter:[['d1','d4',.5],['s1','d4',9]]}});
+  cfg.role = 'support'; // 个人推荐优先遵守锁职责，不会按理论职业筛选绕过锁定
+  setLineup({ally:['d1'], enemy:['d4'], me:0});
+  eq(ids(R.recList().rows), []);
+  eq(R.swapPlan(R.recCtx()).alts, []);
+  eq(R.deskSummary(20).picks, []);
+  assert.match(R.recSubText(R.recList()), /个人推荐：输出/);
+  setLineup({ally:['d1'], enemy:['d4']});
+  eq(ids(R.recList().rows), ['s1']);
+});
+
+test('个人推荐：三处遵守同一个严格英雄池开关，关闭时即使已有两个熟练英雄也可推荐池外', () => {
+  const {R, cfg, setLineup} = setup({data:{counter:[['d1','t1',1],['d2','t1',2],['d3','t1',8],['d4','t1',9],['s1','t1',12]]}});
+  cfg.pool = ['d1','d2'];
+  cfg.role = 'support';
+  cfg.excl = false; // 实际换人时，仍不能推荐队友已在用的英雄
+  setLineup({ally:['d1','d4'], enemy:['t1'], me:0});
+  const check = (usePool, expected) => {
+    cfg.poolOnly = usePool;
+    const rec = R.recList(), overlay = R.deskSummary(20), sw = R.swapPlan(rec.ctx);
+    eq(ids(rec.rows), expected);
+    eq(overlay.picks.map(p => p.cn), expected.map(id => '假'+id));
+    eq(ids(sw.alts), expected.filter(id => id !== 'd1'));
+    assert.equal(overlay.usePool, usePool);
+  };
+  check(false, ['d3','d2','d1']);
+  check(true, ['d2','d1']);
+  cfg.poolNo = ['d1','d2'];
+  check(true, []);
+  assert.match(R.deskSummary().swap.text, /英雄池为空/);
+  assert.equal(R.swapPlan(R.recCtx()).kind,'none');
+});
+
+test('6v6 个人推荐：补位开关在主界面、换人和悬浮窗一致', () => {
+  const {R,cfg,setLineup} = setup({cfg:{slots:6}, data:{counter:ALL_VS_D4}});
+  setLineup({ally:['t3','t1','t2','d1'], enemy:['d4'], me:0,n:6});
+  for(const fill of [true,false]){
+    cfg.fill=fill;
+    const rec=R.recList(), sw=R.swapPlan(rec.ctx), overlay=R.deskSummary(20);
+    assert.ok(rec.rows.length>0);
+    eq(overlay.picks.map(p=>p.cn), rec.rows.map(r=>r.h.cn));
+    eq(ids(sw.alts), ids(rec.rows).filter(id=>id!=='t3').slice(0,3));
+    assert.equal(sw.over,fill);
+    assert.ok(rec.rows.every(r=>fill ? r.h.role!=='tank' : r.h.role==='tank'));
+  }
 });
 
 test('pickRoles：自己的职业还缺人 → 只在本职业里挑', () => {

@@ -138,7 +138,15 @@ function evalHero(id, ctx){
   return {h:H[id], mapOpening:ctx.mapOpening, confirmed, targets, strengths, matchupScore, contextScore, contextRaw, reviews, experience, score: matchupScore+contextScore, counter, known, statKnown, mechanic, mechanics, parts, partEvidence, mb, sy, syn, tb, se, st, fb, duo, db, af,
     sm: hs ? ctx.eStyle.main : -1, am: ah ? ctx.aStyle.main : -1};
 }
-/** 推荐列表：按职业筛选（cfg.role）、排除队友（cfg.excl）、只看英雄池、缺的职业优先（cfg.fill）。
+/** 主界面与悬浮窗共用候选选择。标出自己时优先遵守实际可选职责、永不推荐队友正在用的英雄；
+   没标自己时可按职业筛选查看理论应对。严格英雄池仅由明确开关决定，空池也不能自动放宽。 */
+function candidateHeroes(ctx, roles, personal){
+  const taken = new Set(ctx.mates);
+  return HEROES.filter(h=>(!roles || roles.includes(h.role))
+    && !((personal || cfg.excl) && taken.has(h.id))
+    && (!cfg.poolOnly || Hs.inPool(h.id)));
+}
+/** 推荐列表：个人推荐遵守实际可选职责；未标自己时按职业筛选、可选排除队友和补位优先。
    返回 {ctx, enemies, mine, cands: 候选英雄, rows: 排好序的 evalHero 结果, needs, lack: ['坦克 1', …]} */
 // 地图、熟练度和版本强度只在符合克制条件的候选之间排序。
 function eligible(row,ctx){
@@ -150,21 +158,17 @@ function comparePicks(a,b){
 }
 function recList(){
   const ctx = recCtx(), enemies = ctx.enemies, mine = myHero();
-  const mates = new Set(ctx.mates);
-  const role = cfg.role, excl = cfg.excl;
-  // 排除队友已选的英雄（标了自己时，自己现在玩的不排除，方便对照）
-  const pool = HEROES.filter(h=>(role==='all'||h.role===role) && !(excl && mates.has(h.id)));
-  const cands = cfg.poolOnly ? pool.filter(h=>Hs.inPool(h.id)) : pool;
-  if(!enemies.length && !ctx.opening) return {ctx, enemies, mine, cands, rows:[], needs:null, lack:[]};
-  const rows = cands.map(h=>evalHero(h.id, ctx)).filter(r=>eligible(r,ctx));
-  // 考虑队友：缺的职业优先，已满员的职业靠后，同一档内按推荐分排序
   const needs = cfg.fill ? allyNeeds() : null;
-  // 5v5 标了自己：固定职责，自己的职业永远排最前面（不因为队友认成同职业就往后排）
-  const myRole = mine && !D.is6() ? H[mine].role : '';
-  const tier = h => myRole ? (h.role === myRole ? 0 : 1) : !needs ? 0 : needs[h.role] > 0 ? 0 : needs[h.role] === 0 ? 1 : 2;
+  const personal = mine ? pickRoles(mine, needs) : null;
+  const roles = personal ? personal.roles : cfg.role === 'all' ? null : [cfg.role];
+  const cands = candidateHeroes(ctx, roles, !!mine);
+  if(!enemies.length && !ctx.opening) return {ctx, enemies, mine, cands, rows:[], needs:null, lack:[], personal};
+  const rows = cands.map(h=>evalHero(h.id, ctx)).filter(r=>eligible(r,ctx));
+  // 未标自己：缺的职业优先，已满员的职业靠后。个人推荐已筛选实际职责，按分数与悬浮窗一致。
+  const tier = h => !needs || personal ? 0 : needs[h.role] > 0 ? 0 : needs[h.role] === 0 ? 1 : 2;
   rows.sort((a,b)=>tier(a.h)-tier(b.h) || comparePicks(a,b));
   const lack = needs ? ROLE_ORDER.filter(r=>needs[r]>0).map(r=>`${ROLE_CN[r]} ${needs[r]}`) : [];
-  return {ctx, enemies, mine, cands, rows, needs, lack};
+  return {ctx, enemies, mine, cands, rows, needs, lack, personal};
 }
 /** 推荐列表上面那行小字：针对几名敌人、坦克加权、地图、英雄池、还缺什么 */
 /** 开局推荐那一句：「刚开局（0:32）」/「对面还没选人」 */
@@ -175,10 +179,12 @@ function openingText(op){
 }
 function recSubText(res){
   const state = st8();
-  if(res.ctx?.mapOpening) return '开局推荐 · '+curMap().cn+' · 双重支持优先（提升 ≥1 个百分点），仅统计需 ≥2 个百分点';
-  if(res.ctx && res.ctx.opening) return `开局推荐：${openingText(res.ctx.opening)}，先按地图和队友挑，不看克制` + useMapText() + (Hs.poolOn() ? ' · 只看英雄池' : '')
+  const personalText = res.personal
+    ? ` · 个人推荐：${rolesCn(res.personal.roles)}（取消「我」标记可查看其他职业）` : '';
+  if(res.ctx?.mapOpening) return '开局推荐 · '+curMap().cn+' · 双重支持优先（提升 ≥1 个百分点），仅统计需 ≥2 个百分点' + personalText + (cfg.poolOnly ? ' · 只看英雄池' : '');
+  if(res.ctx && res.ctx.opening) return `开局推荐：${openingText(res.ctx.opening)}，先按地图和队友挑，不看克制` + useMapText() + (cfg.poolOnly ? ' · 只看英雄池' : '') + personalText
     + (res.lack.length ? ` · ${state.me>=0 ? '除你以外还缺' : '我方还缺'} ${res.lack.join('、')}` : '');
-  return `仅列明显克制 · 对面 ${res.enemies.length} 人` + (res.enemies.some(e=>H[e].role==='tank') ? ` · 对面坦克 ×${tankW()}` : '') + useMapText() + (Hs.poolOn() ? ' · 只看英雄池' : '')
+  return `仅列明显克制 · 对面 ${res.enemies.length} 人` + (res.enemies.some(e=>H[e].role==='tank') ? ` · 对面坦克 ×${tankW()}` : '') + useMapText() + (cfg.poolOnly ? ' · 只看英雄池' : '') + personalText
     + (res.lack.length ? ` · ${state.me>=0 ? '除你以外还缺' : '我方还缺'} ${res.lack.join('、')}` : '');
 }
 const useMapText = () => mapActive() ? ` · ${curMap().cn}` : '';
@@ -207,16 +213,16 @@ function threats(enemies, cands){
 function swapPlan(ctx){
   const mine = myHero();
   if(!mine || (!ctx.enemies.length && !ctx.opening)) return null;
-  const role = H[mine].role, taken = new Set(ctx.mates);
+  const role = H[mine].role;
   // 6v6 队友已经把你这个职业占满了（比如已有两个坦克）：改到缺人的职业里挑；5v5 固定职责，只比同职业
   const {roles, over} = pickRoles(mine, cfg.fill ? allyNeeds() : null);
   const cur = evalHero(mine, ctx);
-  const alts = HEROES.filter(h=>roles.includes(h.role) && h.id!==mine && !taken.has(h.id) && (!cfg.poolOnly || Hs.inPool(h.id)))
+  const alts = candidateHeroes(ctx, roles, true).filter(h=>h.id!==mine)
     .map(h=>evalHero(h.id, ctx)).filter(r=>eligible(r,ctx)).sort(comparePicks).slice(0,3);
   const best = alts[0], diff = best ? best.score - cur.score : 0;
   const kind = over ? (best ? 'go' : 'none') : !cur.known ? 'nodata' : !best ? 'none' : diff >= SWAP_MIN ? 'go' : diff > 0 ? 'close' : 'stay';
   return {mine, role, cur, alts, best, diff, kind, over, roles, opening:!!ctx.opening, mapOpening:ctx.mapOpening,
-    sub: (over ? `队友${ROLE_CN[role]}已满，在缺人的职业（${rolesCn(roles)}）里比一比` : `同职业（${ROLE_CN[role]}）里比一比`) + useMapText() + (Hs.poolOn() ? ' · 只看英雄池' : '') + (ctx.useSyn && ctx.mates.length ? ' · 含队友搭配' : '')};
+    sub: (over ? `队友${ROLE_CN[role]}已满，在缺人的职业（${rolesCn(roles)}）里比一比` : `同职业（${ROLE_CN[role]}）里比一比`) + useMapText() + (cfg.poolOnly ? ' · 只看英雄池' : '') + (ctx.useSyn && ctx.mates.length ? ' · 含队友搭配' : '')};
 }
 
 /* ---------- 这局形势：双方阵容对比，粗略估计胜率 ----------
@@ -353,17 +359,15 @@ function swapImpact(){
   return lines;
 }
 
-/** 桌面版悬浮窗要显示的内容：选什么（优先英雄池里的）、要不要换、重点针对谁、胜率、威能推荐（你在用的英雄和推荐的英雄）。
+/** 桌面版悬浮窗要显示的内容：选什么（按明确开关筛英雄池）、要不要换、重点针对谁、胜率、威能推荐（你在用的英雄和推荐的英雄）。
    n = 推荐几个（悬浮窗精简 3 个、详细 3 个加理由，主界面可以多要几个） */
 function deskSummary(n=3){
   const state = st8();
-  const ctx = recCtx(), mine = myHero(), taken = new Set(ctx.mates);
-  const needs = allyNeeds();
+  const ctx = recCtx(), mine = myHero();
+  const needs = cfg.fill ? allyNeeds() : null;
   const {roles, over} = pickRoles(mine, needs);
-  const base = HEROES.filter(h=>(!roles || roles.includes(h.role)) && !taken.has(h.id));
-  const mineIds = base.filter(h=>Hs.inPool(h.id));
-  const usePool = !!cfg.poolOnly || mineIds.length >= 2;
-  const rows = (usePool ? mineIds : base).map(h=>evalHero(h.id, ctx)).filter(r=>eligible(r,ctx)).sort(comparePicks);
+  const usePool = !!cfg.poolOnly;
+  const rows = candidateHeroes(ctx, roles, !!mine).map(h=>evalHero(h.id, ctx)).filter(r=>eligible(r,ctx)).sort(comparePicks);
   const names = list => list.map(p=>H[p[0]].cn);
   const picks = rows.slice(0, n).map(r=>{
     const st = heroStat(r.h.id);
@@ -391,9 +395,10 @@ function deskSummary(n=3){
   if(mine && (ctx.enemies.length || ctx.opening)){
     const cur = evalHero(mine, ctx), best = rows.find(r=>r.h.id !== mine);
     const d = best ? best.score - cur.score : 0;
-    swap = !best && ctx.mapOpening ? {kind:'stay',text:'当前没有其他本图胜率明显提高的候选'}
-      : !best && !ctx.opening ? {kind:'stay',text:'暂无明显克制的换人选择'}
-      : over ? {kind:'go', text: best ? `队友已经有够多${ROLE_CN[H[mine].role]}了，建议改玩 ${best.h.cn}` : `队友已经有够多${ROLE_CN[H[mine].role]}了，建议换个缺人的职业`}
+    swap = !best && usePool ? {kind:'stay',text:Hs.poolIds().length ? '当前英雄池中没有合适的换人选择' : '英雄池为空，请先添加会玩的英雄'}
+      : !best && ctx.mapOpening ? {kind:'stay',text:'当前没有其他本图胜率明显提高的候选'}
+      : !best ? {kind:'stay',text:ctx.opening ? '当前没有其他合适的开局候选' : '暂无明显克制的换人选择'}
+      : over ? {kind:'go', text: `队友已经有够多${ROLE_CN[H[mine].role]}了，建议改玩 ${best.h.cn}`}
       : !cur.known ? {kind:'stay', text:`${H[mine].cn} 暂时没有克制数据`}
       : best && d >= SWAP_MIN ? {kind:'go', text:`建议换成 ${best.h.cn}（+${d.toFixed(1)}）`}
       : best && d > 0 ? {kind:'stay', text:`${H[mine].cn} 和最好的只差 ${d.toFixed(1)} 分，按手感来`}
