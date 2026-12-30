@@ -129,7 +129,7 @@ label.pref .small{display:block;line-height:1.4}
   <button class="primary" id="btnFile">选择图片</button>
   <button id="btnSettings">设置</button>
   <button id="btnPool" title="你会玩的英雄：自动从截图里攒，也可以手动选">我的</button>
-  <button id="btnFeedback" title="打开 GitHub Issues（发帖需登录，内容公开）">意见反馈</button>
+  <a class="btn" id="btnFeedback" href="https://github.com/MiraiQWQ/OWPick/issues" target="_blank" rel="noopener noreferrer" title="打开 GitHub Issues（发帖需登录，内容公开）">意见反馈</a>
   <a class="btn desk" id="lnkDesk" href="https://github.com/MiraiQWQ/OWPick/releases/latest" target="_blank" rel="noopener" title="Windows 桌面版：游戏里按住 Tab 再按 I，推荐直接显示在游戏画面上">下载桌面版</a>
   <input type="file" id="fileInput" accept="image/*" hidden>
 <div class="game-toolbar web-game-toolbar" aria-label="本局设置"><div class="seg" id="modeSeg" title="切换 5v5 / 6v6，两种模式的头像位置分别记忆"><button data-n="5">5v5</button><button data-n="6">6v6</button></div><span id="rankBox"></span><button id="btnMap" title="选当前地图，推荐会参考英雄在这张图上的胜率">地图：未选</button></div>
@@ -793,7 +793,6 @@ document.addEventListener('keydown', e=>{
   clip.ready = true; renderClip(); pollClip();
 })();
 
-$('#btnFeedback').onclick = () => window.open('https://github.com/MiraiQWQ/OWPick/issues', '_blank', 'noopener,noreferrer');
 
 /* 测试用（成员名不要改，测试脚本靠它） */
 window.OWPick = {hist:Hs.hist, famStats:Hs.famStats, gameShares:Hs.gameShares, histNewShot:Hs.histNewShot, noteMe:Hs.noteMe, deskSummary:R.deskSummary,

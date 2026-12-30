@@ -17,7 +17,11 @@ with sync_playwright() as p:
         page=ctx.new_page()
         errors=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
-        page.route('**/*',lambda req:req.continue_() if req.request.url.startswith('http://127.0.0.1:8765/') else req.abort())
+        def route(req):
+            if req.request.url.startswith('http://127.0.0.1:8765/'): return req.continue_()
+            if req.request.url=='https://github.com/MiraiQWQ/OWPick/issues': return req.fulfill(status=200,content_type='text/html',body='<title>Mock Issues</title>')
+            return req.abort()
+        ctx.route('**/*',route)
         page.goto('http://127.0.0.1:8765/'+path,wait_until='domcontentloaded')
         page.wait_for_selector('#rankBox select[data-rank=lo]')
         page.locator('#rankBox select[data-rank=lo]').select_option('3')
@@ -40,9 +44,14 @@ with sync_playwright() as p:
         page.locator('#modeSeg button[data-n="6"]').click()
         assert '6v6' in page.locator('#rankBox').inner_text()
         page.locator('#modeSeg button[data-n="5"]').click()
-        page.evaluate("window.__testOpen = []; window.open = (...a) => { window.__testOpen.push(a); return null; };")
-        page.locator('#btnFeedback').click()
-        assert page.evaluate("window.__testOpen") == [['https://github.com/MiraiQWQ/OWPick/issues','_blank','noopener,noreferrer']]
+        link=page.locator('#btnFeedback')
+        assert link.get_attribute('href')=='https://github.com/MiraiQWQ/OWPick/issues'
+        with page.expect_popup() as pop:
+            link.click()
+        popup=pop.value
+        popup.wait_for_load_state('domcontentloaded')
+        assert popup.url=='https://github.com/MiraiQWQ/OWPick/issues',popup.url
+        popup.close()
         # No feedback form, no submission, and no personal data sent.
         assert page.locator('dialog.feedback-dialog').count()==0
         page.screenshot(path=str(OUT/(label+'-game.png')))

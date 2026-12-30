@@ -8,7 +8,7 @@ for(const path of ['index.html','desktop/app.html'])test(path+' profile and quic
  assert.match(html,/<div class="game-toolbar [^"]+"[^>]*>.*id="modeSeg".*id="rankBox".*id="btnMap"/);
  assert.match(html,/for\(const id of \['rankBox','profileRankBox'\]\) ui\.bindRankPicker/);
  assert.match(html,/\['rankBox','profileRankBox'\]\) \$\('#'\+id\)\.innerHTML = ui\.rankPickerHtml\(\)/);
- assert.match(html,/window\.open\('https:\/\/github\.com\/MiraiQWQ\/OWPick\/issues', '_blank', 'noopener,noreferrer'\)/);
+ assert.match(html,/<a[^>]*id="btnFeedback"[^>]*href="https:\/\/github\.com\/MiraiQWQ\/OWPick\/issues"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/);
  assert.doesNotMatch(html,/feedback-config\.js|ui\.feedback\.mount|OWPICK_FEEDBACK_ENDPOINT/);
  assert.match(html,/id="profilePrefGrid"/);
  if(path==='index.html'){assert.match(html,/#poolModal \.box\.narrow > \*\{flex-shrink:0\}/);assert.match(html,/#poolList\{overflow:visible;min-height:0;flex:none\}/);}
