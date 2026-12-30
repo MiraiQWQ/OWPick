@@ -4,7 +4,11 @@
 'use strict';
 const Engine=typeof module!=='undefined'?require('./team-capability-engine.js'):window.OWPickTacticalAlpha;
 // 已知地图的宽泛地形倾向，仅限参考；不推断攻守或当前点位。
-const MAP_PROFILES=Object.freeze({havana:'long','circuit-royal':'long','watchpoint-gibraltar':'vertical'});
+const MAP_PROFILES=Object.freeze({
+ havana:'long','circuit-royal':'long',junkertown:'long',rialto:'long',
+ 'watchpoint-gibraltar':'vertical',numbani:'vertical',dorado:'vertical',paraiso:'vertical',
+ 'lijiang-tower':'close','kings-row':'close',nepal:'close',oasis:'close',samoa:'close','antarctic-peninsula':'close'
+});
 function mapContext(OW){const id=OW.data.curMap?.()?.id;const terrain=MAP_PROFILES[id]||'unknown';return {terrain,note:terrain==='unknown'?'未假设地图具体枪线或点位':'地图地形倾向参考，实际交火点位与攻守仍未知'};}
 function oldEvidence(OW,row){
  const pairIds=Object.keys(row.evidenceBy||{});

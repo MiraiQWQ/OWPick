@@ -171,14 +171,14 @@ test('diverse directions provide at most one hero per tactical objective instead
 test('do not force three directions where only one or zero are supported',()=>{
  const x=rankCandidates(aBrawl,eAir,1,{pool:['ashe','soldier-76','cassidy']});
  assert.ok(x.directions.length<=3);assert.equal(new Set(x.directions.map(d=>d.direction)).size,x.directions.length);
- const y=rankCandidates(aAir,eAir,2,{pool:['soldier-76']});
+ const y=rankCandidates(aAir,eAir,1,{pool:['soldier-76']});
  assert.equal(y.decision,'hold');assert.equal(y.directions.length,0);
 });
 
 test('critical air need with non-critical rescue tradeoff still gets an explicit directional option',()=>{
  const a=['winston','reaper','genji','ana','lucio'],e=['dva','pharah','echo','mercy','kiriko'];
  const r=rankCandidates(a,e,1,{pool:['ashe','soldier-76','cassidy']});
- assert.equal(r.decision,'review');assert.equal(r.directions[0].direction,'air');assert.equal(r.directions[0].kind,'tradeoff');assert.ok(r.directions[0].costs.includes('爆发救援'));
+ assert.equal(r.decision,'review');assert.equal(r.directions[0].direction,'air');assert.equal(r.directions[0].kind,'tradeoff');assert.ok(r.directions[0].costs.some(c=>c.includes('爆发救援')));
 });
 
 test('a recommendation that improves protection but leaves a critical air issue explicitly shows what remains',()=>{
@@ -199,7 +199,7 @@ test('individual matchup explanation exposes advantages AND disadvantages of a s
  assert.equal(d.matchups.length,5);
  const f=d.matchups.find(x=>x.id==='pharah'),tr=d.matchups.find(x=>x.id==='tracer'),dv=d.matchups.find(x=>x.id==='dva');
  assert.ok(f.marker.includes('up'));assert.ok(tr.marker.includes('up'));assert.ok(dv.marker.includes('down'));
- assert.ok(dv.negative.some(x=>x.includes('射弹拦截')));assert.ok(dv.positive.length>0); // both directions can coexist
+ assert.ok(dv.negative.some(x=>x.includes('射弹拦截')));assert.ok(dv.potential.some(p=>p.direction==='up')); // both directions can coexist
  assert.ok(d.disadvantages.some(x=>x.enemy==='D.Va'));
 });
 
@@ -215,7 +215,68 @@ test('changing away from the second primary dive angle is disclosed as a team tr
 
 test('main and secondary matchup directions are not displayed with equal weight',()=>{
  const a=['winston','reaper','genji','ana','mercy'],e=['dva','pharah','tracer','lucio','kiriko'];
- const r=rankCandidates(a,e,1,{pool:['cassidy']});const m=r.directions[0].matchups.find(x=>x.id==='dva');assert.deepEqual(m.marker,['down']);assert.ok(m.positive.length>0);
+ const r=rankCandidates(a,e,1,{pool:['cassidy']});const m=r.directions[0].matchups.find(x=>x.id==='dva');assert.deepEqual(m.marker,['down']);assert.ok(m.potential.some(p=>p.direction==='up'));
  const re=compare(['dva','sojourn','tracer','kiriko','lucio'],['zarya','symmetra','mei','ana','lucio'],0,'reinhardt',{map:'close'});
- assert.ok(re.matchups.find(x=>x.id==='mei').marker.includes('down'));assert.ok(re.matchups.find(x=>x.id==='symmetra').marker.includes('down'));
+ assert.equal(re.viability.status,'blocked');assert.ok(re.viability.risks.some(r=>r.enemies.includes('美')&&r.enemies.includes('秩序之光')));
+});
+
+test('zarya bubble is not treated as a physical barrier or high self-heal',()=>{
+ const a=['dva','torbjorn','ashe','ana','lucio'],e=['zarya','soldier-76','symmetra','mizuki','zenyatta'];
+ assert.equal(issue(assess(a,e),'barrier'),undefined);
+ const c=compare(a,e,1,'bastion');
+ const z=c.matchups.find(m=>m.id==='zarya');
+ assert.ok(!z.marker.includes('up'),'bastion must not get barrier-break advantage against zarya bubble');
+});
+
+test('torbjorn turret/overload and orisa fortify prevent one-sided green markers',()=>{
+ const {opponentView}=require('../core/capability/team-capability-engine');
+ const tr=opponentView('tracer',['torbjorn'])[0];
+ assert.ok(!tr.marker.includes('up'),'tracer should not get unconditional green marker vs torbjorn');
+ const dv=opponentView('dva',['orisa'])[0];
+ assert.ok(!dv.marker.includes('up'),'dva should not get unconditional green marker vs orisa fortify');
+});
+
+test('sustain tanks do not exploit no-antiheal on open vertical/long maps',()=>{
+ const a=['doomfist','ashe','tracer','ana','lucio'],e=['ramattra','freja','sojourn','lifeweaver','doctrine'];
+ const c=compare(a,e,0,'mauga',{map:'vertical'});
+ assert.ok(!c.improved.some(x=>x.key==='exploit:sustain'),'mauga should not claim no-antiheal opportunity on vertical map');
+});
+
+test('remote main healers outrank close-range healers for aerial or spread teams',()=>{
+ const a=['domina','cassidy','pharah','jetpack-cat','mizuki'],e=['ramattra','soldier-76','pharah','mercy','jetpack-cat'];
+ const r=rankCandidates(a,e,4,{map:'vertical'});
+ assert.notEqual(r.directions[0]?.hero,'moira');
+ assert.ok(['kiriko','ana','juno','baptiste'].includes(r.directions[0]?.hero));
+});
+
+test('6v6 bubble-dive synergy loss is disclosed when swapping off Zarya',()=>{
+ const a=['zarya','wrecking-ball','ashe','tracer','ana','lucio'],e=['sigma','dva','sojourn','genji','kiriko','baptiste'];
+ const c=compare(a,e,0,'dva',{mode:6});
+ assert.ok(c.lost.some(x=>x.key==='coordination:tank-bubble'));
+});
+
+test('brigitte is not falsely blocked as a frontline tank against dive teams',()=>{
+ const {evaluateViability}=require('../core/capability/viability');
+ const v=evaluateViability('brigitte',['winston','ashe','tracer','ana','brigitte'],['wrecking-ball','tracer','genji','sombra','lucio'],{map:'close'});
+ assert.notEqual(v.status,'blocked');
+});
+
+test('winston vs dva and dive tanks vs bastion do not produce false one-sided green markers',()=>{
+ const {opponentView}=require('../core/capability/team-capability-engine');
+ assert.ok(!opponentView('winston',['dva'])[0].marker.includes('up'));
+ assert.ok(!opponentView('wrecking-ball',['bastion'])[0].marker.includes('up'));
+ assert.ok(!opponentView('sigma',['bastion'])[0].marker.includes('down'));
+});
+
+test('same-direction alternatives stay within the same tactical archetype',()=>{
+ const a=['reinhardt','genji','reaper','ana','lucio'],e=['reinhardt','symmetra','torbjorn','moira','lucio'];
+ const r=rankCandidates(a,e,1,{map:'long'});
+ const ph=r.directions.find(d=>d.hero==='pharah');
+ if(ph)assert.ok(ph.alternatives.every(x=>x.hero==='echo'));
+});
+
+test('hold decisions always provide non-empty holdReasons and expose critical team risks',()=>{
+ const r=rankCandidates(['winston','sigma','ashe','tracer','sombra','lucio'],['dva','ramattra','widowmaker','genji','ana','brigitte'],0,{mode:6,map:'long'});
+ assert.ok(r.current.holdReasons.length>0);
+ assert.ok(r.current.currentRisk.some(x=>x.includes('持续治疗能力')));
 });

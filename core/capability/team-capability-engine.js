@@ -22,7 +22,7 @@ function team(ids){
  const all=present(ids), known=all.filter(Boolean), uncertain=known.filter(c=>c.status==='provisional');
  return {known, unknown:all.length-known.length, uncertain, complete:all.every(Boolean),
   threat:t=>threat(known,t),
-  style:t=>known.filter(c=>c.role!=='support'&&c.styles.includes(t)),
+  style:t=>known.filter(c=>c.role!=='support'&&c.styles[0]===t),
   provide:(keys,filter=()=>true)=>{
    const ks=Array.isArray(keys)?keys:[keys];
    const main=known.filter(c=>filter(c)&&ks.some(k=>c.primary.includes(k)&&(c.status!=='provisional'||c.verified.includes(k))));
@@ -65,10 +65,12 @@ function assess(allies,enemies,{map='unknown',mode=allies.length}={}){
  const enemyPoke=E.threat('poke'),longPoke=enemyPoke.filter(c=>c.range==='long'||c.range==='mid-long'||has(c,'longPressure')), close=A.known.filter(c=>c.role!=='support'&&c.range==='close');
  const friendlyLane=A.known.filter(c=>c.role!=='tank'&&remoteTarget(c)&&(c.needs.includes('peel')||['long','mid-long'].includes(c.range)));
  if(map==='long'&&longPoke.length>=2&&friendlyLane.length>=2)need('longCover','长枪线持续前线掩护',longPoke,['barrier','cover'],{
-  priority:'important',filter:c=>c.role==='tank'&&c.engagement.station==='front'&&!short(c),alternatives:['engage','vertical'],altFilter:c=>c.role==='tank',
+  priority:'critical',filter:c=>c.role==='tank'&&c.engagement.station==='front'&&!short(c),alternatives:['engage','vertical'],altFilter:c=>c.role==='tank',
   why:'远程输出与支援需要可持续争夺的中远距离掩护。短射程贴身推进不是等价方案；切入牵制属于另一条件打法。'});
  if((longPoke.length||enemyPoke.length>=2)&&close.length)need('approach','接近远程枪线',longPoke.length?longPoke:enemyPoke,['approach','engage','cover','barrier'],{
-  priority:map==='long'&&longPoke.length>=2?'critical':map==='close'&&longPoke.length===1?'contextual':'important',alternatives:['speed','vertical'],
+  priority:map==='long'&&longPoke.length>=2?'critical':map==='close'&&longPoke.length===1?'contextual':'important',
+  filter:map==='long'&&longPoke.length>=2?(c=>!short(c)||main(c,'engage')||main(c,'vertical')||main(c,'speed')):undefined,
+  alternatives:['speed','vertical'],
   why:'短手阵容面对远程压力，需要接近、遮挡或转点；不应该为了单一克制强迫短手走长枪线。'});
  if(longPoke.length>=2&&map==='long'){
   need('longLane','长枪线持续压制',longPoke,'longPressure',{priority:'critical',required:1,alternatives:['engage','vertical'],altFilter:c=>c.role!=='support',alternateMin:2,why:'长枪线面对多个远射程威胁时，必须保留稳定输出角度或可执行的接近手段。'});
@@ -91,20 +93,22 @@ function assess(allies,enemies,{map='unknown',mode=allies.length}={}){
  if(E.threat('rush').length>=2||E.threat('control').length>=2)need('rush','阻断近身推进',uniq([...E.threat('rush'),...E.threat('control')]),['area','disrupt','peel'],{
   priority:'important',alternatives:['cover','mobility'],why:'区域控制和击退可缓解抱团推进，不代表能无条件阻止突进。'});
  if(E.threat('antiheal').length)need('antiheal','禁疗压力',E.threat('antiheal'),'cleanse',{
-  priority:'important',alternatives:['cover','peel','burstSave','mobility'],
-  why:'净化是直接应对手段；也可以通过遮挡、撤出和短时间保护缓解，必须考虑技能是否可用。'});
+  priority:'important',allowAssist:false,alternatives:['cover','burstSave'],
+  why:'净化是直接应对手段；也可以通过遮挡、撤出和短时间保命技能缓解，后排控制不能替代净化。'});
  const durable=E.threat('sustain'),enemyHealers=role(E.known,'support').filter(c=>has(c,'mainHeal'));
  if(durable.length&&enemyHealers.length)need('sustain','高续航对手',uniq([...durable,...enemyHealers]),['antiHeal','antiSustain'],{
   alternatives:['burst','pressure','boost'],why:'限制治疗或集中击杀可减少对方续航收益，不等于只推荐禁疗英雄。'});
  const friendlySupports=role(A.known,'support');
  // 治疗和前线是整体功能，而不是某一对英雄的克制分。
  if(friendlySupports.length||A.unknown||A.complete)need('mainHeal','持续治疗能力',A.known.filter(c=>c.role!=='support'),'mainHeal',{
-  origin:'ally',priority:'critical',filter:c=>c.role==='support',alternatives:['remoteHeal','closeHeal'],
-  why:'辅助治疗与主治疗分开。局部自疗和装备增益不能替代整个队伍的持续治疗。'});
+  origin:'ally',priority:'critical',filter:c=>c.role==='support',allowAssist:false,alternatives:['burstHeal'],
+  why:mode===6?'6v6 双坦前线承受更高伤害，副治疗或局部抬血不能替代持续主治疗。':'辅助治疗与主治疗分开。局部自疗和近距光环不能替代整个队伍的持续治疗。'});
  const distributed=A.known.filter(c=>c.role!=='support'&&(c.needs.includes('remoteSupport')||c.range==='long'||c.threats.includes('air')));
- if(distributed.length>=2)need('remoteHeal','分散队友的治疗覆盖',distributed,'remoteHeal',{
-  origin:'ally',priority:distributed.length>=3?'critical':'important',filter:c=>c.role==='support'&&c.healing&&!['close','close-mid'].includes(c.healing.reach),
-  why:'高台、侧翼和前后分离的阵容需要远程/机动治疗；范围治疗不自然覆盖所有人。'});
+ const hasAirAlly=A.known.some(c=>c.role!=='support'&&c.threats.includes('air'));
+ if(distributed.length>=2||hasAirAlly)need('remoteHeal','分散队友的治疗覆盖',distributed.length?distributed:A.known.filter(c=>c.threats.includes('air')),'remoteHeal',{
+  origin:'ally',priority:distributed.length>=3||hasAirAlly?'critical':'important',allowAssist:false,
+  filter:c=>c.role==='support'&&c.healing&&!['close','close-mid'].includes(c.healing.reach),
+  why:'高台、侧翼、空中和前后分离的阵容需要远程/机动主治疗；近距光环和有限治疗包无法稳定覆盖。'});
  // 分散阵容不能把唯一单目标治疗的覆盖视为三个独立医疗通道。
  const remoteIssue=issues.find(i=>i.key==='remoteHeal');
  if(remoteIssue&&distributed.length>=3&&remoteIssue.primary.length===1){
@@ -116,11 +120,11 @@ function assess(allies,enemies,{map='unknown',mode=allies.length}={}){
  }
  const rush=A.style('rush'), dive=A.style('dive'), poke=A.style('poke');
  if(rush.length>=2)need('closeHeal','抱团推进的治疗覆盖',rush,'closeHeal',{
-  origin:'ally',priority:'important',filter:c=>c.role==='support',alternatives:['mainHeal'],
-  why:'近身协作阵容受益于贴身治疗；单体也可能够用，要看持续治疗和站位。'});
+  origin:'ally',priority:'important',filter:c=>c.role==='support',alternatives:[],
+  why:'近身协作阵容受益于贴身范围治疗；单体远程奶需要更谨慎的站位，不视为提供抱团群奶。'});
  if(rush.length>=2&&enemyPoke.length)need('speed','转点和加速接近',rush,'speed',{
-  origin:'ally',priority:'contextual',alternatives:['approach','barrier','mobility'],
-  why:'加速是一个解法而非硬性需求，屏障、位移与路线也能解决接近。'});
+  origin:'ally',priority:'contextual',alternatives:['approach','barrier'],
+  why:'加速是一个解法而非硬性需求，屏障与路线也能解决接近；个人位移不等于全队加速。'});
  if(dive.length>=2)need('diveSupport','切入与后续协同',dive,['engage','vertical'],{
   origin:'ally',priority:'important',required:2,alternatives:['speed','remoteHeal'],
   why:'多角度切入需要至少有后续支援，单人冲阵不等于全队能跟上。'});
@@ -193,9 +197,13 @@ function engagementAgainst(a,b,{map='unknown'}={}){
  }
  // 主动切后排与被动反击是不同方向；机动目标可以选择不与站桩前线交火。
  if(potentialReach&&remoteTarget(b)&&b.needs.includes('peel')){
-  const canForce=activeReach&&!defensiveControl(b)&&!canRetreat(b);
+  const hasBacklineDefense=b.selfDefense.some(k=>['turret','temporaryHealth','stance','briefInvuln','bubble'].includes(k));
+  const heavyAntiTankFire=a.role==='tank'&&b.primary.includes('barrierBreak')&&b.threats.includes('burst')&&!a.selfDefense.includes('intercept')&&!a.selfDefense.includes('briefInvuln');
+  const canForce=activeReach&&!defensiveControl(b)&&!canRetreat(b)&&!hasBacklineDefense&&!heavyAntiTankFire;
   add('backline-access','能主动接近其枪线或后排，压缩输出/治疗空间',canForce&&window&&b.status!=='provisional',
-   (needsVertical&&!main(a,'vertical')?'目标若处于高台，须有可走的地面/楼梯路线，水平机动不直接视为高台对策。':'需确认进退路线、目标保护和队友后续火力；不等于单杀。'));
+   (heavyAntiTankFire?'目标具备高爆发重火力形态，无拦截/无敌的大体型坦克贴脸需先逼出火力窗口。':
+    hasBacklineDefense?'目标具备炮台/过载/格挡等反侧翼自保机制，需先清部署物或逼出冷却。':
+    needsVertical&&!main(a,'vertical')?'目标若处于高台，须有可走的地面/楼梯路线，水平机动不直接视为高台对策。':'需确认进退路线、目标保护和队友后续火力；不等于单杀。'));
  }
  if(dive(b)&&has(a,'peel')&&(defensiveControl(a)||['window','sustained'].includes(a.engagement.stop))){
   const reliable=defensiveControl(a)&&main(a,'peel')&&window&&b.role!=='tank';
@@ -204,29 +212,34 @@ function engagementAgainst(a,b,{map='unknown'}={}){
  }else if(dive(b)&&has(a,'peel'))add('peel-window','具备条件性反突保护或打断',false,'需确认是否保护实际被切入的目标。');
  if(b.threats.includes('intercept')&&has(a,'beamBypass')){
   const alternateDefense=b.selfDefense.some(k=>['resistControl','bubble','stance','barrier','briefInvuln'].includes(k));
-  const direct=main(a,'beamBypass')&&a.weapon?.interceptable==='no'&&contactReach&&(!short(a)||bothFront||activeReach||map==='close')&&(b.needs.includes('interceptReliance')||!alternateDefense);
-  add('beam-vs-intercept','非射弹攻击能绕开部分射弹拦截',direct&&window,alternateDefense&&!b.needs.includes('interceptReliance')?'对手还有另一种核心防御，绕过拦截不等于限制其整体战术。':'必须处在有效射程；不会自动解决实体屏障与位移。');
+  const closeBurstTank=b.role==='tank'&&b.threats.includes('burst')&&short(b)&&a.role==='tank'&&dive(a)&&!a.threats.includes('burst')&&!a.selfDefense.includes('bubble')&&!a.selfDefense.includes('resistControl');
+  const direct=main(a,'beamBypass')&&a.weapon?.interceptable==='no'&&contactReach&&(!short(a)||bothFront||activeReach||map==='close')&&(b.needs.includes('interceptReliance')||!alternateDefense)&&!closeBurstTank;
+  add('beam-vs-intercept','非射弹攻击能绕开部分射弹拦截',direct&&window,closeBurstTank?'虽然电击绕过拦截，但对手近身爆发对大体型切入威胁极高，不构成单向压制。':alternateDefense&&!b.needs.includes('interceptReliance')?'对手还有另一种核心防御，绕过拦截不等于限制其整体战术。':'必须处在有效射程；不会自动解决实体屏障与位移。');
  }
  if(a.threats.includes('intercept')&&has(a,'intercept')&&(primaryInterceptable(b)||b.weapon?.secondaryInterceptable==='yes'||b.weapon?.interceptable==='unknown'&&['shot','mixed'].includes(b.attackType))){
   const primaryDenied=primaryInterceptable(b)&&b.weapon.core!=='mixed-contact'&&!(b.weapon.secondaryInterceptable==='no'&&['alternate-fire','mode'].includes(b.weapon.activation));
   const canPursue=activeReach&&(remoteTarget(b)||bothFront)&&!dive(b)&&!canRetreat(b);
   const sustainedLine=shared&&a.engagement.denial==='repeatable'&&!dive(b);
-  const canDeny=main(a,'intercept')&&primaryDenied&&(canPursue||sustainedLine);
-  add('intercept-vs-shot',primaryInterceptable(b)?'可限制其常规枪械或投射物':'只能限制部分备用攻击或尚待确认的射弹',
-   canDeny&&window,'依赖朝向、资源与实际接触；不能把大招、临时光束或位移机动算成常规射弹，也不能无条件追击所有人。');
+  const hasAltCombatDefense=b.selfDefense.some(k=>['resistControl','barrier','briefInvuln','turret','selfHeal','stance','bubble'].includes(k));
+  const canDeny=main(a,'intercept')&&primaryDenied&&(canPursue||sustainedLine)&&!hasAltCombatDefense;
+  add('intercept-vs-shot',primaryInterceptable(b)?'射弹拦截可限制其常规枪械或投射物':'只能限制部分备用攻击或尚待确认的射弹',
+   canDeny&&window,hasAltCombatDefense?'对手具备强固抗控、屏障、炮台或无敌等其他核心防御，拦截不能单向压制。':'依赖朝向、资源与实际接触；不能把大招、临时光束或位移机动算成常规射弹，也不能无条件追击所有人。');
  }
- if(b.needs.includes('interceptReliance')&&a.threats.includes('beam')&&has(a,'beamBypass')&&!out.some(v=>v.id==='beam-vs-intercept')){
-  add('beam-vs-defense','光束能绕过其依赖的射弹防御',main(a,'beamBypass')&&a.weapon?.interceptable==='no'&&contactReach&&window,'接触距离与机动路线决定能否发挥。');
+ if(b.needs.includes('interceptReliance')&&((a.threats.includes('beam')&&has(a,'beamBypass'))||has(a,'barrierBypass'))&&!out.some(v=>v.id==='beam-vs-intercept')){
+  const isBeam=a.threats.includes('beam')&&main(a,'beamBypass')&&a.weapon?.interceptable==='no';
+  add('beam-vs-defense',isBeam?'光束能绕过其依赖的射弹防御':'近战/穿盾攻击能绕过其依赖的射弹防御',isBeam&&contactReach&&window,'接触距离与机动路线决定能否发挥。');
  }
  if(b.threats.includes('barrier')&&(has(a,'barrierBreak')||has(a,'barrierBypass'))){
-  const direct=(main(a,'barrierBreak')&&(!short(a)||shared))||(main(a,'barrierBypass')&&contactReach);
-  add('barrier-counter','能够破坏屏障或以特定攻击越过屏障',direct&&window,'破盾需要时间和集火；绕盾不等于攻击所有被保护队友。');
+  const hasInterceptCounter=b.selfDefense.includes('intercept')&&primaryInterceptable(a)&&!has(a,'barrierBypass');
+  const direct=((main(a,'barrierBreak')&&(!short(a)||shared))||(main(a,'barrierBypass')&&contactReach))&&!hasInterceptCounter;
+  add('barrier-counter','能够破坏屏障或以特定攻击越过屏障',direct&&window,hasInterceptCounter?'对手同时具备射弹拦截/吸收机制，破盾与吸收互有窗口，不构成单向克制。':'破盾需要时间和集火；绕盾不等于攻击所有被保护队友。');
  }
  if(a.primary.includes('barrier')&&b.engagement.station==='lane'&&primaryInterceptable(b)&&!dive(b)){
   add('barrier-cover','屏障可以遮挡来自正面枪线的射弹',false,'只能遮挡实际射线，需考虑侧翼、破盾和屏障资源。');
  }
  if(b.threats.includes('sustain')&&has(a,'antiHeal')){
-  add('anti-recovery','禁疗可以切断其自疗或依赖治疗的恢复窗口',main(a,'antiHeal')&&b.recoveryReliance==='high'&&window,
+  const heavySelfHeal=b.recoveryReliance==='high'||(b.recoveryReliance==='secondary'&&b.role==='tank');
+  add('anti-recovery','禁疗可以切断其自疗或依赖治疗的恢复窗口',main(a,'antiHeal')&&heavySelfHeal&&window,
    '必须命中且未被净化；不以禁疗大招当常驻。');
  }
  if(b.threats.includes('antiheal')&&has(a,'cleanse')){
@@ -307,10 +320,13 @@ function compare(allies,enemies,slot,candidate,opts={}){
    }else if(k==='barrier'&&a.alternativeCovered&&!next.primary.some(k=>['barrierBreak','barrierBypass'].includes(k))){
     improved.push({...row,label:'通过交叉火力或绕侧缓解屏障',directness:'alternative',to:'partial',reason:'候选不具备主要破盾/穿盾能力，只有队伍角度和持续火力能够缓解。'});
     conditions.push('屏障仍能挡住枪线，需确认绕侧或集火机会。');
+   }else if(k==='antiheal'&&!main(next,'cleanse')){
+    // 无净化能力的遮挡/保命技能不能冒充直接解除禁疗
+    conditions.push('候选无净化技能，仅能通过遮挡或保命冷却有限缓解禁疗压力。');
    }else improved.push({...row,reason:a.reason});
   }
   else if(b&&a&&stateRank[a.state]<stateRank[b.state])lost.push({...row,reason:a.reason});
-  else if(!b&&a&&['gap','uncertain','partial'].includes(a.state))lost.push({...row,reason:'换人引入新的阵容需求：'+a.reason});
+  else if(!b&&a&&['gap','uncertain','partial'].includes(a.state))lost.push({...row,label:'引入新需求：'+a.label,origin:'new-need',priority:a.priority==='critical'?'important':'contextual',reason:'换人后阵容新增此项需求（并非原英雄失去该技能）：'+a.reason});
   else if(b&&!a&&b.origin==='ally')conditions.push('换人改变原有打法需求：'+b.label+'，不视为自动补齐。');
  }
  // 不把舍弃唯一垂直压力/治疗/掩护直接当作改进。
@@ -356,12 +372,38 @@ function compare(allies,enemies,slot,candidate,opts={}){
   }
   if(main(cur,'speed')&&!main(next,'speed')&&rest.some(a=>a.role!=='support'&&a.styles[0]==='rush')&&!rest.some(a=>main(a,'speed')))
    lost.push({key:'coordination:speed',label:'原有抱团推进失去主要加速',priority:'important',origin:'coordination',affected:rest.filter(a=>a.role!=='support'&&a.styles[0]==='rush').map(name),from:'covered',to:'risk',reason:'团队加速服务原有正面打法，换人后需重新调整接近方式。'});
+  // 治疗几何不匹配：分散/空中/多切入阵容换入纯近距辅助时，显式提示覆盖受限
+  const spreadAllies=rest.filter(a=>a.role!=='support'&&(a.threats.includes('air')||a.needs.includes('remoteSupport')||a.range==='long'));
+  if(next.healing&&next.healing.reach==='close'&&(spreadAllies.length>=2||spreadAllies.some(a=>a.threats.includes('air')))){
+   lost.push({key:'coordination:heal-geometry',label:'近距治疗难以覆盖空中或分散队友',priority:'important',origin:'coordination',affected:spreadAllies.map(name),from:'covered',to:'risk',reason:next.cn+' 依赖近距离治疗范围，面对空中、高台或分散切入队友时覆盖受限。'});
+  }
  }
  // Double-air coverage: preserve a scarce long-range hitscan line; one shorter hitscan is not automatically equivalent.
  const airEnemies=enemies.map(id=>cards[id]).filter(c=>c?.threats.includes('air'));
  const longAir=c=>main(c,'antiAir')&&c.weapon?.primary==='hitscan'&&['long','mid-long'].includes(c.range);
  if(airEnemies.length>=2&&longAir(cur)&&!longAir(next)&&!rest.some(c=>c.role!=='support'&&longAir(c))&&opts.map!=='close'){
   lost.push({key:'airRange',label:'双空中火力下失去主要远距对空',priority:'critical',origin:'coordination',affected:airEnemies.map(name),from:'covered',to:'risk',reason:'虽可能仍有中距离直射，但失去当前唯一主要远距处理方式。队友辅助对空不可自然承担主要输出职责。'});
+ }
+ if(airEnemies.length&&!main(cur,'antiAir')&&(cur.reliableAux.includes('antiAir')||cur.verified.includes('antiAir'))&&!has(next,'antiAir')){
+  conditions.push('换走 '+cur.cn+' 会失去辅助对空牵制，需确认其他队友能处理空中压力。');
+ }
+ // 6v6 双坦角色互补与前线连续性评估
+ if(opts.mode===6&&cur.role==='tank'){
+  const otherTank=rest.find(a=>a.role==='tank');
+  if(otherTank){
+   if(cur.selfDefense.includes('bubble')&&dive(otherTank)&&!next.selfDefense.includes('bubble')){
+    lost.push({key:'coordination:tank-bubble',label:'失去充能护盾对切入队友的进场保护',priority:'important',origin:'coordination',affected:[otherTank.cn],from:'covered',to:'risk',reason:'查莉娅套泡保护切入坦克的协同被拆散，队友进场容错下降。'});
+   }
+   if(dive(cur)&&dive(otherTank)&&!dive(next)&&opts.map==='vertical'){
+    conditions.push('拆散原有的双切入坦克协同（'+cur.cn+'+'+otherTank.cn+'），高台图集火同步性会下降。');
+   }
+   if(dive(next)&&dive(otherTank)&&!dive(cur)&&rest.filter(a=>a.role!=='tank'&&a.needs.includes('peel')).length>=2){
+    conditions.push('换后成为双切入坦克，我方后排缺少持续正面掩护，需依赖多角度压制与队友自保。');
+   }
+   if(!dive(next)&&!dive(otherTank)&&short(next)&&short(otherTank)&&['long','vertical'].includes(opts.map)){
+    lost.push({key:'coordination:double-short-tank',label:'双短手正面坦克在当前地形缺乏高台与远程接触能力',priority:'important',origin:'coordination',affected:[next.cn,otherTank.cn],from:'covered',to:'risk',reason:'两名坦克均缺少远距掩护或垂直接近手段，容易在长枪/高台地形被风筝。'});
+   }
+  }
  }
  const evidence=opts.evidence?.[candidate]||null;
  const matchups=opponentView(candidate,enemies,evidence,opts),currentMatchups=opponentView(cur.id,enemies,opts.currentEvidence,opts);
@@ -446,6 +488,13 @@ function compare(allies,enemies,slot,candidate,opts={}){
  const coordinatedRush=rest.some(c=>c.role==='tank'&&c.styles[0]==='rush')&&rest.some(c=>['speed','cover','barrier','approach'].some(k=>reliable(c,k)));
  const diveFollow=rest.some(c=>c.role!=='support'&&c.styles[0]==='dive'&&['engage','vertical'].some(k=>reliable(c,k)));
  const remoteSupport=rest.some(c=>c.role==='support'&&reliable(c,'remoteHeal'));
+ const enemyCards=enemies.map(id=>cards[id]).filter(Boolean);
+ const enemyHeavyFire=enemyCards.filter(e=>e.role!=='support'&&e.threats.includes('burst')&&(e.primary.includes('pressure')||e.primary.includes('barrierBreak')||e.primary.includes('longPressure'))).length;
+ const enemySustainCounters=enemyCards.filter(e=>e.role!=='support'&&(e.threats.includes('area')||e.threats.includes('control')||e.threats.includes('beam')||(e.threats.includes('burst')&&(e.primary.includes('pressure')||e.primary.includes('barrierBreak')||e.primary.includes('longPressure'))))).length;
+ const enemyDiveCount=enemyCards.filter(e=>dive(e)).length;
+ const enemyAuxAir=enemyCards.filter(e=>main(e,'antiAir')||e.reliableAux.includes('antiAir')||e.verified.includes('antiAir'));
+ const enemyProvisionalAirRisk=enemyCards.some(e=>e.role!=='tank'&&e.status==='provisional');
+ const enemyProvisionalSupport=enemyCards.some(e=>e.role==='support'&&e.status==='provisional');
  function executeOpportunity(key){
   if(key==='peel'){
    if(!route||openLane&&!reliable(next,'vertical')&&opts.map==='vertical')return null;
@@ -455,9 +504,21 @@ function compare(allies,enemies,slot,candidate,opts={}){
    if(openLane&&closeRange&&(!route||!coordinatedRush))return null;
    if(!coordinatedRush)return ['需要己方前线同步推进、可用加速或掩护，不能把自保控制当作主动推进。'];
   }
-  if(key==='sustain'&&closeRange&&openLane&&!route&&!coordinatedRush)return null;
-  if(key==='air')return ['必须有可用飞行路线、遮蔽与队友治疗，不能只凭敌方缺对空。'];
-  if((key==='barrier'||key==='intercept')&&closeRange&&openLane&&!route&&!coordinatedRush)return null;
+  if(key==='sustain'){
+   if(openLane&&!reliable(next,'vertical'))return null;
+   if(enemyHeavyFire>=2||enemySustainCounters>=2||enemyProvisionalSupport)return null;
+   if(closeRange&&!route&&!coordinatedRush)return null;
+   return ['无禁疗不等于无条件站桩，仍需避开高爆发集火与地形拉扯。'];
+  }
+  if(key==='air'){
+   if(enemyProvisionalAirRisk||enemyAuxAir.length>=2)return null;
+   return [enemyAuxAir.length?'敌方虽无主对空，但 '+enemyAuxAir.map(name).join('、')+' 具备辅助对空能力；仍需飞行路线、遮蔽与治疗。':'必须有可用飞行路线、遮蔽与队友治疗，不能只凭敌方缺对空。'];
+  }
+  if(key==='barrier'){
+   if(enemyDiveCount>=2)return null;
+   if(closeRange&&openLane&&!route&&!coordinatedRush)return null;
+  }
+  if(key==='intercept'&&closeRange&&openLane&&!route&&!coordinatedRush)return null;
   return [];
  }
  for(const a of enemyAfter.issues){
@@ -487,8 +548,14 @@ function compare(allies,enemies,slot,candidate,opts={}){
  else if(substantiveGain)kind=partial||conditions.length||!strongGain?'conditional':'candidate';
  else if(onlyAvoidance&&beforeViability.status==='blocked'&&viability.status!=='blocked'){kind='tradeoff';conditions.push('仅降低当前严重暴露，不表示找到有效战术；仅列避险备选，不能进入首选面板。');}
  else if(partial&&!onlyAvoidance)kind='unknown';
- const unresolvedCritical=post.issues.filter(i=>i.priority==='critical'&&i.state!=='covered').map(i=>({key:i.key,label:i.label,state:i.state,affected:i.demand.slice(),why:i.reason}));
- const unresolvedTeam=[...unresolvedCritical,...post.issues.filter(i=>i.priority==='important'&&i.state!=='covered'&&['longCover','stableFront','peel','remoteHeal','rush','sustain'].includes(i.key)).map(i=>({key:i.key,label:i.label,state:i.state,affected:i.demand.slice(),why:i.reason}))];
+ const crossRoleHint=key=>{
+  if(cur.role!=='support'&&['mainHeal','remoteHeal','closeHeal'].includes(key))return '（需辅助位配合）';
+  if(cur.role==='support'&&['air','longLane','longCover'].includes(key))return '（需输出/坦克位配合）';
+  if(cur.role==='tank'&&['air'].includes(key))return '（需输出位配合）';
+  return '';
+ };
+ const unresolvedCritical=post.issues.filter(i=>i.priority==='critical'&&i.state!=='covered').map(i=>({key:i.key,label:i.label+crossRoleHint(i.key),rawLabel:i.label,state:i.state,affected:i.demand.slice(),why:i.reason}));
+ const unresolvedTeam=[...unresolvedCritical,...post.issues.filter(i=>i.priority==='important'&&i.state!=='covered'&&['longCover','stableFront','peel','remoteHeal','rush','sustain'].includes(i.key)).map(i=>({key:i.key,label:i.label+crossRoleHint(i.key),rawLabel:i.label,state:i.state,affected:i.demand.slice(),why:i.reason}))];
  if(unresolvedCritical.length&&kind==='candidate'){kind='conditional';conditions.push('仍有未解决的重要威胁，请由队友或另一战术方向补足。');}
  if(patchPending.length&&kind==='candidate')kind='conditional';
  if(evidence?.kind==='conflict'){if(kind==='candidate')kind='conditional';conditions.push('已有对位数据来源有冲突，需人工复核。');}
@@ -513,7 +580,7 @@ function compare(allies,enemies,slot,candidate,opts={}){
  }
  if(viability.status==='blocked'){kind='avoid';conditions.push('战术可行性筛选：'+viability.risks.filter(x=>x.level==='blocked').map(x=>x.reason+'（'+x.enemies.join('、')+'）').join('；'));}
  else if(viability.status==='conditional'){if(kind==='candidate')kind='conditional';conditions.push(...viability.risks.map(x=>x.reason+'（'+x.enemies.join('、')+'）'));}
- return {candidate,current:cur.id,currentName:cur.cn,candidateName:next.cn,kind,improved,lost,matchups,viability,plan:{before:priorPlan,after:nextPlan},onlyAvoidance,beforeViability,capabilityNote:next.note,conditions:uniq(conditions),unresolvedCritical,unresolvedTeam,changes,before,after:post,enemyBefore,enemyAfter,
+ return {candidate,current:cur.id,currentName:cur.cn,candidateName:next.cn,kind,improved,lost,matchups,viability,plan:{before:priorPlan,after:nextPlan},onlyAvoidance,beforeViability,capabilityNote:next.note,conditions:uniq(conditions),unresolvedCritical,unresolvedTeam,changes,before,after:post,enemyBefore,enemyAfter,map:opts.map||'unknown',
   evidence,text:({candidate:'改善整队关键需求且未发现功能代价，可尝试；非实测胜率。',conditional:'可能改善阵容，存在未确认能力或打法代价；仅条件推荐。',tradeoff:'同时有收益或潜在代价，需根据实际战况决定。',avoid:'会扩大关键阵容缺口，不宜作为默认换人。',unknown:'已识别信息不足，不给强制换人结论。',hold:'未发现值得强制换人的阵容改善。'})[kind]};
 }
 /* 按需要解决的战术目标挑选不同方向，不把前三名当成三个相似高分英雄。
@@ -534,9 +601,30 @@ const EXPLOIT_DIR={air:'enemyAir',peel:'enemyBackline',approach:'enemyRange',lon
 const directionOf=key=>key==='personal:target-pressure'?'target':key.startsWith('personal:')?'personal':key.startsWith('exploit:')?EXPLOIT_DIR[key.split(':')[1]]:Object.keys(DIRECTION).find(dir=>DIRECTION[dir].includes(key));
 function diverseDirections(rows,limit=3){
  const acceptableTradeoff=r=>r.kind==='tradeoff'&&r.viability?.status!=='blocked'&&r.improved.some(x=>x.priority!=='contextual')&&!r.lost.some(x=>x.priority==='critical');
- // 高风险权衡可以留在详情，但不可把新增不可补偿的叠加暴露作为首选。
+ // 识别当前职责是否有候选能直接解决已存在的 critical 团队核心缺口
+ const baseIssues=rows[0]?.before?.issues||[];
+ const openCriticalKeys=new Set(baseIssues.filter(i=>i.priority==='critical'&&i.state!=='covered').map(i=>i.key));
+ const solvesOpenCritical=r=>r.improved.some(x=>openCriticalKeys.has(x.key)&&x.directness!=='alternative');
+ const solvableCritical=new Set();
+ for(const r of rows){
+  if(r.viability?.status==='blocked'||r.kind==='avoid'||r.kind==='invalid')continue;
+  for(const x of r.improved){if(openCriticalKeys.has(x.key)&&x.directness!=='alternative')solvableCritical.add(x.key);}
+ }
+ const majorDownCount=r=>(r.matchups||[]).filter(m=>m.majorNegative?.length).length;
+ const hitsOpenCriticalThreat=r=>{
+  const criticalEnemies=new Set(baseIssues.filter(i=>solvableCritical.has(i.key)).flatMap(i=>i.demand||[]));
+  return (r.matchups||[]).some(m=>m.majorNegative?.length&&criticalEnemies.has(m.name));
+ };
+ // 高风险权衡可以留在详情，但不可把新增不可补偿的叠加暴露或双红标局部收益作为首选。
  const mainTradeoff=r=>acceptableTradeoff(r)&&!r.onlyAvoidance&&!r.viability?.risks.some(x=>x.key==='major-overlap'&&!x.compensation.covered&&r.lost.some(l=>l.key==='personal:major-overlap'||l.key==='personal:pair-loss'));
- const active=rows.filter(r=>r.kind==='candidate'||r.kind==='conditional'||mainTradeoff(r));
+ const active=rows.filter(r=>{
+  if(!(r.kind==='candidate'||r.kind==='conditional'||mainTradeoff(r)))return false;
+  // 若换入后吃 2+ 个主要不利对位（双红标）且未解决关键核心缺口，不进入主方向
+  if(majorDownCount(r)>=2&&!solvesOpenCritical(r))return false;
+  // 若本职责能处理致命核心缺口，而该候选不解决任何核心缺口、反而对核心威胁吃红标，退出主方向
+  if(solvableCritical.size>0&&!solvesOpenCritical(r)&&hitsOpenCriticalThreat(r))return false;
+  return true;
+ });
  const pairs=[];
  const candidateDirection=(r,key)=>{
   const c=cards[r.candidate];
@@ -552,20 +640,29 @@ function diverseDirections(rows,limit=3){
    seen.add(dir);
    const reasons=r.improved.filter(x=>candidateDirection(r,x.key)===dir);
    const critical=reasons.some(x=>x.priority==='critical');
+   const solvesCore=reasons.some(x=>solvableCritical.has(x.key)&&x.directness!=='alternative');
+   const isOpp=reasons.every(x=>x.origin==='opportunity');
    const complete=reasons.some(x=>x.to==='covered'||x.from==='risk');
-   pairs.push({dir,r,index,critical,complete,reasons});
+   pairs.push({dir,r,index,critical,solvesCore,isOpp,complete,reasons});
   }
  }
  const kindPriority={candidate:0,conditional:1,tradeoff:2};
  const specificity=p=>p.dir==='personal'?2:p.dir==='target'?1:0;
  const actualCover=p=>p.r.improved.some(g=>g.key==='longCover')&&cards[p.r.candidate]?.primary.includes('cover')?1:0;
- const order=(a,b)=>Number(b.critical)-Number(a.critical)||Number(b.complete)-Number(a.complete)||kindPriority[a.r.kind]-kindPriority[b.r.kind]||actualCover(b)-actualCover(a)||specificity(a)-specificity(b)||a.index-b.index;
+ const severeRisk=p=>p.r.viability?.risks?.some(x=>x.severeExposure)?1:0;
+ const verticalFit=p=>{
+  if(p.r.map!=='vertical')return 0;
+  const c=cards[p.r.candidate];if(!c)return 0;
+  return (main(c,'vertical')||air(c)||['mid-long','long'].includes(c.range))?1:(short(c)?-1:0);
+ };
+ const order=(a,b)=>Number(b.solvesCore)-Number(a.solvesCore)||Number(b.critical)-Number(a.critical)||Number(a.isOpp)-Number(b.isOpp)||severeRisk(a)-severeRisk(b)||verticalFit(b)-verticalFit(a)||kindPriority[a.r.kind]-kindPriority[b.r.kind]||Number(b.complete)-Number(a.complete)||actualCover(b)-actualCover(a)||specificity(a)-specificity(b)||a.index-b.index;
  pairs.sort(order);
  // 区分实际动作，不把“减少个人暴露”和“补枪线”这类相同动作包装成两个方向。
  const tacticalSignature=r=>{
   const c=cards[r.candidate],g=r.improved.filter(i=>i.priority!=='contextual').map(i=>i.key);
   if(!c)return null;
   if(c.role==='tank'&&g.some(k=>['longCover','stableFront'].includes(k)))return {style:'front-hold',keys:g.filter(k=>!k.startsWith('personal:')&&k!=='interceptExposure')};
+  if(c.role==='damage'&&g.includes('air')&&c.primary.includes('antiAir'))return {style:'anti-air-hitscan',keys:g.filter(k=>!k.startsWith('personal:'))};
   if(c.threats.includes('air'))return {style:'air',keys:g.filter(k=>!k.startsWith('personal:')||k==='personal:target-pressure')};
   if(c.role==='damage'&&c.styles[0]==='poke'&&['mid-long','long'].includes(c.range)&&c.primary.includes('longPressure')&&!c.threats.includes('air'))
    return {style:'long-poke',keys:g.filter(k=>!k.startsWith('personal:')||k==='personal:target-pressure')};
@@ -585,6 +682,8 @@ function diverseDirections(rows,limit=3){
  const usedDir=new Set(),usedHero=new Set(),out=[],selected=[];
  for(const p of pairs){
   if(usedDir.has(p.dir)||usedHero.has(p.r.candidate)||selected.some(q=>sameTactic(q.r,p.r)))continue;
+  // 若已有方向解决了致命核心缺口，不把不解决核心缺口的纯局部/机会收益强行凑满3个位置（最多保留1个真正独立的非冲突方向）
+  if(solvableCritical.size>0&&selected.some(q=>q.solvesCore)&&!p.solvesCore&&(p.isOpp||p.dir==='personal'||p.dir==='target'))continue;
   usedDir.add(p.dir);usedHero.add(p.r.candidate);selected.push(p);
   out.push({direction:p.dir,title:DIRECTION_CN[p.dir],priority:p.critical?'critical':'important',
    hero:p.r.candidate,heroName:p.r.candidateName,kind:p.r.kind,reason:p.reasons.map(x=>x.label),
@@ -592,11 +691,27 @@ function diverseDirections(rows,limit=3){
    viability:p.r.viability,evidence:p.r.evidence?.kind||'unknown',alternatives:[]});
   if(out.length>=limit)break;
  }
- // 只有在方向已经确定后才列同方向替代；不会把某个方向首选在别处重复列成备选。
+ // 只有在方向已经确定后才列同方向替代；备选必须真正改善同一方向的核心需求，且属于同一战术生态位，绝不跨打法串台。
+ const archetype=(c,dir)=>{
+  if(!c)return 'unknown';
+  if(c.role==='tank')return dive(c)?'dive-tank':short(c)?'close-front-tank':'ranged-front-tank';
+  if(c.role==='damage'){
+   if(air(c))return 'air-dps';
+   if(dive(c))return 'dive-dps';
+   if(main(c,'antiAir')||main(c,'longPressure'))return 'poke-hitscan-dps';
+   return 'brawl-area-dps';
+  }
+  if(dir==='sustain'&&main(c,'cleanse'))return 'cleanse-support';
+  if(c.healing&&['close','close-mid'].includes(c.healing.reach))return 'close-support';
+  if(main(c,'mainHeal'))return 'remote-main-support';
+  return 'utility-remote-support';
+ };
  const alternativeUsed=new Set();
  for(const [i,d] of out.entries()){
   const added=new Set();
-  d.alternatives=pairs.filter(p=>((p.dir===d.direction&&sameTactic(selected[i].r,p.r,{alternatives:true}))||sameTactic(selected[i].r,p.r))&&!usedHero.has(p.r.candidate)&&!alternativeUsed.has(p.r.candidate))
+  const leadKeys=new Set(selected[i].reasons.map(x=>x.key));
+  const leadType=archetype(cards[d.hero],d.direction);
+  d.alternatives=pairs.filter(p=>p.dir===d.direction&&p.reasons.some(x=>leadKeys.has(x.key))&&archetype(cards[p.r.candidate],d.direction)===leadType&&!usedHero.has(p.r.candidate)&&!alternativeUsed.has(p.r.candidate))
     .filter(p=>!added.has(p.r.candidate)&&added.add(p.r.candidate)).slice(0,2).map(p=>{
      alternativeUsed.add(p.r.candidate);
      return {hero:p.r.candidate,heroName:p.r.candidateName,kind:p.r.kind,conditions:p.r.conditions};
@@ -619,11 +734,14 @@ function rankCandidates(allies,enemies,slot,{pool=null,evidence={},statScore={},
  const group={candidate:0,conditional:1,hold:2,tradeoff:3,unknown:4,avoid:5,invalid:6};
  const sev={critical:0,important:1,contextual:2};
  const bestGain=r=>Math.min(3,...r.improved.map(x=>sev[x.priority]??3));
+ // 团队需求改善数量（不含纯个人避险/局部机会），优先把同时解决多项团队需求的英雄排在前面
+ const teamGainScore=r=>r.improved.filter(x=>x.origin==='enemy'||x.origin==='ally').reduce((s,x)=>s+(x.priority==='critical'?3:x.priority==='important'?2:0),0);
  const evidenceRank=r=>({supported:0,mixed:1,unknown:2,conflict:3})[r.evidence?.kind||'unknown']??2;
- // 旧统计只在定性战术组、关键收益和证据等级相同后排序；它不能把风险候选提为首选。
+ // 旧统计只在定性战术组、关键收益、团队收益覆盖和证据等级相同后排序；它不能把风险候选提为首选。
  const score=id=>Number.isFinite(statScore[id])?statScore[id]:null;
+ const severeExposure=r=>r.viability?.risks?.some(x=>x.severeExposure)?1:0;
  rows.sort((a,b)=>{
-  let r=group[a.kind]-group[b.kind]||bestGain(a)-bestGain(b)||evidenceRank(a)-evidenceRank(b);
+  let r=group[a.kind]-group[b.kind]||bestGain(a)-bestGain(b)||severeExposure(a)-severeExposure(b)||teamGainScore(b)-teamGainScore(a)||evidenceRank(a)-evidenceRank(b);
   if(r)return r;
   const x=score(a.candidate),y=score(b.candidate);
   if(x!==null&&y!==null&&x!==y)return y-x;
@@ -636,7 +754,18 @@ function rankCandidates(allies,enemies,slot,{pool=null,evidence={},statScore={},
  const ownDuties=base.issues.filter(i=>i.priority!=='contextual'&&(i.primary.includes(cur.cn)||i.reliableAssist?.includes(cur.cn))).map(i=>i.label);
  const currentMatchups=opponentView(cur.id,enemies,opts.currentEvidence,opts);
  const holdReasons=uniq([...ownDuties.map(s=>'当前英雄参与处理：'+s),...currentMatchups.filter(m=>m.majorPositive?.length).map(m=>'保留对'+m.name+'的明确机制优势')]);
- const currentRisk=(rows[0]?.beforeViability?.risks||[]).map(r=>r.reason+'（'+r.enemies.join('、')+'）');
+ if(!holdReasons.length){
+  if(cur.status==='provisional')holdReasons.push('当前英雄部分机制尚在核对中，暂不建议盲目换人');
+  else holdReasons.push('当前阵容未发现必须由本位置强制替换的短板，保留 '+cur.cn+'（'+cur.primary.slice(0,2).map(k=>labels[k]||k).join('、')+'）');
+ }
+ const crossRoleHint=key=>{
+  if(cur.role!=='support'&&['mainHeal','remoteHeal','closeHeal'].includes(key))return '（需辅助位配合）';
+  if(cur.role==='support'&&['air','longLane','longCover'].includes(key))return '（需输出/坦克位配合）';
+  if(cur.role==='tank'&&['air'].includes(key))return '（需输出位配合）';
+  return '';
+ };
+ const teamCriticalRisks=base.issues.filter(i=>i.priority==='critical'&&i.state!=='covered').map(i=>'团队核心缺口：'+i.label+crossRoleHint(i.key)+'（'+i.reason+'）');
+ const currentRisk=uniq([...(rows[0]?.beforeViability?.risks||[]).map(r=>r.reason+'（'+r.enemies.join('、')+'）'),...teamCriticalRisks]);
  return {status:'ok',decision,rows,...diversity,patchReview,current:{hero:cur.id,heroName:cur.cn,matchups:currentMatchups,holdReasons,currentRisk},text:({consider:'有明确整队功能改善，可优先尝试。',review:'有条件候选，先确认战术能否执行。',unknown:'信息不足，维持当前选择或按手感。',hold:'未找到低风险、有明确整队改善的换人，不强制换人。'})[decision]};
 }
 if(typeof module!=='undefined')module.exports={assess,compare,rankCandidates,diverseDirections,opponentView,cards};

@@ -15,7 +15,7 @@ function evaluateViability(candidate,allies,enemies,{map='unknown',matchups=[],m
  const close=['close','close-mid'].includes(c.range);
  const isFront=c.role==='tank'&&(c.styles[0]!=='dive'||main(c,'front'));
  const rushing=c.styles[0]==='rush';
- const shortFront=(close&&(isFront||rushing))||(isFront&&rushing&&c.range==='mid');
+ const shortFront=c.role!=='support'&&((close&&(isFront||rushing))||(isFront&&rushing&&c.range==='mid'));
  const dive=c.styles[0]==='dive';
  const air=c.threats.includes('air');
  const barrierReliant=main(c,'barrier')&&shortFront;
@@ -72,9 +72,16 @@ function evaluateViability(candidate,allies,enemies,{map='unknown',matchups=[],m
  const primaryPeel=supports(['peel','burstSave']);
  if(c.role==='support'&&c.needs.includes('peel')&&divers.length>=2){
   const selfPeel=main(c,'peel')||main(c,'burstSave')||defensive('briefInvuln')||defensive('escape')||defensive('bubble');
-  const dangerous=divers.length>=2&&!selfPeel&&!primaryPeel.length;
+  const needsRemoteTeam=own.some(a=>a.role!=='support'&&(a.threats.includes('air')||a.needs.includes('remoteSupport')||a.range==='long'));
+  const otherRemoteMain=own.some(a=>a.role==='support'&&main(a,'remoteHeal')&&a.healing&&!['close','close-mid'].includes(a.healing.reach));
+  const vitalRemote=main(c,'remoteHeal')&&c.healing&&!['close','close-mid'].includes(c.healing.reach)&&needsRemoteTeam&&!otherRemoteMain;
+  // 队伍急需唯一远程覆盖时，不把远程主奶直接一刀切封杀导致只剩近距辅；保留为高风险条件选项。
+  const dangerous=divers.length>=2&&!selfPeel&&!primaryPeel.length&&!vitalRemote;
   add('stacked-dive',dangerous?'blocked':'conditional',divers,
-    dangerous?'多个切入目标容易同时到达后排；自身缺少可靠自保或队友主要保护，不能仅因治疗标签高就选为首选。':'多个切入方向会分散治疗和保护注意力，需要确认站位、保护冷却和逃生路线。',['peel','burstSave','cleanse']);
+    dangerous?'多个切入目标容易同时到达后排；自身缺少可靠自保或队友主要保护，不能仅因治疗标签高就选为首选。':
+    vitalRemote?'敌方多切入威胁大，但队伍分散/空中阵容仍需要远程治疗覆盖；需优先确认站位、掩体与队友保护冷却。':
+    '多个切入方向会分散治疗和保护注意力，需要确认站位、保护冷却和逃生路线。',['peel','burstSave','cleanse']);
+  if(vitalRemote&&!selfPeel&&risks.length)risks[risks.length-1].severeExposure=true;
  }
  // 当前英雄的自体恢复依赖对禁疗和前线伤害叠加敏感，不能仅检查队友有没有主治疗。
  const anti=e.filter(x=>main(x,'antiHeal')||x.threats.includes('antiheal'));
