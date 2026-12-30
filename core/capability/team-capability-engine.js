@@ -202,7 +202,15 @@ function compare(allies,enemies,slot,candidate,opts={}){
     // 不再暴露并非一定更好，还可能失去独有的压力角度。
     improved.push({...row,reason:'此项暴露降低；需比较原有火力功能。'});
   }else if(a?.state==='risk'&&b?.state!=='risk')lost.push({...row,reason:a.reason});
-  else if(b&&a&&stateRank[a.state]>stateRank[b.state])improved.push({...row,reason:a.reason});
+  else if(b&&a&&stateRank[a.state]>stateRank[b.state]){
+   if(k==='intercept'&&!next.primary.includes('beamBypass')&&a.alternativeCovered){
+    improved.push({...row,label:'通过角度或逼技能缓解射弹拦截',to:'partial',reason:'候选没有可靠直接绕过拦截的主要攻击；可改变交火角度或逼出冷却，不是直接克制。'});
+    conditions.push('射弹拦截仍可限制主要枪械，需队友或不同角度。');
+   }else if(k==='barrier'&&a.alternativeCovered&&!next.primary.some(k=>['barrierBreak','barrierBypass'].includes(k))){
+    improved.push({...row,label:'通过交叉火力或绕侧缓解屏障',to:'partial',reason:'候选不具备主要破盾/穿盾能力，只有队伍角度和持续火力能够缓解。'});
+    conditions.push('屏障仍能挡住枪线，需确认绕侧或集火机会。');
+   }else improved.push({...row,reason:a.reason});
+  }
   else if(b&&a&&stateRank[a.state]<stateRank[b.state])lost.push({...row,reason:a.reason});
   else if(!b&&a&&['gap','uncertain','partial'].includes(a.state))lost.push({...row,reason:'换人引入新的阵容需求：'+a.reason});
   else if(b&&!a&&b.origin==='ally')conditions.push('换人改变原有打法需求：'+b.label+'，不视为自动补齐。');
@@ -278,9 +286,31 @@ function compare(allies,enemies,slot,candidate,opts={}){
   longLane:{title:'利用敌方远程枪线不足',trigger:c=>c.threats.includes('poke')&&c.primary.includes('longPressure')},
   barrier:{title:'利用敌方缺乏屏障应对方式',trigger:c=>c.threats.includes('barrier')&&c.primary.includes('barrier')},
   intercept:{title:'利用敌方射弹受限且缺少替代手段',trigger:c=>c.threats.includes('intercept')&&c.primary.includes('intercept')},
-  rush:{title:'利用敌方反推进和区域控制不足',trigger:c=>c.threats.includes('rush')||c.threats.includes('control')},
+  rush:{title:'利用敌方反推进和区域控制不足',trigger:c=>c.role!=='support'&&c.styles[0]==='rush'&&c.threats.includes('rush')},
   sustain:{title:'利用敌方限制续航的手段不足',trigger:c=>c.threats.includes('sustain')&&c.primary.includes('sustain')},
  };
+ // 敌方有缺口只是必要条件，还要有候选本人能够执行的打法。
+ const reliable=(c,k)=>c.primary.includes(k)&&(c.status!=='provisional'||c.verified.includes(k));
+ const route=next.primary.some(k=>['engage','vertical','approach'].includes(k)&&reliable(next,k));
+ const closeRange=['close','close-mid'].includes(next.range);
+ const openLane=['long','vertical'].includes(opts.map);
+ const coordinatedRush=rest.some(c=>c.role==='tank'&&c.styles[0]==='rush')&&rest.some(c=>['speed','cover','barrier','approach'].some(k=>reliable(c,k)));
+ const diveFollow=rest.some(c=>c.role!=='support'&&c.styles[0]==='dive'&&['engage','vertical'].some(k=>reliable(c,k)));
+ const remoteSupport=rest.some(c=>c.role==='support'&&reliable(c,'remoteHeal'));
+ function executeOpportunity(key){
+  if(key==='peel'){
+   if(!route||openLane&&!reliable(next,'vertical')&&opts.map==='vertical')return null;
+   return diveFollow&&remoteSupport?[]:['敌方保护不足，但仍需可达后排的路线、撤退和后续火力；单人切入仅作条件机会。'];
+  }
+  if(key==='rush'){
+   if(openLane&&closeRange&&(!route||!coordinatedRush))return null;
+   if(!coordinatedRush)return ['需要己方前线同步推进、可用加速或掩护，不能把自保控制当作主动推进。'];
+  }
+  if(key==='sustain'&&closeRange&&openLane&&!route&&!coordinatedRush)return null;
+  if(key==='air')return ['必须有可用飞行路线、遮蔽与队友治疗，不能只凭敌方缺对空。'];
+  if((key==='barrier'||key==='intercept')&&closeRange&&openLane&&!route&&!coordinatedRush)return null;
+  return [];
+ }
  for(const a of enemyAfter.issues){
   const rule=exploitKinds[a.key],b=beforeEnemy.get(a.key);
   if(!rule||!rule.trigger(next)||rule.trigger(cur)||a.origin!=='enemy'||!a.demand.includes(next.cn))continue;
@@ -288,12 +318,13 @@ function compare(allies,enemies,slot,candidate,opts={}){
   if(!['gap','partial'].includes(a.state)||a.state==='partial'&&a.primary.length>0)continue;
   if(b&&['gap','partial'].includes(b.state))continue;
   if(enemyAfter.unknownAllies>0)continue;
+  const execution=executeOpportunity(a.key);if(execution===null)continue;
   const row={key:'exploit:'+a.key,label:rule.title,priority:'important',origin:'opportunity',affected:a.demand.slice(),
-   from:'notRequired',to:a.state==='gap'?'covered':'partial',reason:'候选引入新的威胁；对方已识别阵容没有可靠主应对或仅有条件性辅助。不是说能单独击败所有敌人。'};
-  improved.push(row);changes.push(row);
+   from:'notRequired',to:a.state==='gap'&&!execution.length?'covered':'partial',reason:'候选引入可执行的新威胁；对方已识别阵容没有可靠主应对或仅有条件性辅助。'+(execution.length?'执行条件：'+execution.join('；'):'')};
+  improved.push(row);changes.push(row);conditions.push(...execution);
   if(a.state==='partial'||enemyAfter.provisionalAllies.length)conditions.push('敌方有潜在辅助应对或未核对能力，机会需结合实际交战确认。');
   if(a.key==='air'&&opts.map==='close')conditions.push('当前地图近距离点位或低顶区域可能限制飞行，需要可利用的空中路线。');
-  if(a.key==='peel')conditions.push('需要安全接近、撤退和队友后续火力，敌方保护技能可能仍然可用。');
+  if(a.key==='peel')conditions.push('敌方保护技能可能仍然可用。');
  }
  const partial=before.scope!=='draft'||post.scope!=='draft';
  const criticalLoss=lost.some(x=>x.priority==='critical');
@@ -313,8 +344,17 @@ function compare(allies,enemies,slot,candidate,opts={}){
  const overlap=viability.risks.find(x=>x.key==='major-overlap');
  const relatedNew=viability.risks.filter(x=>x.key!=='major-overlap'&&(!bRisk.has(x.key)||riskRank[x.level]>riskRank[bRisk.get(x.key).level]||x.enemies.some(n=>!bRisk.get(x.key).enemies.includes(n))));
  const overlapNew=overlap&&(!bRisk.has(overlap.key)||overlap.enemies.some(n=>!bRisk.get(overlap.key).enemies.includes(n)));
- if(viability.status!=='blocked'&&overlapNew&&relatedNew.length&&!overlap.compensation.covered&&lost.some(x=>x.origin==='personal')&&!improved.some(x=>x.priority==='critical'&&x.to==='covered')){
-  const risk={key:'new-overlap-outweighs-local-gain',level:'blocked',enemies:uniq([...(overlap.enemies||[]),...relatedNew.flatMap(x=>x.enemies)]),reason:'局部收益不足以抵消新引入的多重主要不利对位与接触风险；队伍缺少可分别处理这些威胁的支持，不进入推荐方向。',compensation:overlap.compensation};
+ const overlappingContact=viability.risks.filter(x=>['stacked-contact','stacked-dive','stacked-air','stacked-recovery'].includes(x.key)&&x.enemies.some(n=>overlap?.enemies.includes(n)));
+ const contactWorse=overlapNew&&overlappingContact.length>0&&lost.some(x=>x.origin==='personal'&&x.key!=='personal:pair-loss');
+ const actuallyCompensated=overlap?.compensation.covered&&overlap.compensation.tools.length>0&&overlap.compensation.healing.length>0;
+ const newPrimaryDown=matchups.some(m=>m.majorNegative?.length&&!currentPairs.get(m.id)?.majorNegative?.length);
+ const criticalSaved=improved.some(x=>x.priority==='critical'&&x.to==='covered'&&x.origin!=='opportunity');
+ // 有可靠自保并实际针对多名敌方核心威胁时，保留为条件选项，不将不同的危险简单相加。
+ const defensible=next.selfDefense.some(k=>['bubble','resistControl','escape','briefInvuln'].includes(k));
+ const directAnswers=enemies.map(id=>cards[id]).filter(e=>e&&(next.primary.includes('beamBypass')&&e.threats.includes('intercept')&&has(e,'intercept')||next.primary.includes('antiAir')&&e.threats.includes('air')||next.primary.includes('cleanse')&&e.threats.includes('antiheal')||next.primary.includes('antiHeal')&&e.threats.includes('sustain')));
+ const meaningfulDirect=defensible&&directAnswers.length>=2;
+ if(viability.status!=='blocked'&&overlapNew&&!actuallyCompensated&&!criticalSaved&&!meaningfulDirect&&((relatedNew.length&&lost.some(x=>x.origin==='personal'))||(contactWorse&&newPrimaryDown))){
+  const risk={key:'new-overlap-outweighs-local-gain',level:'blocked',enemies:uniq([...(overlap.enemies||[]),...relatedNew.flatMap(x=>x.enemies),...overlappingContact.flatMap(x=>x.enemies)]),reason:'局部收益不足以抵消新引入的多重主要不利对位与接触风险；队伍缺少可分别处理这些威胁的支持，不进入推荐方向。',compensation:overlap.compensation};
   viability.risks.push(risk);viability.status='blocked';
  }
  if(viability.status==='blocked'){kind='avoid';conditions.push('战术可行性筛选：'+viability.risks.filter(x=>x.level==='blocked').map(x=>x.reason+'（'+x.enemies.join('、')+'）').join('；'));}
@@ -338,8 +378,10 @@ const DIRECTION_CN={personal:'规避当前英雄的不利对位与叠加风险',
 const EXPLOIT_DIR={air:'enemyAir',peel:'enemyBackline',approach:'enemyRange',longLane:'enemyRange',barrier:'enemyDefense',intercept:'enemyDefense',rush:'enemyBackline',sustain:'enemySustain'};
 const directionOf=key=>key.startsWith('personal:')?'personal':key.startsWith('exploit:')?EXPLOIT_DIR[key.split(':')[1]]:Object.keys(DIRECTION).find(dir=>DIRECTION[dir].includes(key));
 function diverseDirections(rows,limit=3){
- const acceptableTradeoff=r=>r.kind==='tradeoff'&&r.improved.some(x=>x.priority!=='contextual')&&!r.lost.some(x=>x.priority==='critical');
- const active=rows.filter(r=>r.kind==='candidate'||r.kind==='conditional'||acceptableTradeoff(r));
+ const acceptableTradeoff=r=>r.kind==='tradeoff'&&r.viability?.status!=='blocked'&&r.improved.some(x=>x.priority!=='contextual')&&!r.lost.some(x=>x.priority==='critical');
+ // 高风险权衡可以留在详情，但不可把新增不可补偿的叠加暴露作为首选。
+ const mainTradeoff=r=>acceptableTradeoff(r)&&!r.viability?.risks.some(x=>x.key==='major-overlap'&&!x.compensation.covered&&r.lost.some(l=>l.key==='personal:major-overlap'||l.key==='personal:pair-loss'));
+ const active=rows.filter(r=>r.kind==='candidate'||r.kind==='conditional'||mainTradeoff(r));
  const pairs=[];
  for(const [index,r] of active.entries()){
   const seen=new Set();
@@ -356,10 +398,30 @@ function diverseDirections(rows,limit=3){
  const kindPriority={candidate:0,conditional:1,tradeoff:2};
  const order=(a,b)=>Number(b.critical)-Number(a.critical)||Number(b.complete)-Number(a.complete)||kindPriority[a.r.kind]-kindPriority[b.r.kind]||a.index-b.index;
  pairs.sort(order);
- const usedDir=new Set(),usedHero=new Set(),out=[];
+ // 区分实际动作，不把“减少个人暴露”和“补枪线”这类相同动作包装成两个方向。
+ const tacticalSignature=r=>{
+  const c=cards[r.candidate],g=r.improved.filter(i=>i.priority!=='contextual').map(i=>i.key);
+  if(!c)return null;
+  if(c.threats.includes('air'))return {style:'air',keys:g.filter(k=>!k.startsWith('personal:'))};
+  if(c.role==='damage'&&c.styles[0]==='poke'&&['mid-long','long'].includes(c.range)&&c.primary.includes('longPressure')&&!c.threats.includes('air'))
+   return {style:'long-poke',keys:g.filter(k=>!k.startsWith('personal:'))};
+  if(c.role!=='support'&&c.styles[0]==='dive'&&c.primary.includes('engage')&&!c.threats.includes('air'))
+   return {style:'dive',keys:g.filter(k=>!k.startsWith('personal:'))};
+  return {style:c.role+':'+c.styles[0]+':'+c.range,keys:g};
+ };
+ const sameTactic=(a,b,{alternatives=false}={})=>{
+  const x=tacticalSignature(a),y=tacticalSignature(b);
+  if(!x||!y||x.style!==y.style)return false;
+  if(alternatives&&!x.keys.length&&!y.keys.length)return true;
+  if(!x.keys.length||!y.keys.length)return false;
+  // 保留本质不同的空战、反切、救援、净化等功能。只有关键收益相同或完全包含时才折叠。
+  const equalOrSubset=(u,v)=>u.every(k=>v.includes(k));
+  return equalOrSubset(x.keys,y.keys)||equalOrSubset(y.keys,x.keys);
+ };
+ const usedDir=new Set(),usedHero=new Set(),out=[],selected=[];
  for(const p of pairs){
-  if(usedDir.has(p.dir)||usedHero.has(p.r.candidate))continue;
-  usedDir.add(p.dir);usedHero.add(p.r.candidate);
+  if(usedDir.has(p.dir)||usedHero.has(p.r.candidate)||selected.some(q=>sameTactic(q.r,p.r)))continue;
+  usedDir.add(p.dir);usedHero.add(p.r.candidate);selected.push(p);
   out.push({direction:p.dir,title:DIRECTION_CN[p.dir],priority:p.critical?'critical':'important',
    hero:p.r.candidate,heroName:p.r.candidateName,kind:p.r.kind,reason:p.reasons.map(x=>x.label),
    gains:p.r.improved.map(x=>x.label),effects:p.r.improved.map(x=>({label:x.label,affected:x.affected||[],origin:x.origin,reason:x.reason})),abilityNote:p.r.capabilityNote||'',matchups:p.r.matchups||[],disadvantages:(p.r.matchups||[]).filter(x=>x.negative.length).map(x=>({enemy:x.name,reasons:x.negative})),evidenceTargets:(p.r.evidence?.targets||[]).map(id=>cards[id]?.cn||id),costs:p.r.lost.map(x=>x.label),remaining:(p.r.unresolvedCritical||[]).map(x=>({label:x.label,state:x.state})),conditions:p.r.conditions,
@@ -367,10 +429,16 @@ function diverseDirections(rows,limit=3){
   if(out.length>=limit)break;
  }
  // 只有在方向已经确定后才列同方向替代；不会把某个方向首选在别处重复列成备选。
- for(const d of out)d.alternatives=pairs.filter(p=>p.dir===d.direction&&!usedHero.has(p.r.candidate)).slice(0,2).map(p=>({
-  hero:p.r.candidate,heroName:p.r.candidateName,kind:p.r.kind,conditions:p.r.conditions
- }));
- const tradeoffs=rows.filter(r=>acceptableTradeoff(r)&&!usedHero.has(r.candidate)).slice(0,3).map(r=>({
+ const alternativeUsed=new Set();
+ for(const [i,d] of out.entries()){
+  const added=new Set();
+  d.alternatives=pairs.filter(p=>((p.dir===d.direction&&sameTactic(selected[i].r,p.r,{alternatives:true}))||sameTactic(selected[i].r,p.r))&&!usedHero.has(p.r.candidate)&&!alternativeUsed.has(p.r.candidate))
+    .filter(p=>!added.has(p.r.candidate)&&added.add(p.r.candidate)).slice(0,2).map(p=>{
+     alternativeUsed.add(p.r.candidate);
+     return {hero:p.r.candidate,heroName:p.r.candidateName,kind:p.r.kind,conditions:p.r.conditions};
+    });
+ }
+ const tradeoffs=rows.filter(r=>acceptableTradeoff(r)&&!usedHero.has(r.candidate)&&!alternativeUsed.has(r.candidate)).slice(0,3).map(r=>({
   hero:r.candidate,heroName:r.candidateName,kind:'tradeoff',gains:r.improved.map(x=>x.label),costs:r.lost.map(x=>x.label),remaining:(r.unresolvedCritical||[]).map(x=>({label:x.label,state:x.state})),conditions:r.conditions
  }));
  const blocked=rows.filter(r=>r.viability?.status==='blocked'&&r.improved.some(i=>i.priority!=='contextual')).slice(0,3).map(r=>({hero:r.candidate,heroName:r.candidateName,risks:r.viability.risks.filter(x=>x.level==='blocked'),gains:r.improved.map(x=>x.label)}));
