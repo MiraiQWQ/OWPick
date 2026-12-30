@@ -611,8 +611,9 @@ function mapCondition(a,b,experience){
 function mapBonusDetail(id){
   const m=curMap(), raw=m?.b?.[id];
   const rm=DATA?.rankMapStats;
-  const latest=(Object.values(DATA?.patches||{}).flat().filter(p=>p.k==='balance'&&(p.m==='5v5'||p.m==='all')).map(p=>p.d).sort().at(-1)||'unknown');
-  if(m&&rankActive()&&rm?.maps?.[m.id]&&rm.period===latest){
+  if(m&&rankActive()&&rm?.maps?.[m.id]){
+    const latest=(Object.values(DATA?.patches||{}).flat().filter(p=>p.k==='balance'&&(p.m==='5v5'||p.m==='all')).map(p=>p.d).sort().at(-1)||'unknown');
+    if(rm.period!==latest)return {value:Number.isFinite(raw)?raw:0,source:'全段位地图加成（分段位地图版本待更新）',ranked:false};
     const [lo,hi]=rankRange(), rows=[];
     for(let i=lo;i<=hi;i++){
       const snapshot=rm.maps[m.id][i], row=snapshot?.h?.[id];

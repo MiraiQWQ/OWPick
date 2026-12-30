@@ -20,7 +20,7 @@ function make({enhanced=false, mode6=false}={}){
     data.counterMeta={'5v5':m5,'6v6':mode6?m6:null};
     data.counterMetaSource={'5v5':'observed','6v6':mode6?'observed':null};
   }
-  const env=load({cfg:{slots:mode6?6:5,role:'all',excl:false,fill:false,synOn:false,tierOn:false,styleOn:false,famOn:false,mapOn:false,pool:[],poolNo:[],poolOnly:false,openOn:false}});
+  const env=load({cfg:{slots:mode6?6:5,roleWeighting:false,role:'all',excl:false,fill:false,synOn:false,tierOn:false,styleOn:false,famOn:false,mapOn:false,pool:[],poolNo:[],poolOnly:false,openOn:false}});
   env.OW.data.useData(data,'test');return {...env,D:env.OW.data,R:env.OW.recommend};
 }
 test('legacy data: no false direct fear of Mercy or Lifeweaver; raw score unchanged',()=>{

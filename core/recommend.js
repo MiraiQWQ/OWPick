@@ -152,7 +152,7 @@ function evalHero(id, ctx){
   }
   mechanic = Math.max(-D.MECHANIC_CAP,Math.min(D.MECHANIC_CAP,mechanic));
   if(ctx.useSyn) for(const a of ctx.mates){ const v = S(id, a); if(v!=null){ sy += v; syn.push([a, v]); } }
-  const mb = ctx.useMap ? mapBonus(id) : 0, mapSource=ctx.useMap?D.mapBonusDetail(id):null;
+  const mapSource=ctx.useMap?D.mapBonusDetail(id):null, mb=mapSource?.value??0;
   const st = ctx.useTier ? heroStat(id) : null, tb = st ? st.wr - 50 : 0;
   const hs = ctx.eStyle && ctx.eStyle.main >= 0 ? heroStyle(id) : null, se = hs ? styleEdge(hs, ctx.eStyle.v) : 0;
   const fb = ctx.useFam ? Hs.famBonus(id) : 0;
