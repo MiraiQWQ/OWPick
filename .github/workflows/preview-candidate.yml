@@ -1,0 +1,100 @@
+name: OWPick 未发布候选包
+on:
+  push:
+    branches: [feature/v2.1-candidate]
+permissions:
+  contents: read
+jobs:
+  build:
+    if: ${{ !contains(github.event.head_commit.message, '[ui-only]') }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check version
+        id: version
+        shell: pwsh
+        run: |
+          $v = (Get-Content desktop/package.json -Raw | ConvertFrom-Json).version
+          $lock = Get-Content desktop/package-lock.json -Raw | ConvertFrom-Json -AsHashtable
+          if ($v -notmatch '^\d+\.\d+\.\d+$' -or $lock.version -ne $v -or $lock.packages[''].version -ne $v) { throw 'Version mismatch' }
+          if ($env:GITHUB_REF -eq 'refs/heads/main' -and (Test-Path release-request.json)) {
+            if ((Get-Content release-request.json -Raw | ConvertFrom-Json).version -ne $v) { throw 'Release request version mismatch' }
+            if (!(Test-Path release-notes.md)) { throw 'Missing release notes' }
+          }
+          "version=$v" >> $env:GITHUB_OUTPUT
+      - run: python -X utf8 -m unittest discover -s tests -p test_update_data.py
+      - run: node --test "tests/*.test.js"
+      - run: npm ci
+        working-directory: desktop
+      - run: npm run dist
+        working-directory: desktop
+      - name: Verify packaged watcher and manifest
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $w = Start-Process "desktop/release/win-unpacked/resources/OWPickGameWatcher.exe" -ArgumentList "--self-test" -Wait -PassThru
+          if ($w.ExitCode -ne 0) { throw "Packaged game watcher failed" }
+          $installer = Get-Item "desktop/release/OWPick-Setup-$env:VERSION.exe"
+          $sum = (Get-FileHash $installer -Algorithm SHA512).Hash
+          $manifest = Get-Content "desktop/release/latest.yml" -Raw
+          $escaped = [regex]::Escape($env:VERSION)
+          if ($manifest -notmatch "(?m)^version: $escaped\s*$") { throw "Incorrect version" }
+          $base64 = [Convert]::ToBase64String([Convert]::FromHexString($sum))
+          if (!$manifest.Contains($base64)) { throw 'Installer hash mismatch' }
+          if (!$manifest.Contains("size: $($installer.Length)")) { throw 'Installer size mismatch' }
+          if (!(Test-Path "$($installer.FullName).blockmap")) { throw 'Missing blockmap' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: owpick-windows
+          path: |
+            desktop/release/OWPick-Setup-${{ steps.version.outputs.version }}.exe
+            desktop/release/OWPick-Setup-${{ steps.version.outputs.version }}.exe.blockmap
+            desktop/release/latest.yml
+          if-no-files-found: error
+  browser-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install preview-only browser test dependency
+        run: |
+          pip install playwright
+          sudo apt-get update -qq && sudo apt-get install -y fonts-noto-cjk
+      - name: Verify the Web and desktop renderer with Chromium
+        shell: bash
+        run: |
+          set -euo pipefail
+          if command -v google-chrome >/dev/null; then
+            export CHROME_BIN="$(command -v google-chrome)"
+          else
+            python -m playwright install --with-deps chromium
+          fi
+          python -m http.server 8765 --bind 127.0.0.1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          node --check desktop/main.js
+          node --check desktop/preload.js
+          python tests/browser_preview.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: owpick-ui-preview
+          path: preview-screenshots/*.png
+          if-no-files-found: warn
