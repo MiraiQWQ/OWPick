@@ -79,7 +79,7 @@ function reasonChips(r, maxEach=99){
   const sg = r.syn.filter(p=>Math.abs(p[1])>=0.8).sort((a,b)=>b[1]-a[1]);
   const out = [];
   if(r.mapOpening) out.push('<span class="chip good">'+(r.confirmed?'双重支持':'仅统计')+' · 本图胜率 +'+r.mb.toFixed(1)+' 个百分点</span>');
-  else if(r.mb) out.push(`<span class="chip map ${r.mb<0?'neg':''}" title="这个英雄在本图的胜率比它平时${r.mb>0?'高':'低'} ${Math.abs(r.mb).toFixed(1)} 个百分点（已按场次打折），辅助原值 ${fmt(r.mb*D.MAP_W)}">本图胜率 ${fmt(r.mb)}%</span>`);
+  else if(r.mb) out.push(`<span class="chip map ${r.mb<0?'neg':''}" title="这个英雄在本图的胜率比它平时${r.mb>0?'高':'低'} ${Math.abs(r.mb).toFixed(1)} 个百分点（已按场次打折），辅助原值 ${fmt(r.mb*D.MAP_W)}；${esc(r.mapSource?.source||'全段位地图统计')}">本图胜率 ${fmt(r.mb)}%</span>`);
   if(r.rankAdjusted && r.st) out.push(`<span class="chip ${r.rankBoost>0?'good':r.rankBoost<0?'bad':''}" title="暴雪官网所选段位的英雄整体胜率 ${r.st.wr.toFixed(1)}%，不是对位胜率；按每个百分点 0.1 分、最多 ±0.25 分，英雄只计一次">段位适配 ${r.rankBoost>0?'+':''}${r.rankBoost.toFixed(2)}</span>`);
   else if(!r.rankAdjusted && Math.abs(r.tb) >= 1.5) out.push(`<span class="chip ${r.tb>0?'good':'bad'}" title="这个英雄当前版本的整体胜率 ${r.st.wr.toFixed(1)}%，比 50% ${r.tb>0?'高':'低'} ${Math.abs(r.tb).toFixed(1)} 个百分点，辅助原值 ${fmt(r.tb*R.TIER_W)}">版本${r.tb>0?'强势':'弱势'} ${fmt(r.tb)}%</span>`);
   if(Math.abs(r.se) >= 0.3 && r.sm >= 0){
@@ -97,6 +97,7 @@ function reasonChips(r, maxEach=99){
     if(rows.length) out.unshift('<span class="small muted">'+label+'</span>'+rows.slice(0,maxEach).map(([e,v])=>chip(e,v.score>0?'good':'bad',null,'',(v.score>0?'本方占优':'对手占优')+' · '+v.reason+(v.conflict?' 原始统计方向相反':''))).join(''));
   }
   if(r.targets?.length) out.unshift('<b class="pos">明确针对 '+r.targets.map(id=>esc(H[id].cn)+'（'+esc(r.strengths[id])+'）').join('、')+'</b>');
+  for(const [e,c] of Object.entries(r.conditions||{}).slice(0,maxEach))out.push('<span class="small warn">'+esc(H[e].cn)+'：'+esc(c.reason)+'</span>');
   if(Object.keys(r.evidenceBy||{}).length) out.push('<span class="small '+(r.confidence==='低'?'warn':'muted')+'" title="未知对位并不等于五五开；双站、机制或可靠对拼权重 1，单站经验 0.5">证据覆盖 '+Math.round(r.coverage*100)+'% · '+r.confidence+(r.unknown?.length?' · 未确认：'+r.unknown.map(id=>esc(H[id].cn)).join('、'):'')+'</span>');
   if(r.targets?.length && r.contextScore) out.push('<span class="small muted" title="地图、版本、熟练度和队友搭配等合并后最多调整 0.45 分">辅助调整 '+fmt(r.contextScore)+'</span>');
   if(r.experience){
@@ -167,7 +168,7 @@ function reviewHtml(id){
       const title=labels[key]+' · '+ids.length;
       const chips='<div class="chips">'+ids.map(e=>{
         const p=OW.review.pair(id,e);
-        const why=[p.strength,p.review?.label,p.review?.effect,p.review?.reason,p.review?.conflict?'原始统计方向相反':'',counterTip(p.ev && {...p.ev,score:p.stat})].filter(Boolean).join(' · ');
+        const why=[p.strength,p.review?.label,p.review?.effect,p.review?.reason,p.condition?.reason,p.review?.conflict?'原始统计方向相反':'',counterTip(p.ev && {...p.ev,score:p.stat})].filter(Boolean).join(' · ');
         return chip(e,key==='danger'?'bad':['hard','strong'].includes(key)?'good':'',p.score,'',why);
       }).join(' ')+'</div>';
       return ['weak','unknown'].includes(key) ? '<details><summary>'+title+'</summary>'+chips+'</details>' : '<div class="small">'+title+'</div>'+chips;
@@ -279,8 +280,10 @@ function drawShot(c, maxW=900){
 
 /** 推荐偏好开关（两边共用一份定义）：[cfg 键, 名字, 说明, 什么时候隐藏] */
 const PREFS = [
+  ['roleWeighting', '按自身职责调整对位权重', '5v5 坦克更重视敌方坦克；输出更重视敌方输出；支援更关注敌方坦克与输出。6v6 保持原权重。'],
   ['excl', '排除我方已选英雄', '队友已经选了的英雄不出现在推荐里'],
   ['fill', '优先补齐我方空位', '我方还有空位时，把缺的职业排在前面；已经满员的职业排到后面'],
+  ['mapConditions', '参考地图地形条件', '仅在地图已知且地图加成启用时，对需要接近长枪线的条件性经验优势保守降权；不推断当前点位。'],
   ['mapOn', '参考地图胜率', '5v5 开局有第二来源支持时要求提升至少 1 个百分点，否则至少 2 个百分点。识别对手后以克制为主。'],
   ['mapAuto', '截图认地图', '读截图右上角的“模式 | 地图名”，自动选上地图。第一次要下载文字识别组件（几 MB），之后会缓存'],
   ['poolOnly', '只看我的英雄池', '推荐和换人建议只在你的英雄池里挑，池为空时不会推荐其他英雄'],

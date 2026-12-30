@@ -46,6 +46,13 @@ const FIT_MARGIN = 1; // 不确定的阵容适配至少领先明确克制 1 分�
 /** 对面坦克的克制分要乘的倍数：5v5 只有一个坦克，大家都要和它打交道，影响最大；6v6 有两个，稍微加一点 */
 const tankW = () => D.is6() ? 1.2 : 1.5;
 const roleW = id => H[id] && H[id].role === 'tank' ? tankW() : 1;
+// 按自身职责区分关注对象；归一到原 5v5 1-2-2 权重总量 5.5，保留换人分差尺度。
+const ROLE_WEIGHTS={tank:[2.2,1,1],damage:[1.2,1.5,.9],support:[1.6,1.3,.6]};
+function roleWeightFor(candidate,enemy){
+  if(D.is6()||cfg.roleWeighting===false)return roleW(enemy);
+  const row=ROLE_WEIGHTS[H[candidate]?.role],i=ROLE_ORDER.indexOf(H[enemy]?.role);
+  return row&&i>=0?row[i]*5.5/(row[0]+2*row[1]+2*row[2]):roleW(enemy);
+}
 const myHero = () => { const state = st8(); return state.me >= 0 && H[state.ally[state.me]?.hero] ? state.ally[state.me].hero : ''; };
 // 未选英雄：只接受本张记分板、完整职责图标和自己高亮行。6v6 不锁职责。
 function prePickRole(){
@@ -118,20 +125,22 @@ function rankAdvice(rows){
 }
 const M=(a,b)=>OW.review.pair(a,b).score;
 function evalHero(id, ctx){
-  const reviews = {}, targets=[], strengths={}, evidenceBy={}, unknown=[]; let experience = 0, evidenceWeight=0, evidenceTotal=0, positiveReviewed=0, positiveEvidence=0;
+  const reviews = {}, targets=[], strengths={}, evidenceBy={}, unknown=[], conditions={}; let experience = 0, evidenceWeight=0, evidenceTotal=0, positiveReviewed=0, positiveEvidence=0;
   let counter = 0, known = 0, statKnown = 0, mechanic = 0, sy = 0; const parts = [], syn = [], partEvidence = {}, mechanics = [];
   for(const e of ctx.enemies){
     const pair=OW.review.pair(id,e);
-    const {ev,me,review,stat}=pair, w=roleW(e);
+    const {ev,me,review,stat}=pair, w=roleWeightFor(id,e);
     // 未核实方向不是中立。双站/机制/可靠对拼权重 1，单站经验 0.5；镜像中立不增加正向证据。
     const reviewed=!!review?.tier && ['good','bad','singleGood','singleBad'].includes(review.state);
-    const mechanicKnown=!!me && !me.stale && !!me.score;
+    const mechanicKnown=!!me && !me.stale && !!me.score && !me.derived;
+    const derivedKnown=!!me && !me.stale && !!me.score && !!me.derived;
     const duelKnown=ev?.kind==='duel' && ev?.paired && ev.sample>=200 && !ev.mismatch && !ev.rawConflict;
-    const strength=id===e?1:mechanicKnown||duelKnown||(reviewed&&!review.state.startsWith('single'))?1:reviewed ? .5 : 0;
+    const strength=id===e?1:mechanicKnown||duelKnown||(reviewed&&!review.state.startsWith('single'))?1:reviewed||derivedKnown ? .5 : 0;
     evidenceBy[e]={weight:strength,score:pair.score}; evidenceTotal+=w; evidenceWeight+=w*strength;
     if(!strength) unknown.push(e);
     if((reviewed && review.score>0)||mechanicKnown&&me.score>0) positiveReviewed++;
     if(strength && id!==e && pair.score>0) positiveEvidence++;
+    if(pair.condition)conditions[e]=pair.condition;
     if(pair.clear && !targets.includes(e)){
       targets.push(e);
       strengths[e]=pair.strength+(review?.effect?' · '+review.effect:'');
@@ -143,7 +152,7 @@ function evalHero(id, ctx){
   }
   mechanic = Math.max(-D.MECHANIC_CAP,Math.min(D.MECHANIC_CAP,mechanic));
   if(ctx.useSyn) for(const a of ctx.mates){ const v = S(id, a); if(v!=null){ sy += v; syn.push([a, v]); } }
-  const mb = ctx.useMap ? mapBonus(id) : 0;
+  const mb = ctx.useMap ? mapBonus(id) : 0, mapSource=ctx.useMap?D.mapBonusDetail(id):null;
   const st = ctx.useTier ? heroStat(id) : null, tb = st ? st.wr - 50 : 0;
   const hs = ctx.eStyle && ctx.eStyle.main >= 0 ? heroStyle(id) : null, se = hs ? styleEdge(hs, ctx.eStyle.v) : 0;
   const fb = ctx.useFam ? Hs.famBonus(id) : 0;
@@ -166,7 +175,7 @@ function evalHero(id, ctx){
     : ctx.opening ? contextRaw : rankAdjusted ? rankBoost+.2*contextRaw/(3+Math.abs(contextRaw)) : .45*contextRaw/(3+Math.abs(contextRaw));
   const coverage=evidenceTotal?evidenceWeight/evidenceTotal:0;
   const confidence=coverage>=.75?'高':coverage>=.5?'中':'低';
-  return {h:H[id], mapOpening:ctx.mapOpening, confirmed, targets, strengths, evidenceBy, unknown, coverage, confidence, positiveReviewed, positiveEvidence, matchupScore, contextScore, contextRaw, rankAdjusted, rankBoost, reviews, experience, score: matchupScore+contextScore, counter, known, statKnown, mechanic, mechanics, parts, partEvidence, mb, sy, syn, tb, se, st, fb, duo, db, af,
+  return {h:H[id], mapOpening:ctx.mapOpening, confirmed, targets, strengths, conditions, evidenceBy, unknown, coverage, confidence, positiveReviewed, positiveEvidence, matchupScore, contextScore, contextRaw, rankAdjusted, rankBoost, reviews, experience, score: matchupScore+contextScore, counter, known, statKnown, mechanic, mechanics, parts, partEvidence, mb, sy, syn, tb, se, st, fb, duo, db, af, mapSource,
     sm: hs ? ctx.eStyle.main : -1, am: ah ? ctx.aStyle.main : -1};
 }
 /** 主界面与悬浮窗共用候选选择。标出自己时优先遵守实际可选职责、永不推荐队友正在用的英雄；
@@ -192,7 +201,7 @@ function fitEligible(row,ctx){
 function sharedImprovement(row,cur,ctx){
   let n=0,delta=0;
   for(const e of ctx.enemies){ const a=row.evidenceBy[e],b=cur.evidenceBy[e];
-    if(a?.weight && b?.weight && a.score!=null && b.score!=null){ n++; delta+=(a.score-b.score)*roleW(e); }
+    if(a?.weight && b?.weight && a.score!=null && b.score!=null){ n++; delta+=(a.score-b.score)*roleWeightFor(row.h.id,e); }
   }
   return {n,delta};
 }
@@ -230,7 +239,7 @@ function recSubText(res){
   if(res.ctx?.mapOpening) return '开局推荐 · '+curMap().cn+' · 双重支持优先（提升 ≥1 个百分点），仅统计需 ≥2 个百分点' + personalText + (cfg.poolOnly ? ' · 只看英雄池' : '');
   if(res.ctx && res.ctx.opening) return `开局推荐：${openingText(res.ctx.opening)}，先按地图和队友挑，不看克制` + useMapText() + (cfg.poolOnly ? ' · 只看英雄池' : '') + personalText
     + (res.lack.length ? ` · ${state.me>=0 ? '除你以外还缺' : '我方还缺'} ${res.lack.join('、')}` : '');
-  return `明确克制与阵容适配分列 · 对面 ${res.enemies.length} 人` + (D.rankActive()?' · '+D.rankAdjustmentText():'') + (res.enemies.some(e=>H[e].role==='tank') ? ` · 对面坦克 ×${tankW()}` : '') + useMapText() + (cfg.poolOnly ? ' · 只看英雄池' : '') + personalText
+  return `明确克制与阵容适配分列 · 对面 ${res.enemies.length} 人` + (D.rankActive()?' · '+D.rankAdjustmentText():'') + (!D.is6() && cfg.roleWeighting!==false?' · 职责差异加权':res.enemies.some(e=>H[e].role==='tank') ? ` · 对面坦克 ×${tankW()}` : '') + useMapText() + (cfg.poolOnly ? ' · 只看英雄池' : '') + personalText
     + (res.lack.length ? ` · ${state.me>=0 ? '除你以外还缺' : '我方还缺'} ${res.lack.join('、')}` : '');
 }
 const useMapText = () => mapActive() ? ` · ${curMap().cn}` : '';
@@ -398,7 +407,7 @@ function swapImpact(){
   if(!after.length) return [];
   const value = id=>{
     const v=M(mine,id);
-    return v==null ? null : v*roleW(id);
+    return v==null ? null : v*roleWeightFor(mine,id);
   };
   const old = before.map(value), now = after.map(value);
   const sum = a=>a.reduce((x,y)=>x+y,0);
@@ -441,7 +450,7 @@ function deskSummary(n=3){
         .sort((a,b)=>Math.abs(r.partEvidence[b[0]].raw)-Math.abs(r.partEvidence[a[0]].raw)).slice(0,1).map(p=>H[p[0]].cn),
       mechanics: r.mechanics.filter(p=>!p[1].stale).sort((a,b)=>Math.abs(b[1].score)-Math.abs(a[1].score)).slice(0,2)
         .map(([e,m])=>({cn:H[e].cn, positive:m.direction>0, kind:m.kind, reason:m.reason, reviewed:m.reviewed})),
-      experience:r.experience, rankBoost:r.rankAdjusted?r.rankBoost:null, confidence:r.confidence, coverage:r.coverage, unknown:r.unknown.map(id=>H[id].cn),
+      conditions:Object.entries(r.conditions||{}).map(([e,c])=>H[e].cn+'：'+c.reason), mapSource:r.mapSource?.source||'', experience:r.experience, rankBoost:r.rankAdjusted?r.rankBoost:null, confidence:r.confidence, coverage:r.coverage, unknown:r.unknown.map(id=>H[id].cn),
       sources:Object.entries(r.reviews).filter(([,v])=>v.tier>=2).map(([e,v])=>v.label+' '+(v.score>0?'优 ':'劣 ')+H[e].cn),
       mechanicOnly: !r.statKnown && !r.experience && !!r.mechanics.some(p=>!p[1].stale),
       map: r.mb ? +r.mb.toFixed(1) : 0,
@@ -489,7 +498,7 @@ function deskSummary(n=3){
 
 OW.recommend = {
   SYN_W, TIER_W, STYLE_W, DUO_W, SWAP_MIN, MATCH_K, PERK_CLOSE, TIER_CN, PERK_RULES, PERK_TRAITS,
-  allyNeeds, tankW, roleW, myHero, prePickRole, recCtx, evalHero, recList, fitEligible, sharedImprovement, rankAdvice, recSubText, useMapText, threats, swapPlan, swapImpact,
+  allyNeeds, tankW, roleW, roleWeightFor, myHero, prePickRole, recCtx, evalHero, recList, fitEligible, sharedImprovement, rankAdvice, recSubText, useMapText, threats, swapPlan, swapImpact,
   OPEN_SEC, FIT_W, openingInfo, openingText, styleFit,
   teamSynSum, teamDuo, matchup, styleName, hasTrait, perkCond, perkPlan, perkBrief, deskSummary,
 };

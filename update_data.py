@@ -20,6 +20,8 @@ import re
 import sys
 import time
 import urllib.request
+import urllib.parse
+import math
 
 UA = "Mozilla/5.0 (OWPick personal tool)"
 OVERFAST = "https://overfast-api.tekrop.fr"
@@ -317,6 +319,116 @@ def fetch_rank_stats(keymap, ids):
         print("  至少一个段位的完整三地区英雄数不足，可能暴雪官网改版了")
         return None
     return {"src": "暴雪官网英雄统计（竞技职责排位 · 键鼠 · 美洲 / 亚洲 / 欧洲平均）", "ranks": [r.lower() for r in RANKS], "h": out}
+
+
+# ---- 暴雪分地图统计：独立于克制，不导入外站历史数据。 ----
+BZ_DATA = BZ_RATES + "data/"
+
+
+def role_queue_code(page):
+    """发现官网的竞技职责排位选项，不假定 rq=1。"""
+    block = re.search(r'<select\b[^>]*\bid=["\']filter-rq-select["\'][^>]*>(.*?)</select>', page, re.S | re.I)
+    if not block:
+        raise ValueError("未找到竞技模式筛选")
+    for option in re.findall(r'<option\b[^>]*>', block.group(1), re.I):
+        val = re.search(r'\bvalue=["\']([^"\']+)["\']', option, re.I)
+        title = re.search(r'\bdata-title=["\']([^"\']+)["\']', option, re.I)
+        if val and title and html_lib.unescape(title.group(1)) == "Competitive - Role Queue":
+            return val.group(1)
+    raise ValueError("未找到竞技职责排位选项")
+
+
+def parse_official_map_rates(payload, params, keymap):
+    rates = payload["rates"]
+    selected = rates.get("selected") or {}
+    if any(str(selected.get(k)) != str(v) for k, v in params.items()):
+        raise ValueError("官方返回的筛选条件不匹配")
+    out = {}
+    for row in rates.get("rates", []):
+        key = keymap.get(norm(row.get("id", "")))
+        try:
+            cells = row["cells"]
+            wr, pr = (float(str(cells[k]).strip().rstrip("%")) for k in ("winrate", "pickrate"))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if key and math.isfinite(wr) and math.isfinite(pr) and 0 <= wr <= 100 and 0 < pr <= 100:
+            out[key] = (wr, pr)
+    return out
+
+
+def official_map_rates(rq, rank, region, map_id, keymap):
+    params = {"input": "PC", "map": map_id, "region": region, "role": "All", "rq": rq, "tier": rank}
+    req = urllib.request.Request(BZ_DATA + "?" + urllib.parse.urlencode(params), headers={"User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=8) as response:
+        rows = parse_official_map_rates(json.loads(response.read().decode("utf-8")), params, keymap)
+    time.sleep(.4)
+    return rows
+
+
+def map_rank_delta(baseline, maps):
+    """三个同段位地区各自比较本图与 all-maps，再平均；不把出场率冒充样本量。"""
+    if len(baseline) != 3 or len(maps) != 3:
+        return {}
+    common = set.intersection(*(set(x) for x in baseline + maps))
+    return {h: [round(sum(m[h][0] - b[h][0] for b,m in zip(baseline,maps))/3, 2),
+                round(min(m[h][1] for m in maps), 3), 3]
+            for h in sorted(common)}
+
+
+def rank_map_period(patches):
+    dates=[p.get("d") for rows in (patches or {}).values() for p in rows
+           if p.get("k")=="balance" and p.get("m") in ("5v5","all") and re.fullmatch(r"\d{4}-\d\d-\d\d",p.get("d") or "")]
+    return max(dates, default="unknown")
+
+
+def update_rank_maps(previous, maps, keymap, ids, patches, get_rates=official_map_rates):
+    """一次最多收集一个段位的地图，优先大师/宗师；按版本和地区验证。失败保留历史，不借用其他段位。
+    版本标签用于区分保存批次，并非保证官方每个热修重置统计；历史只供待核验的跨版分析，不充当独立场次。
+    """
+    period=rank_map_period(patches)
+    if period=="unknown":
+        return previous
+    prev=previous or {}
+    kept=prev.get("maps", {}) if prev.get("period")==period else {}
+    history=list(prev.get("history", []))
+    if prev.get("period") and prev.get("period")!=period and prev.get("maps"):
+        history.append({"period":prev["period"],"maps":prev["maps"]})
+    history=history[-2:]
+    out={"src":"Blizzard 公布的竞技职责排位地图统计；出场率仅作为可靠性代理",
+         "period":period,"maps":{m:dict(cols) for m,cols in kept.items()},"history":history,
+         "attempts":dict(prev.get("attempts",{})) if prev.get("period")==period else {}}
+    map_ids=[m["id"] for m in maps if not m.get("stadium") and re.fullmatch(r"[a-z0-9-]+",m["id"])]
+    if not map_ids:
+        return prev or None
+    # 无数据的段位先刷新，已有数据则刷新最久未完成的段位。大师/宗师先行。
+    def priority(ri):
+        cols=[out["maps"].get(m,{}).get(str(ri)) for m in map_ids]
+        timestamps=[x["updatedAt"] for x in cols if x and x.get("period")==period]
+        return (out["attempts"].get(str(ri),""),0 if ri>=6 else 1,-ri)
+    ri=min(range(len(RANKS)),key=priority)
+    try:
+        rq=role_queue_code(get(BZ_RATES))
+        baseline=[get_rates(rq,RANKS[ri],region,"all-maps",keymap) for region in BZ_REGIONS]
+        if any(len(x)<len(ids)*.8 for x in baseline):
+            raise ValueError("全地图基准覆盖不足")
+    except Exception as exc:
+        print("  分段位地图基准失败，保留旧数据：",exc)
+        return prev or None
+    now=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+    out["attempts"][str(ri)]=now
+    failed=0
+    for m in map_ids:
+        try:
+            rows=[get_rates(rq,RANKS[ri],region,m,keymap) for region in BZ_REGIONS]
+            value=map_rank_delta(baseline,rows)
+            if not value:
+                raise ValueError("无完整三地区匹配")
+            out["maps"].setdefault(m,{})[str(ri)]={"period":period,"updatedAt":now,"h":value}
+        except Exception as exc:
+            failed+=1
+            print(f"  分段位地图 {m} / {RANKS[ri]} 跳过：{exc}")
+            if failed>=5: break
+    return out if out["maps"] else (prev or None)
 
 
 # ---------- 协同（两个英雄在同一队时的搭配加成） ----------
@@ -747,6 +859,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cache", help="页面缓存目录")
     ap.add_argument("--no-info", action="store_true", help="不更新英雄技能 / 补丁改动（沿用旧数据）")
+    ap.add_argument("--no-rank-maps", action="store_true", help="不更新官方分地图段位数据")
     ap.add_argument("--no-maps", action="store_true", help="不更新地图胜率（沿用旧数据）")
     ap.add_argument("--no-synergy", action="store_true", help="不更新搭档协同（沿用旧数据）")
     ap.add_argument("--no-6v6", action="store_true", help="不更新 6v6 克制表（沿用旧数据）")
@@ -860,6 +973,13 @@ def main():
             print(f"  {len(maps)} 张地图")
         else:
             print(f"  只取到 {len(m)} 张地图，可能网站改版了，沿用旧数据")
+    rank_maps=old.get("rankMapStats")
+    if not args.no_rank_maps and not args.no_rank and not args.no_maps:
+        print("获取官网分段位地图数据（轮换一个段位）…")
+        rm=update_rank_maps(rank_maps,maps,keymap,ids,patches)
+        if rm and rm!=rank_maps:
+            rank_maps=rm
+            refreshed.add("rankMapStats")
     synergy = old.get("synergy") if same_roster else None
     if not args.no_synergy:
         print("获取搭档协同…")
@@ -877,7 +997,7 @@ def main():
     availability = {
         "counter5v5": bool(M), "counter6v6": bool(matrix6),
         "stats5v5": bool(stats.get("5v5")), "stats6v6": bool(stats.get("6v6")),
-        "rankStats": bool(rank_stats), "maps": bool(maps), "synergy": bool(synergy),
+        "rankStats": bool(rank_stats), "rankMapStats": bool(rank_maps and rank_maps.get('maps')), "maps": bool(maps), "synergy": bool(synergy),
         "patches": bool(patches),
     }
     dataset_statuses = {key: dataset_status(old, key, key in refreshed, available, now)
@@ -896,6 +1016,7 @@ def main():
         "counterMetaSource": {"5v5": "observed", "6v6": source6},
         "stats": stats,
         "rankStats": rank_stats,
+        "rankMapStats": rank_maps,
         "estimated": estimated,
         "nodata": nodata,
         "info": info,

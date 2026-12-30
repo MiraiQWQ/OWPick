@@ -29,7 +29,7 @@ function fakeData({counter = [], counter6 = null, syn = null, stats = null, rank
   return d;
 }
 // 默认把搭配 / 强度 / 风格 / 熟练度 / 地图都关掉，只剩克制分，算起来清楚；要测哪项再单独打开
-const BASE_CFG = {slots: 5, role: 'all', excl: true, fill: true, synOn: false, tierOn: false, styleOn: false, famOn: false, mapOn: false, pool: [], poolNo: [], poolOnly: false};
+const BASE_CFG = {slots: 5, roleWeighting:false, role: 'all', excl: true, fill: true, synOn: false, tierOn: false, styleOn: false, famOn: false, mapOn: false, pool: [], poolNo: [], poolOnly: false};
 /** 新上下文 + 换上假数据。globals 用来塞 OWPICK_COMPS / OWPICK_DUOS（core/data.js 加载时就读走了，只能提前塞） */
 function setup({data = {}, cfg = {}, globals} = {}){
   const env = load({cfg: {...BASE_CFG, ...cfg}, globals});

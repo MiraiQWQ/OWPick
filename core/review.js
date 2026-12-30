@@ -304,7 +304,9 @@
   function pair(a,b){
     const D=window.OW.data, ev=D.counterEvidence(a,b), me=D.mechanicalEvidence(a,b);
     const review=assess(a,b,ev,me), rule=me?.score??0;
-    const base=review?.score??0;
+    const experienceBase=review?.score??0;
+    const condition=D.mapCondition(a,b,experienceBase);
+    const base=experienceBase*(condition?.factor??1);
     // 机制解释适用条件，不重复累加。同向强度与来源数量分开。
     const mechanic=base?0:rule;
     const primary=base+mechanic;
@@ -315,12 +317,12 @@
     // 半分边界按绝对值取整，否则正反两侧可能相差 0.01。
     const value=primary+stat;
     const score=ev || primary ? (Math.sign(value)*Math.round(Math.abs(value)*100)/100 || 0) : null;
-    const corroborated=rule>0 || (ev?.kind==='duel' && ev.score>=.5);
+    const corroborated=(rule>0 && me?.corroborates!==false) || (ev?.kind==='duel' && ev.score>=.5);
     const clear=score>=1.5 && primary+statBase>=1.5 && review?.tier>=2 && rule>=0 &&
-      (review.state==='good'||(review.state==='singleGood' && corroborated));
+      (review.state==='good'||(review.state==='singleGood' && corroborated && !condition));
     const strength=review?.tier===3?'明显硬克':review?.tier===2?'较强克制':
       primary?'轻微优势':review?.state==='split'?'两站分歧':'无明确克制';
-    return {ev,me,review,mechanic,experience:base,statBase,statWeight,stat,score,clear,strength};
+    return {ev,me,review,mechanic,experience:base,experienceBase,condition,statBase,statWeight,stat,score,clear,strength};
   }
   window.OW.review = {date,status,assess,pair,mapConfirmed};
 })();

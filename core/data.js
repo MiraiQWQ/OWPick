@@ -67,7 +67,7 @@ function badge(){
   if(!(DATA && DATA.heroes.length)) return {text:'没有找到 data.js，请先运行 update_data.py', old:false, tip:''};
   const a = dataAge(), dataOld = a != null && a > OLD_DAYS;
   const labels={counter5v5:'5v5 克制',counter6v6:'6v6 克制',stats5v5:'5v5 强度',stats6v6:'6v6 强度',
-    rankStats:'段位强度',maps:'地图',synergy:'搭配',patches:'补丁'};
+    rankStats:'段位强度',rankMapStats:'分段位地图',maps:'地图',synergy:'搭配',patches:'补丁'};
   const warnings=[], details=[];
   if(DATA.datasetStatus) for(const [key,label] of Object.entries(labels)){
     const info=datasetInfo(key);
@@ -231,10 +231,32 @@ for(const [a,b,value,kind,reason] of MECHANIC_ROWS){
   const rule = {winner:a, loser:b, value, kind, reason, reviewed:MECHANIC_REVIEW};
   mechanicIndex.set(a+'|'+b,rule); mechanicIndex.set(b+'|'+a,rule);
 }
+// 原创通用技能条件，只从当前 OWPick 已有官网技能描述确认；OW Companion 提供武器分类思路。
+const TRAIT_REVIEW='2026-12-30';
+const abilityHas=(id,name,pattern)=>(heroInfo(id)?.ab||[]).some(row=>row[0]===name&&pattern.test(row[1]));
+const BEAM_TRAITS={zarya:['粒子炮',/光束/],symmetra:['光子发射器',/光束/],moira:['生化之触',/光束/],winston:['特斯拉炮',/电能武器/],mei:['冰霜冲击枪',/范围喷射/]};
+const PROJECTILE_GUARD={dva:['防御矩阵',/飞射物/],genji:['闪',/飞射物/],sigma:['动能俘获',/子弹/],orisa:['标枪旋击',/飞射物/]};
+const traitMatches=(table,id)=>!!table[id]&&abilityHas(id,...table[id]);
+function derivedMechanic(a,b){
+  for(const [winner,loser] of [[a,b],[b,a]]){
+    let reason='';
+    if(traitMatches(BEAM_TRAITS,winner)&&traitMatches(PROJECTILE_GUARD,loser))
+      reason='指定的持续光束、喷射或电弧可绕过对方的飞射物防御；仅在有效射程和该技能窗口内成立，不代表整体单挑占优。';
+    else if(winner==='ana'&&loser==='junker-queen'&&abilityHas(winner,'生物手雷',/无法受到治疗/)&&abilityHas(loser,'狂血奔涌',/治疗你/))
+      reason='禁疗可暂时阻断创伤带来的自疗；仍受掩体和净化影响。';
+    else if(winner==='kiriko'&&loser==='junker-queen'&&abilityHas(winner,'铃',/净化/)&&abilityHas(loser,'轰翻天',/无法受到治疗/))
+      reason='铃可处理女王终极技能的禁疗效果；留好冷却，属于团队保护。';
+    else if(winner==='cassidy'&&abilityHas(winner,'闪光弹',/无法使用位移/)&&
+      ((loser==='wrecking-ball'&&abilityHas(loser,'工程抓钩',/摆动/))||(loser==='tracer'&&abilityHas(loser,'闪现',/传送|位移|移动/))||(loser==='genji'&&abilityHas(loser,'影',/冲刺/))||(loser==='doomfist'&&abilityHas(loser,'裂地重拳',/冲|击/))))
+      reason='短距离闪光弹限制位移，有助于阻止突进或撤离；不是对整套技能的硬克。';
+    if(reason)return {winner,loser,value:.45,kind:'技能条件',reason,reviewed:TRAIT_REVIEW,derived:true,corroborates:false};
+  }
+  return null;
+}
 /** 仅在角色识别存在时返回独立机制提示。任何一方在复核日后有可见平衡改动就暂停加分、留待复核。 */
 function mechanicalEvidence(a,b){
   if(!H[a] || !H[b] || a===b) return null;
-  const rule = mechanicIndex.get(a+'|'+b); if(!rule) return null;
+  const rule = mechanicIndex.get(a+'|'+b)||derivedMechanic(a,b); if(!rule) return null;
   const stale = [a,b].some(id=>modePatches(id).some(p=>p.k==='balance' && p.d>rule.reviewed));
   const direction = a===rule.winner ? 1 : -1;
   return {...rule, direction, stale, score:stale?0:direction*rule.value};
@@ -405,6 +427,12 @@ const validHeroInfo = v => record(v) && optional(v.hp,h=>record(h)&&['health','a
 const validPatches = v => listValid(v,p=>record(p)&&typeof p.d==='string'&&typeof p.m==='string'&&
   listValid(p.g,g=>Array.isArray(g)&&g.length>=2&&typeof g[0]==='string'&&
     listValid(g[1],l=>Array.isArray(l)&&l.length>=2&&typeof l[0]==='string'&&optional(l[1],scoreNum))));
+function validRankMapStats(v){
+  if(!v||typeof v.period!=='string'||!v.maps||typeof v.maps!=='object'||Array.isArray(v.maps))return false;
+  return Object.values(v.maps).every(m=>m&&typeof m==='object'&&!Array.isArray(m)&&Object.entries(m).every(([k,x])=>
+    /^([0-7])$/.test(k)&&x&&typeof x.period==='string'&&Number.isFinite(Date.parse(x.updatedAt))&&x.h&&typeof x.h==='object'&&!Array.isArray(x.h)&&
+    Object.values(x.h).every(a=>Array.isArray(a)&&a.length===3&&Number.isFinite(a[0])&&Math.abs(a[0])<=100&&Number.isFinite(a[1])&&a[1]>=0&&a[1]<=100&&a[2]===3)));
+}
 function okData(d){
   if(!record(d) || !Array.isArray(d.heroes) || !d.heroes.length || d.heroes.length>512 ||
      !listValid(d.heroes,validHero) || new Set(d.heroes.map(h=>h.id)).size!==d.heroes.length) return false;
@@ -413,7 +441,7 @@ function okData(d){
      !optional(d.synergy,m=>pairedScores(m,n,1))) return false;
   if(!optional(d.counterMeta,c=>record(c)&&['5v5','6v6'].every(mode=>optional(c[mode],m=>square(m,n,metaRow)))) ||
      !optional(d.counterMetaSource,c=>record(c)&&['5v5','6v6'].every(mode=>optional(c[mode],v=>typeof v==='string')))) return false;
-  return optional(d.stats,validStats) && optional(d.rankStats,validRankStats) && optional(d.maps,validMaps) &&
+  return optional(d.stats,validStats) && optional(d.rankStats,validRankStats) && optional(d.rankMapStats,validRankMapStats) && optional(d.maps,validMaps) &&
     optional(d.info,v=>dictionary(v,validHeroInfo)) && optional(d.patches,v=>dictionary(v,validPatches)) &&
     optional(d.estimated,v=>listValid(v,cleanId)) && optional(d.nodata,v=>listValid(v,cleanId)) &&
     optional(d.datasetStatus,v=>record(v)&&Object.values(v).every(x=>record(x)&&
@@ -569,8 +597,36 @@ const mapList = () => (DATA.maps && DATA.maps.length ? DATA.maps : LOCAL?.maps) 
 const curMap = () => mapList().find(m=>m.id===cfg.map) || null;
 /** 当前是否启用地图加成（选了图、开关打开、5v5；6v6 没有地图数据） */
 const mapActive = () => !!curMap() && cfg.mapOn && cfg.slots < 6;
+// 原创且保守的地图特征：这些运载图存在著名长枪线，但不知道玩家当前点位，故只减少条件性经验优势。
+const LONG_SIGHTLINES=new Set(['circuit-royal','havana','junkertown']);
+const NEAR_APPROACH=new Set(['lucio','reaper','moira']);
+const DISTANT_ANGLES=new Set(['widowmaker','ashe','hanzo','zenyatta']);
+function mapCondition(a,b,experience){
+  if(!mapActive()||cfg.mapConditions===false||!experience||!LONG_SIGHTLINES.has(curMap()?.id))return null;
+  const [winner,loser]=experience>0?[a,b]:[b,a];
+  if(!NEAR_APPROACH.has(winner)||!DISTANT_ANGLES.has(loser))return null;
+  // 当前地图有长枪线，不等于实时站位；不修改原始统计，不影响直接技能规则。
+  return {factor:.65,reason:'地图存在长枪线，需安全接近目标；近身经验优势暂降权（实际点位未知）',map:curMap().id};
+}
+function mapBonusDetail(id){
+  const m=curMap(), raw=m?.b?.[id];
+  const rm=DATA?.rankMapStats;
+  const latest=(Object.values(DATA?.patches||{}).flat().filter(p=>p.k==='balance'&&(p.m==='5v5'||p.m==='all')).map(p=>p.d).sort().at(-1)||'unknown');
+  if(m&&rankActive()&&rm?.maps?.[m.id]&&rm.period===latest){
+    const [lo,hi]=rankRange(), rows=[];
+    for(let i=lo;i<=hi;i++){
+      const snapshot=rm.maps[m.id][i], row=snapshot?.h?.[id];
+      if(!snapshot||snapshot.period!==rm.period||!Number.isFinite(Date.parse(snapshot.updatedAt))||Date.now()-Date.parse(snapshot.updatedAt)>10*864e5||
+        !Array.isArray(row)||!Number.isFinite(row[0])||!Number.isFinite(row[1])||row[2]!==3)break;
+      // 出场率是样本量代理而非真实场次；当前版本的地图差值更保守。
+      rows.push(row[0]*row[1]/(row[1]+2));
+    }
+    if(rows.length===hi-lo+1)return {value:Math.round(rows.reduce((s,x)=>s+x,0)/rows.length*10)/10,source:'暴雪当前版本分段位地图差值（非对位统计）',ranked:true};
+  }
+  return {value:Number.isFinite(raw)?raw:0,source:Number.isFinite(raw)?'Counterwatch 全段位地图加成（已按样本折扣）':'暂无本图加成数据',ranked:false};
+}
 /** 英雄在当前地图的加成（百分点，已按场次打折） */
-const mapBonus = id => { const m = curMap(); return m && m.b[id] || 0; };
+const mapBonus = id => mapBonusDetail(id).value;
 /** 换地图（'' = 不选），界面收到 map 事件后刷新 */
 function setMap(id, source='manual'){
   cfg.map = id;
@@ -616,7 +672,7 @@ OW.data = {
   RANK_CN, TIER_CUT, tierOf, hasRank, rankRange, rankText, rankActive, rankCounterWeight, rankAdjustmentText, setRank, rankStat,
   COMPS, STYLE_CN, STYLE_SHORT, SUB_STYLE, heroStyle, teamStyle, BEATS, beatenBy, styleEdge, DUOS, duoType, duo,
   addRosterHero, loadRemoteData, checkRoster,
-  MAP_W, MODE_CN, ARCH_CN, SUB_CN, mapList, curMap, mapActive, mapBonus, setMap, mapHint,
+  MAP_W, MODE_CN, ARCH_CN, SUB_CN, mapList, curMap, mapActive, mapBonus, mapBonusDetail, mapCondition, setMap, mapHint,
   GUIDES, RECENT_DAYS, heroInfo, heroPatches, patchMode, modePatches, daysAgo, patchDir, heroPerks, footText,
 };
 })();

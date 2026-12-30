@@ -5,7 +5,7 @@ const {load}=require('./load');
 const data=require('./fixtures/review-regression.json');
 const live=require('../data.json');
 function fixture(snapshot=data){
-  const env=load({cfg:{slots:5,role:'all',fill:false,excl:false}});
+  const env=load({cfg:{slots:5,roleWeighting:false,role:'all',fill:false,excl:false}});
   env.OW.data.useData(snapshot===data?{...snapshot,patches:{}}:snapshot,'fixture');
   env.run('ui/render.js');
   return env;

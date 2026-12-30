@@ -148,5 +148,40 @@ class CounterParserTests(unittest.TestCase):
             self.assertIn("window.OWPICK_DATA", (Path(folder)/"data.js").read_text())
 
 
+
+class RankMapTests(unittest.TestCase):
+    def test_role_queue_discovery_and_filter_validation(self):
+        page='<select id="filter-rq-select"><option value="2" data-title="Competitive - Role Queue"></option></select>'
+        self.assertEqual(update_data.role_queue_code(page), "2")
+        params={"input":"PC","map":"circuit-royal","region":"Americas","role":"All","rq":"2","tier":"Grandmaster"}
+        body={"rates":{"selected":params.copy(),"rates":[{"id":"ashe","cells":{"winrate":"52.5%","pickrate":"4"}}]}}
+        self.assertEqual(update_data.parse_official_map_rates(body,params,{"ashe":"ashe"}),{"ashe":(52.5,4.0)})
+        body["rates"]["selected"]["map"]="all-maps"
+        with self.assertRaises(ValueError):
+            update_data.parse_official_map_rates(body,params,{"ashe":"ashe"})
+
+    def test_delta_requires_three_matching_regions_and_distinguishes_missing(self):
+        base=[{"ashe":(50,4),"dva":(48,6)}]*3
+        maps=[{"ashe":(52,1)},{"ashe":(54,2)},{"ashe":(50,3)}]
+        self.assertEqual(update_data.map_rank_delta(base,maps),{"ashe":[2.0,1,3]})
+        self.assertEqual(update_data.map_rank_delta(base,maps[:2]),{})
+
+    def test_rank_collection_is_rotated_and_versioned(self):
+        page='<select id="filter-rq-select"><option data-title="Competitive - Role Queue" value="2"></option></select>'
+        maps=[{"id":"circuit-royal"}]
+        patches={"ashe":[{"k":"balance","m":"5v5","d":"2026-12-29"}]}
+        calls=[]
+        def fake(rq,rank,region,map_id,keymap):
+            calls.append((rank,region,map_id))
+            return {"ashe":(50 if map_id=="all-maps" else 52,3)}
+        with patch("update_data.get",return_value=page):
+            first=update_data.update_rank_maps(None,maps,{"ashe":"ashe"},["ashe"],patches,get_rates=fake)
+            self.assertEqual(set(first["maps"]["circuit-royal"]),{"7"})
+            second=update_data.update_rank_maps(first,maps,{"ashe":"ashe"},["ashe"],patches,get_rates=fake)
+            self.assertEqual(set(second["maps"]["circuit-royal"]),{"6","7"})
+            changed=update_data.update_rank_maps(second,maps,{"ashe":"ashe"},["ashe"],{"ashe":[{"k":"balance","m":"5v5","d":"2026-12-30"}]},get_rates=fake)
+            self.assertEqual(set(changed["maps"]["circuit-royal"]),{"7"})
+            self.assertEqual(changed["history"][0]["period"],"2026-12-29")
+
 if __name__ == "__main__":
     unittest.main()
