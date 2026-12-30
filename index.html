@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#081221">
-<title>OWPick 2.1.0 阵容克制</title>
+<title>OWPick 3.0.0-alpha.1 阵容克制</title>
 <link rel="stylesheet" href="ui/theme.css">
 <style>
 /* ---------- 网页版自己的布局 ---------- */
@@ -119,7 +119,7 @@ label.pref .small{display:block;line-height:1.4}
 </head>
 <body>
 <header>
-  <h1>OW<span>Pick</span> <small style="font-size:12px;font-weight:500;letter-spacing:0">v2.1.0</small></h1>
+  <h1>OW<span>Pick</span> <small style="font-size:12px;font-weight:500;letter-spacing:0">v3.0.0-alpha.1</small></h1>
   <span class="ver" id="webVer" title="当前版本（和桌面版同一个版本号）"></span>
   <span class="badge" id="dataBadge">数据加载中…</span>
   <span class="badge" id="tplBadge"></span>
@@ -174,6 +174,7 @@ label.pref .small{display:block;line-height:1.4}
         </details>
         <div class="small muted" id="mapHint"></div>
         <div id="recList"></div>
+        <details id="legacyRecDetails" hidden class="prefs"><summary>旧版详细数据依据（参考）</summary><div id="legacyRecList"></div></details>
       </section>
       <section class="card" id="ansCard">
         <h2>逐个应对 <span class="sub" id="ansSub">对每个敌人的明确克制选择</span></h2>
@@ -335,6 +336,10 @@ label.pref .small{display:block;line-height:1.4}
 <script src="core/mapocr.js"></script>
 <script src="core/history.js"></script>
 <script src="core/recommend.js"></script>
+<script src="core/capability/hero-capabilities.js"></script>
+<script src="core/capability/team-capability-engine.js"></script>
+<script src="core/capability/legacy-evidence-adapter.js"></script>
+<script src="ui/direction-render.js"></script>
 <script src="core/session.js"></script>
 <script src="ui/render.js"></script>
 <script src="ui/picker.js"></script>
@@ -368,6 +373,16 @@ function renderPrefs(){
   $('#profilePrefGrid').innerHTML = ui.prefsHtml();
   $('#prefsSum').textContent = ui.prefsSummary();
 }
+/* 3.0.0-alpha 的新引擎默认为启用，仅在实验分支内。
+ * 开局、未识别自己、6v6 跨职责及错误情况回到原有逻辑；旧分数保留供展开参考。
+ */
+const alphaStyle=document.createElement('style'); alphaStyle.textContent=OWPickDirectionPreview.css;document.head.appendChild(alphaStyle);
+function alphaResult(){
+ try{return OWPickCapabilityBridge.evaluateCached(OW);}
+ catch(e){console.error('alpha capability engine',e);return {status:'error',text:'实验引擎异常，已回退旧版推荐'};}
+}
+const alphaActive=r=>r && ['ok','empty'].includes(r.status);
+const alphaTitle=r=>r.status==='empty'?'严格英雄池内暂无候选':r.decision==='consider'?'有可尝试的战术方向':r.decision==='review'?'先按战况选择条件方向':r.decision==='unknown'?'信息不足，暂不建议强换':'暂不建议强制换人';
 function renderRecs(){
   const res = R.recList();
   document.querySelectorAll('#roleSeg button').forEach(b=>b.classList.toggle('on', b.dataset.role===(R.prePickRole() || cfg.role)));
@@ -390,6 +405,16 @@ function renderRecs(){
     $('#ansSub').textContent = ui.threatsSub(t);
     $('#ansList').innerHTML = t.list.length ? ui.threatsHtml(t) : '<p class="muted small">对面还没选人，认出敌方英雄后这里列出对每个敌人的明确克制选择。</p>';
   }
+  const alpha=alphaResult();
+  $('#legacyRecDetails').hidden=!alphaActive(alpha);
+  if(alphaActive(alpha)){
+    $('#legacyRecList').innerHTML=$('#recList').innerHTML;
+    $('#recList').innerHTML=OWPickDirectionPreview.render(alpha);
+    $('#recSub').textContent='全队方向 · '+(alpha.terrain?.note||'')+' · ▲ 优势 ▼ 劣势';
+    $('#swapCard').hidden=false;$('#swapSub').textContent='3.0.0-alpha 战术建议';
+    const v=document.createElement('div');v.className='verdict '+(alpha.decision==='consider'?'go':'stay');v.textContent=alphaTitle(alpha)+'：'+(alpha.text||'');
+    $('#swapBody').replaceChildren(v);
+  }else if(alpha?.status==='error')$('#recSub').textContent+=' · '+alpha.text;
   ui.card.refreshPerks();
 }
 function renderGuide(){

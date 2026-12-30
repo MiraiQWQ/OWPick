@@ -39,6 +39,11 @@ body.adjust #adjust{display:block}
 .meta{color:var(--muted);font-size:12px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .win{font:700 13px/1 var(--fh);white-space:nowrap}
 .pos{color:var(--good)} .neg{color:var(--bad)}
+.tac-ov{margin:6px 0;padding:5px 0;border-top:1px solid var(--line)}
+.tac-ov-title{font-weight:700;color:var(--accent);font-size:14px}
+.tac-ov-chips{display:flex;flex-wrap:wrap;gap:4px 7px;font-size:11px;margin:3px 0}
+.tac-ov-chip{background:rgba(255,255,255,.07);padding:2px 4px;border-radius:2px}
+.tac-ov-up{color:var(--good);font-weight:700}.tac-ov-down{color:var(--bad);font-weight:700}.tac-ov-unknown{color:var(--muted)}
 .msg{font-size:14px;padding:4px 0}
 .msg.err{color:var(--warn)}
 .swap{margin:2px 0 8px;padding:6px 8px;background:rgba(255,255,255,.05);border-radius:4px}
@@ -140,6 +145,32 @@ function render(d){
   }
   if(!s.enemies.length && !s.opening){
     body.append(el('div', 'msg err', s.waitingForEnemy ? '敌方英雄识别待确认：请重新截图或打开主界面手动选择' : '没认出敌方英雄：点托盘图标打开主界面看看'));
+    return done();
+  }
+  // Alpha 悬浮窗使用同一方向结果，不再显示旧版互相矛盾的换人结论。
+  if(s.tactical){
+    const a=s.tactical;
+    body.append(el('div','sec','战术方向 · ▲ 优势 ▼ 劣势'));
+    if(!a.directions.length)body.append(el('div','msg',a.text||'暂无值得强制换人的方向'));
+    for(const p of a.directions.slice(0,3)){
+      const row=el('div','tac-ov');
+      row.append(el('div','tac-ov-title',p.heroName+' · '+p.title+(p.kind==='candidate'?'':p.kind==='tradeoff'?'（有代价）':'（条件）')));
+      if(full){
+        const chips=el('div','tac-ov-chips');
+        for(const m of p.matchups||[]){const ch=el('span','tac-ov-chip',m.name+' ');
+          if(m.marker.includes('up'))ch.append(el('span','tac-ov-up','▲'));
+          if(m.marker.includes('down'))ch.append(el('span','tac-ov-down','▼'));
+          if(!m.marker.includes('up')&&!m.marker.includes('down'))ch.append(el('span','tac-ov-unknown','—'));chips.append(ch);}
+        row.append(chips);
+        if(p.costs?.length)row.append(el('div','why neg','代价：'+p.costs.join('、')));
+        if(p.remaining?.length)row.append(el('div','why','仍待解决：'+p.remaining.map(x=>x.label).join('、')));
+        if(p.conditions?.length)row.append(el('div','why',p.conditions[0]));
+      }
+      body.append(row);
+    }
+    if(s.me?.perks)body.append(perkEl(s.me.perks,full));
+    if(full&&s.check)body.append(el('div','foot warn','有 '+s.check+' 个头像待确认'));
+    if(full&&s.dataAge>3)body.append(el('div','foot warn','克制数据已过期，请谨慎参考'));
     return done();
   }
   const emptyMessage = s.poolEmpty ? '英雄池为空，请先在主界面添加会玩的英雄'
