@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>OWPick 2.0.1 阵容克制</title>
+<title>OWPick 2.0.2 阵容克制</title>
 <link rel="stylesheet" href="../ui/theme.css">
 <style>
 /* ---------- 桌面版主界面布局：左边导航 + 右边内容 ---------- */
@@ -92,7 +92,7 @@ table.games button{font-size:12px;padding:4px 12px}
 </head>
 <body>
 <nav>
-  <h1>OW<span>Pick</span> <small style="font-size:12px;font-weight:500;letter-spacing:0">v2.0.1</small></h1>
+  <h1>OW<span>Pick</span> <small style="font-size:12px;font-weight:500;letter-spacing:0">v2.0.2</small></h1>
   <div class="ver" id="ver">桌面版</div>
   <a class="upd" id="navUpd" target="_blank" rel="noopener" hidden></a>
   <button data-page="game" class="on"><i class="ic">◆</i>本局</button>
@@ -398,7 +398,7 @@ function renderRecs(){
   $('#swapCard').hidden = !sp;
   if(sp){ $('#swapSub').textContent = sp.sub; $('#swapBody').innerHTML = ui.swapHtml(sp); }
   if(!res.enemies.length && !res.ctx.opening){
-    $('#recList').innerHTML = `<p class="muted">游戏里按 ${esc(deskSet.hotkeyText)} 截图，或者在左边手动选出敌方英雄。</p>`;
+    $('#recList').innerHTML = res.ctx.waitingForEnemy ? `<p class="muted">敌方英雄识别待确认，请按 ${esc(deskSet.hotkeyText)} 重新截图或手动选择敌人。</p>` : `<p class="muted">游戏里按 ${esc(deskSet.hotkeyText)} 截图，或者在左边手动选出敌方英雄。</p>`;
     $('#ansList').innerHTML = '<p class="muted small">认出敌方英雄后，这里列出对每个敌人的明确克制选择。</p>'; $('#recSub').textContent = ''; $('#ansSub').textContent = '对每个敌人的明确克制选择';
   }else{
     $('#recSub').textContent = R.recSubText(res);

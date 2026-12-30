@@ -49,11 +49,11 @@ const myHero = () => { const state = st8(); return state.me >= 0 && H[state.ally
 /* ---------- 开局推荐：刚开局对面还没定，按地图和队友推荐 ----------
    刚开局（准备阶段）记分板上对面的头像都是问号，队友已经选了的能看到。认出“刚开局”的两种情况：
    - 截图右上角的比赛时间在 OPEN_SEC 秒以内（mapocr.readClock 读的，存在 session.state.clock）；
-   - 对面一个英雄都没认出（问号头像、空格），而认出了队友（不算自己）或者选了地图。
+   - 比赛时间未知、敌方明确都是问号，或手动输入尚无敌人且有队友/地图。识别失败不等于开局。
    这时推荐分不算克制、不算对面的风格（对面还会换），改成：地图胜率 + 和队友的搭配 + 6v6 双坦 + 和队友打法风格合不合
    + 版本强度 + 熟练度，缺的职业照样优先。对面定了再截一张图，就按克制推荐 */
 const OPEN_MAP_MIN = 1; // 与该英雄跨图平均胜率的差，单位为百分点，已按样本量收缩
-const OPEN_SEC = 60;
+const OPEN_SEC = 15;
 const FIT_W = 1.5;   // 和队友风格合不合（-1 ~ 1）× 1.5 = 加进推荐分的分数
 /** 现在是不是刚开局：{why: 'clock'（比赛时间）/ 'noenemy'（对面还没认出人）, sec}；不是返回 null */
 function openingInfo(){
@@ -61,9 +61,12 @@ function openingInfo(){
   const state = st8();
   const nEnemy = state.enemy.filter(s=>H[s.hero]).length, nAlly = state.ally.filter((s,i)=>i!==state.me && H[s.hero]).length; // 队友（不算自己）
   const sec = Number.isFinite(state.clock) ? state.clock : null;
-  if(!nEnemy && sec != null && sec <= OPEN_SEC && (nAlly || curMap())) return {why:'clock', sec};
-  if(!nEnemy && (nAlly || curMap())) return {why:'noenemy', sec};
-  return null;
+  // 任意敌方英雄已识别即结束开局；超过 15 秒时不能因识别失败再回退到开局。
+  if(nEnemy || !(nAlly || curMap())) return null;
+  if(sec != null) return sec <= OPEN_SEC ? {why:'clock', sec} : null;
+  // 时间 OCR 未识别时，仅把明确问号或无截图的手动开局视为准备阶段。
+  if(state.enemy.some(s=>s.thumbUrl) && !state.enemy.every(s=>s.unknown)) return null;
+  return {why:'noenemy', sec};
 }
 /** 风格 a 和队友平均风格 b 合不合：一样的打法 +，差得远 −（约 -1 ~ 1） */
 function styleFit(a, b){ let s = 0; for(let i=0;i<3;i++) s += a[i]*b[i]; return (s - 1/3) * 1.5; }
@@ -76,6 +79,7 @@ function recCtx(){
   const mates = state.ally.filter((s,i)=>i!==state.me).map(s=>s.hero).filter(x=>H[x]);
   return {
     enemies, seen, mates, opening, mapOpening:!!opening && mapActive(),
+    waitingForEnemy:!seen.length && !opening && (Number.isFinite(state.clock) && state.clock>OPEN_SEC || state.enemy.some(s=>s.thumbUrl)),
     useMap: mapActive(), useSyn: cfg.synOn && D.hasSyn(), useTier: cfg.tierOn && D.hasStats(), useFam: cfg.famOn,
     eStyle: cfg.styleOn && !opening ? teamStyle(enemies) : null,
     aStyle: cfg.styleOn && opening ? teamStyle(mates) : null,
@@ -415,7 +419,7 @@ function deskSummary(n=3){
   const m = matchup();
   return {
     mode: cfg.slots, map: curMap() ? curMap().cn : '', win: m && !ctx.opening ? Math.round(m.win) : null,
-    mapOpening:ctx.mapOpening, opening: ctx.opening ? openingText(ctx.opening) : '',
+    mapOpening:ctx.mapOpening, opening: ctx.opening ? openingText(ctx.opening) : '', waitingForEnemy:ctx.waitingForEnemy,
     enemies: ctx.enemies.map(e=>({cn:H[e].cn, role:H[e].role})),
     me: mine ? {cn:H[mine].cn, role:H[mine].role, perks: perkBrief(mine)} : null,
     roleCn: rolesCn(roles), usePool, poolEmpty, picks, swap, impact:swapImpact(), rankAdvice:ctx.opening ? null : rankAdvice(rows.slice(0,n)),

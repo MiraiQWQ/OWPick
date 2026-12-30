@@ -455,18 +455,23 @@ test('matchup：任一方没人时为 null；克制占优时胜率 > 50，并限
 });
 
 /* ---------- 开局推荐：刚开局时不看克制，按地图 / 队友搭配 / 队友打法推荐 ---------- */
-test('openingInfo：对面没认出人且有队友 → noenemy；时间 ≤ 60 秒 → clock；关掉开关 → null', () => {
+test('openingInfo：对面没认出人且有队友 → noenemy；时间 ≤ 15 秒 → clock；关掉开关 → null', () => {
   const {R, setLineup, cfg} = setup();
   setLineup({ally: ['t1', 'd1'], enemy: [], me: 1});
   assert.equal(R.openingInfo().why, 'noenemy');
   setLineup({ally: ['d1'], enemy: [], me: 0});
   assert.equal(R.openingInfo(), null, '除了自己没有队友、也没选地图：不算开局，照旧提示先认敌人');
   let st = setLineup({ally: ['t1'], enemy: []});
-  st.clock = 30;
-  eq(R.openingInfo(), {why: 'clock', sec: 30});
+  st.clock = 15;
+  eq(R.openingInfo(), {why: 'clock', sec: 15});
+  st.clock = 16;
+  assert.equal(R.openingInfo(), null, '过 15 秒且没有识别到敌人，不再视为开局');
+  assert.equal(R.recList().ctx.waitingForEnemy, true);
+  assert.equal(R.deskSummary(3).picks.length, 0);
+  assert.equal(R.deskSummary(3).waitingForEnemy, true);
   st = setLineup({ally:['t1'],enemy:['d4']});
-  st.clock = 61;
-  assert.equal(R.openingInfo(), null, '过了 1 分钟、对面也认出来了：正常按克制');
+  st.clock = 1;
+  assert.equal(R.openingInfo(), null, '任何时候已认出敌人立即切换克制');
   st.clock = 0;
   cfg.openOn = false;
   assert.equal(R.openingInfo(), null, '开局推荐关掉了');
@@ -475,7 +480,7 @@ test('openingInfo：对面没认出人且有队友 → noenemy；时间 ≤ 60 �
 test('开局推荐：不算克制，按队友搭配挑；对面定了（时间过了）再按克制', () => {
   const {R, setLineup} = setup({data: {counter: [['d1', 'd4', 5]], syn: [['s2', 't1', 5]]}, cfg: {synOn: true}});
   let st = setLineup({ally: ['t1'], enemy: []});
-  st.clock = 20;
+  st.clock = 10;
   let res = R.recList();
   assert.ok(res.ctx.opening);
   eq(res.enemies, [], '开局时对面还会换，不拿来算克制');
@@ -486,6 +491,18 @@ test('开局推荐：不算克制，按队友搭配挑；对面定了（时间�
   st.clock = 20;
   res = R.recList();
   assert.equal(ids(res.rows)[0], 'd1', '过了开局：克 d4 的 d1 排第一');
+});
+
+test('时间 OCR 不明确时只允许明确问号开局，头像识别失败则提示待确认', () => {
+  const {R,setLineup}=setup();
+  const state=setLineup({ally:['t1'],enemy:[]});
+  state.clock=null;
+  for(const slot of state.enemy) Object.assign(slot,{thumbUrl:'test',unknown:true});
+  assert.equal(R.openingInfo().why,'noenemy');
+  state.enemy[0].unknown=false;
+  assert.equal(R.openingInfo(),null);
+  assert.equal(R.recList().ctx.waitingForEnemy,true);
+  assert.equal(R.deskSummary(3).picks.length,0);
 });
 
 test('styleFit：打法一样 +1，完全不同 -0.5；开局时和队友打法合的加分', () => {

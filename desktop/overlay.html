@@ -139,7 +139,7 @@ function render(d){
     return done();
   }
   if(!s.enemies.length && !s.opening){
-    body.append(el('div', 'msg err', '没认出敌方英雄：点托盘图标打开主界面看看'));
+    body.append(el('div', 'msg err', s.waitingForEnemy ? '敌方英雄识别待确认：请重新截图或打开主界面手动选择' : '没认出敌方英雄：点托盘图标打开主界面看看'));
     return done();
   }
   const emptyMessage = s.poolEmpty ? '英雄池为空，请先在主界面添加会玩的英雄'

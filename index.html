@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#081221">
-<title>OWPick 2.0.1 阵容克制</title>
+<title>OWPick 2.0.2 阵容克制</title>
 <link rel="stylesheet" href="ui/theme.css">
 <style>
 /* ---------- 网页版自己的布局 ---------- */
@@ -117,7 +117,7 @@ label.pref .small{display:block;line-height:1.4}
 </head>
 <body>
 <header>
-  <h1>OW<span>Pick</span> <small style="font-size:12px;font-weight:500;letter-spacing:0">v2.0.1</small></h1>
+  <h1>OW<span>Pick</span> <small style="font-size:12px;font-weight:500;letter-spacing:0">v2.0.2</small></h1>
   <span class="ver" id="webVer" title="当前版本（和桌面版同一个版本号）"></span>
   <span class="badge" id="dataBadge">数据加载中…</span>
   <span class="badge" id="tplBadge"></span>
@@ -375,7 +375,7 @@ function renderRecs(){
   $('#swapCard').hidden = !sp;
   if(sp){ $('#swapSub').textContent = sp.sub; $('#swapBody').innerHTML = ui.swapHtml(sp); }
   if(!res.enemies.length && !res.ctx.opening){
-    $('#recList').innerHTML = '<p class="muted">先粘贴截图，或手动选出敌方英雄。</p>';
+    $('#recList').innerHTML = res.ctx.waitingForEnemy ? '<p class="muted">敌方英雄识别待确认，请重新截图或手动选择敌人。</p>' : '<p class="muted">先粘贴截图，或手动选出敌方英雄。</p>';
     $('#ansList').innerHTML = ''; $('#recSub').textContent = ''; $('#ansSub').textContent = '对每个敌人的明确克制选择';
   }else{
     $('#recSub').textContent = R.recSubText(res);
