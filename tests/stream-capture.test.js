@@ -20,11 +20,11 @@ function boot(previous = {}, grab = async()=>[{display_id:'1',thumbnail:{isEmpty
       this.bounds={x:0,y:0,width:opts.width,height:opts.height}; this.sent=[];
       this.webContents=new EventEmitter();
       this.webContents.send=(...args)=>this.sent.push(args);
-      this.webContents.setZoomFactor=()=>{};
+      this.webContents.setZoomFactor=v=>{this.zoom=v};
       this.webContents.setWindowOpenHandler=()=>{};
       wins.push(this);
     }
-    setAlwaysOnTop(){} setIgnoreMouseEvents(){} setOpacity(){} setMovable(){} setFocusable(){}
+    show(){this.visible=true} focus(){} setAlwaysOnTop(){} setIgnoreMouseEvents(){} setOpacity(){} setMovable(){} setFocusable(){}
     setContentProtection(v){this.protected=v}
     loadFile(file,opts){this.file=file;this.query=opts?.query}
     loadURL(){} getBounds(){return this.bounds} setBounds(b){this.bounds=b}
@@ -34,7 +34,7 @@ function boot(previous = {}, grab = async()=>[{display_id:'1',thumbnail:{isEmpty
   ipc.handle=(n,f)=>handlers[n]=f;
   const app={isPackaged:false,requestSingleInstanceLock:()=>true,on:()=>{},getPath:k=>paths[k],setPath:(k,v)=>paths[k]=v,getVersion:()=>'test',whenReady:()=>({then:()=>{}})};
   const electron={app,BrowserWindow:Window,ipcMain:ipc,protocol:{registerSchemesAsPrivileged(){}},
-    globalShortcut:{unregisterAll(){},register(){}},screen:{getDisplayNearestPoint:()=>display,getPrimaryDisplay:()=>display,getCursorScreenPoint:()=>({x:0,y:0})},
+    globalShortcut:{unregisterAll(){},register(){}},screen:{getDisplayNearestPoint:()=>display,getPrimaryDisplay:()=>display,getDisplayMatching:()=>display,getCursorScreenPoint:()=>({x:0,y:0})},
     desktopCapturer:{getSources:async opts=>grab(wins,opts)}};
   const fakeFs={readFileSync:()=>JSON.stringify(previous),mkdirSync(){},writeFileSync:(_p,v)=>saved=JSON.parse(v)};
   const context=vm.createContext({
@@ -161,4 +161,32 @@ test('游戏启动检测任务仅启动检测器，关闭时停止并注销；�
   assert.match(disable,/Stop-ScheduledTask/);
   assert.match(disable,/Unregister-ScheduledTask/);
   assert.ok(!disable.includes('Start-ScheduledTask'));
+});
+
+test('靠近底部：增长时完整显示，缩短时回到保存锚点，不改位置设置',()=>{
+  const b=boot({pos:'custom',spots:{1:{x:100,y:1000}}}), w=b.wins[1];
+  b.ipc.emit('overlay:size',{sender:w.webContents},300);
+  assert.deepEqual(JSON.parse(JSON.stringify(w.bounds)),{x:100,y:740,width:340,height:300});
+  b.ipc.emit('overlay:size',{sender:w.webContents},100);
+  assert.deepEqual(JSON.parse(JSON.stringify(w.bounds)),{x:100,y:940,width:340,height:100});
+  assert.deepEqual(JSON.parse(b.run('JSON.stringify(settings.spots)')),{1:{x:100,y:1000}});
+});
+test('内容过高时临时等比缩小，恢复后还原用户设置；超宽位置不跑出工作区',()=>{
+  const b=boot({scale:1.6,pos:'custom',spots:{1:{x:3000,y:5000}}}), w=b.wins[1];
+  b.ipc.emit('overlay:size',{sender:w.webContents},1500);
+  assert.ok(w.zoom<1.6);assert.equal(w.bounds.height,1040);
+  assert.equal(w.bounds.y,0);assert.ok(w.bounds.x+w.bounds.width<=1920);
+  b.ipc.emit('overlay:size',{sender:w.webContents},200);
+  assert.equal(w.zoom,1.6);assert.equal(w.bounds.height,320);
+  assert.equal(w.bounds.y,720);
+  assert.equal(b.run('settings.scale'),1.6);
+});
+test('拖动过程中内容尺寸更新不会恢复到上次保存的位置',()=>{
+  const b=boot({pos:'custom',spots:{1:{x:20,y:40}}}),w=b.wins[1];
+  b.run('startAdjust()');
+  w.bounds={x:700,y:850,width:340,height:100};
+  b.ipc.emit('overlay:size',{sender:w.webContents},300);
+  assert.deepEqual(JSON.parse(JSON.stringify(w.bounds)),{x:700,y:740,width:340,height:300});
+  b.ipc.emit('overlay:adjustDone',{sender:w.webContents},true);
+  assert.deepEqual(b.saved().spots['1'],{x:700,y:740});
 });

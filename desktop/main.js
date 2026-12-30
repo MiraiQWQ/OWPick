@@ -90,26 +90,43 @@ function createOverlay(){
 /** 大小 / 透明度 / 录屏可见性立即生效 */
 function applyLook(){
   if(!overlay) return;
-  overlay.webContents.setZoomFactor(settings.scale);
+  placeOverlay();
   overlay.setOpacity(settings.opacity);
   overlay.setContentProtection(settings.captureOverlay !== true);
 }
-let lastH = 200;
-const curDisplay = () => overlayDisplay || screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-/** 悬浮窗默认放在截图那块屏幕的左边（或右边）中间偏上：避开左上的队伍信息、右上的击杀信息和下面的血条技能栏。
-   自定义位置按显示器记（换了显示器、分辨率变了也不会跑到屏幕外面） */
+let lastH = 200, appliedZoom = null;
+const curDisplay = () => {
+  // Electron 的 Display 对象在分辨率/DPI 变化后可能已经过期，按 id 取最新工作区。
+  if(overlayDisplay){
+    const all = screen.getAllDisplays?.();
+    if(!all) return overlayDisplay;
+    const current = all.find(d=>d.id===overlayDisplay.id);
+    if(current) return current;
+  }
+  return screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+};
+/** 先计算完整尺寸，再限制位置；若整个面板比工作区还高，临时等比缩小，
+   不改变用户保存的大小或位置。内容变短时会回到原来的锚点与大小。 */
 function placeOverlay(h){
   if(!overlay) return;
-  if(h) lastH = h;
-  const d = curDisplay(), wa = d.workArea, w = Math.round(OV_W * settings.scale);
-  const hh = Math.max(60, Math.round(lastH * settings.scale));
+  if(Number.isFinite(h) && h>0) lastH = Math.ceil(h);
+  const dragging = adjusting && typeof screen.getDisplayMatching==='function';
+  const current = dragging ? overlay.getBounds() : null;
+  const d = dragging ? screen.getDisplayMatching(current) : curDisplay(), wa = d.workArea;
+  if(wa.width<=0 || wa.height<=0) return;
+  const requested = clamp(settings.scale,.7,1.6,1);
+  const zoom = Math.min(requested, wa.width/OV_W, wa.height/lastH);
+  if(appliedZoom!==zoom){ overlay.webContents.setZoomFactor(zoom); appliedZoom=zoom; }
+  const w = Math.min(wa.width, Math.max(1,Math.ceil(OV_W*zoom)));
+  const hh = Math.min(wa.height, Math.max(60,Math.ceil(lastH*zoom)));
   let x, y;
-  const spot = settings.pos === 'custom' && settings.spots[d.id];
-  if(spot){ x = wa.x + spot.x; y = wa.y + spot.y; }
+  const spot = settings.pos === 'custom' && settings.spots?.[d.id];
+  if(current){ x=current.x; y=current.y; }
+  else if(spot){ x = wa.x + spot.x; y = wa.y + spot.y; }
   else{ x = settings.pos === 'right' ? wa.x + wa.width - w - 16 : wa.x + 16; y = wa.y + Math.round(wa.height * 0.22); }
-  x = Math.min(Math.max(wa.x, x), wa.x + wa.width - w);
-  y = Math.min(Math.max(wa.y, y), wa.y + wa.height - 60);
-  overlay.setBounds({x, y, width:w, height:Math.min(hh, wa.y + wa.height - y)});
+  x = Math.min(Math.max(wa.x, Math.round(x)), wa.x + wa.width - w);
+  y = Math.min(Math.max(wa.y, Math.round(y)), wa.y + wa.height - hh);
+  overlay.setBounds({x, y, width:w, height:hh});
 }
 function sendOverlay(data){
   lastOverlay = data;
@@ -138,11 +155,11 @@ function startAdjust(){
   if(!overlay || adjusting || capturing) return;
   overlayDisplay = curDisplay();
   if(!lastSummary) sendOverlay({kind:'info', text:'这里会显示推荐'}); else sendOverlay({kind:'result', summary:lastSummary});
+  placeOverlay();
   adjusting = true; clearTimeout(hideTimer);
   overlay.webContents.send('overlay:adjust', true);
   overlay.setIgnoreMouseEvents(false);
   overlay.setMovable(true); overlay.setFocusable(true);
-  placeOverlay();
   overlay.show(); overlay.focus();
   notifyMain();
 }

@@ -225,7 +225,7 @@ function render(d){
   }
   done();
 }
-function done(){ if(!isStream) requestAnimationFrame(()=>ov.size($('#box').getBoundingClientRect().height)); }
+function done(){ if(!isStream) requestAnimationFrame(()=>ov.size(Math.ceil($('#box').getBoundingClientRect().height))); }
 ov.onData(render);
 ov.onToast(m=>{
   if(briefResult) return;
