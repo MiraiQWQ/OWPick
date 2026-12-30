@@ -69,3 +69,14 @@ test('role glyph geometry scales; blank and solid/ambiguous blocks are rejected'
     }
   }
 });
+
+test('720p fractional scaling: three narrow bars remain damage without the compressed base',()=>{
+  const e=load({core:['util']});e.run('core/vision.js');
+  // Shape resembles the small anti-aliased glyph; the bottom line is no longer bright enough.
+  const mask=['##.#....##','##.###..##','##.###..##','##.###..##','##.###..##','##.###..##','##..##..##','#...#....#'];
+  const w=24,h=28,row=41,data=new Uint8ClampedArray(w*h*4);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const on=mask[y-10]?.[x-7]==='#';data.set(on?[245,245,245,255]:[20,133,204,255],(y*w+x)*4);
+  }
+  assert.equal(e.OW.vision.roleGlyph(data,w,h,row),'damage');
+});

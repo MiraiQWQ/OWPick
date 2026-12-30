@@ -299,6 +299,8 @@ const ROLE_MASKS = [
   ['support',(x,y)=>Math.abs(x-.5)<.25 || Math.abs(y-.5)<.25],
   ['damage',(x,y)=>{const a=x*3%1;return a>.09 && a<.91 && (y<.75 || y>.86);}],
   ['damage',(x,y)=>{const a=x*3%1;return a>.14 && a<.86 && (y<.78 || y>.86);}],
+  // 小尺寸/视频压缩会让底部弹药分隔线消失，只剩三根竖条。
+  ['damage',(x,y)=>{const a=x*3%1;return a>.16 && a<.84;}],
 ];
 function roleGlyph(data,w,h,rowHeight){
   if(!data || w<4 || h<4) return '';
@@ -339,7 +341,11 @@ function roleGlyph(data,w,h,rowHeight){
     return total>0 && count/total>=.4;
   });
   const strokes=runsOf(cols);
-  if(strokes.length===3 && strokes.every(r=>r[1]-r[0]>=1) && scores.damage>=.54) return 'damage';
+  if(strokes.length===3){
+    const widths=strokes.map(r=>r[1]-r[0]), gaps=[strokes[1][0]-strokes[0][1],strokes[2][0]-strokes[1][1]];
+    if(Math.max(...widths)<=2.5*Math.min(...widths) && Math.max(...gaps)<=2.5*Math.min(...gaps)
+      && mid>=.35 && mid<=.9 && scores.damage>=.46) return 'damage';
+  }
   if(mid>=.65 && top<=.60 && bottom<=.60 && mid-top>=.20 && mid-bottom>=.20 && scores.support>=.63) return 'support';
   if(top>=.66 && mid>=.66 && bottom<=.76 && top-bottom>=.15 && widthAt(.88,1)<=.55 && scores.tank>=.70) return 'tank';
   return '';
