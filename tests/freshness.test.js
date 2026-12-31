@@ -314,3 +314,36 @@ test('本地坏可选表不得作为有效缓存的回退；坏缓存也不得�
   const t2=load({globals:{OWPICK_DATA:valid}});cache(t2,invalid);
   assert.equal(t2.OW.data.initData(),true);assert.equal(t2.OW.data.DATA.updatedAt,valid.updatedAt);
 });
+
+test('韩服数据校验：坏格式被拦截，同日仅刷新韩服日期会触发在线更新，旧包不覆盖较新本地韩服数据', async () => {
+  const mkNexon = (date, win = 52) => ({
+    source: 'https://overwatch.nexon.com/hero/rate/reaper',
+    season: '0x0630000000000323',
+    date,
+    tiers: Array.from({length: 9}, () => ({a: {b: [win, 100]}, b: {a: [100 - win, 100]}})),
+  });
+  const base = (time, nexon) => ({
+    version: 1,
+    updated: time.slice(0, 10),
+    updatedAt: time,
+    heroes: [{id: 'a', en: 'A', cn: '甲', role: 'tank'}, {id: 'b', en: 'B', cn: '乙', role: 'damage'}],
+    matrix: [[null, 0], [0, null]],
+    ...(nexon ? {nexon} : {}),
+  });
+  const t = boot(base('2026-12-30T10:00:00Z', mkNexon('2026-12-30', 52)));
+  const D = t.OW.data, U = t.OW.util;
+  assert.equal(D.matchup('a', 'b'), 52);
+  // 坏格式 nexon（只有 1 档或胜场超过权重）必须被拒绝
+  assert.equal(D.useData(base('2026-12-31T10:00:00Z', {source: 'https://overwatch.nexon.com/hero/rate/reaper', date: '2026-12-31', tiers: []}), 'bad'), false);
+  assert.equal(D.useData(base('2026-12-31T10:00:00Z', mkNexon('2026-12-31', 120)), 'bad'), false);
+  // 同一 updatedAt 但 nexon.date 更新：compareFreshness 判定为更新并拉取替换
+  const newerNexon = base('2026-12-30T10:00:00Z', mkNexon('2026-12-31', 55));
+  assert.equal(D.compareFreshness(newerNexon, D.DATA), 1);
+  fakeFetch(t, {[U.DEFAULT_DATA_URL]: {status: 200, body: newerNexon}});
+  assert.equal(await D.loadRemoteData(), true);
+  assert.ok(Math.abs(D.matchup('a', 'b') - 55) < 1e-9);
+  // 新批次在线包如果没有 nexon，仍保留本地较新的 nexon
+  const noNexonNewer = base('2027-01-01T10:00:00Z');
+  assert.equal(D.useData(noNexonNewer, 'remote'), true);
+  assert.ok(Math.abs(D.matchup('a', 'b') - 52) < 1e-9);
+});

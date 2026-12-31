@@ -24,6 +24,12 @@ jobs:
         run: python -m unittest discover -s tests -p test_update_data.py
       - name: 生成 data.json / data.js
         run: python update_data.py
+      - name: 更新韩服分段对阵胜率，官网不可用时保留原日期和数据
+        continue-on-error: true
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          xvfb-run -a python tools/update_nexon.py
       # 新数据先过一遍自动测试（英雄名单、克制表形状、各经验表里的英雄 id 等），不通过就不提交，坏数据不会上线
       - name: 检查新数据
         run: node --test "tests/*.test.js"

@@ -64,25 +64,16 @@ function openCard(id){
   }
   const pkHtml = perkSection(id);
   if(pkHtml) html += `<section class="hc-sec" id="hcPerks">${pkHtml}</section>`;
-  html += ui.reviewHtml(id);
-  // 原始指数与经过证据降权的推荐分分开展示，不把团战关联称为直接克制。
-  const others = D.HEROES.filter(x=>x.id!==id).map(x=>{const p=OW.review.pair(id,x.id);return [x.id,p.ev && {...p.ev,score:p.stat}];}).filter(p=>p[1]);
-  if(others.length){
-    const top = (sign,kind) => others.filter(p=>sign*p[1].score>=.3 && (kind==='duel'?p[1].kind==='duel':p[1].kind!=='duel' && p[1].kind!=='mixed'))
-      .sort((a,b)=>sign*(b[1].score-a[1].score)).slice(0,4);
-    const mixed = others.filter(p=>p[1].kind==='mixed' && Math.abs(p[1].raw)>=2)
-      .sort((a,b)=>Math.abs(b[1].raw)-Math.abs(a[1].raw)).slice(0,4);
-    const groups = [['对拼占优',top(1,'duel'),'good'],['对拼劣势',top(-1,'duel'),'bad'],
-                    ['统计占优',top(1,'stat'),'good'],['统计劣势',top(-1,'stat'),'bad'],['团战关联（不计分）',mixed,'']];
-    const mb = D.mapBonus(id);
-    html += `<section class="hc-sec"><h3>统计参考 <span class="sub">仅显示对推荐分的调整</span></h3>`
-      + groups.filter(g=>g[1].length).map(([label,rows,cls])=>`<div class="chips" style="margin:0 0 4px"><span class="small muted">${label}</span>${rows.map(p=>chip(p[0],cls,p[1].kind==='mixed'?null:p[1].score,'',ui.counterTip(p[1]))).join('')}</div>`).join('')
-      + (!groups.some(g=>g[1].length)?'<p class="small muted">没有明显的对位统计差异。</p>':'')
-      + (D.curMap() && cfg.slots < 6 ? `<div class="small" style="margin-top:4px">在${esc(D.curMap().cn)}的胜率比平时 <b class="${mb>=0?'pos':'neg'}">${mb>=0?'+':''}${mb.toFixed(1)}%</b></div>` : '') + '</section>';
-  }
+  const pairs=R.evaluate(h,D.HEROES.filter(x=>x.id!==id).map(x=>x.id));
+  html+='<section class="hc-sec"><h3>综合对位 · '+esc(D.matchupSource(pairs.matchups))+'</h3>'+
+    ui.duelDetails(pairs,{showMissing:true,hideMechanics:true})+'</section>';
   const mechanics = D.HEROES.filter(x=>x.id!==id).map(x=>[x.id,D.mechanicalEvidence(id,x.id)]).filter(p=>p[1]);
-  if(mechanics.length) html += `<section class="hc-sec"><h3>技能机制参考 <span class="sub">非硬克、非胜率 · ${D.MECHANIC_REVIEW} 复核</span></h3><ul class="hc-tips">`
-    + mechanics.map(([e,m])=>`<li>${chip(e,m.stale?'':m.direction>0?'good':'bad',null,'',ui.mechanicTip(m))} <b>${m.stale?'待复核':m.direction>0?'机制优势':'机制劣势'}</b> · ${esc(m.reason)}</li>`).join('')+'</ul></section>';
+  if(mechanics.length) html += `<section class="hc-sec"><h3>技能机制参考 <span class="sub">${D.patchMode()} 复核 · ${D.is6()?D.MECHANIC_REVIEW_6V6:D.MECHANIC_REVIEW}</span></h3><ul class="hc-tips">`
+    + mechanics.map(([e,m])=>{
+      const b=ui.mechBadge(m);
+      const adj=m.adj ? `（纠偏 ${m.adj>0?'+':''}${m.adj.toFixed(1)}）` : '';
+      return `<li>${chip(e,m.stale||m.direction===0?'':m.direction>0?'good':'bad',null,'',ui.mechanicTip(m))} <span class="mech-tag ${b.cls}">${esc(b.label)}</span>${adj?` <small class="muted">${esc(adj)}</small>`:''} · ${esc(m.reason)}</li>`;
+    }).join('')+'</ul></section>';
   // 搭档：同队时比各自平时多赢 / 少赢的百分点
   const duo = D.HEROES.filter(x=>x.id!==id).map(x=>[x.id, D.S(id, x.id)]).filter(p=>p[1]!=null);
   if(duo.length){
@@ -135,6 +126,8 @@ document.addEventListener('click', e=>{
   if(cardHero && !e.target.closest(card.keepOpen)) closeCard();
 });
 OW.on('map', refreshCard);
+OW.on('prefs', refreshCard);
+OW.on('data', refreshCard);
 OW.on('pool', renderCardPool);
 OW.on('shot', info=>{ if(info && (info.switched || info.mode)) refreshCard(); });
 

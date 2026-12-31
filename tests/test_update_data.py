@@ -138,14 +138,14 @@ class CounterParserTests(unittest.TestCase):
             path.write_text(json.dumps({"heroes":[{"id":h} for h in ids],"maps":[{"id":"fixture-map"}]}))
             with patch.object(update_data,"HERE",folder),patch("sys.argv",options),patch.object(update_data,"get",side_effect=get),patch.object(update_data,"fetch_page",side_effect=fetch):
                 self.assertIsNone(update_data.main())
-            new=json.loads(path.read_text())
+            new=json.loads(path.read_text(encoding="utf-8"))
             self.assertEqual(new["counterMetaSource"]["5v5"],"observed")
             self.assertEqual(new["counterMeta"]["5v5"][0][1][2],101)
             self.assertEqual(new["counterMeta"]["5v5"][1][0][2],100)
             self.assertEqual(new["datasetStatus"]["counter5v5"]["status"],"refreshed")
             self.assertEqual(new["datasetStatus"]["maps"],{"status":"retained","updatedAt":None})
             self.assertEqual(new["datasetStatus"]["counter6v6"]["status"],"unavailable")
-            self.assertIn("window.OWPICK_DATA", (Path(folder)/"data.js").read_text())
+            self.assertIn("window.OWPICK_DATA", (Path(folder)/"data.js").read_text(encoding="utf-8"))
 
 
 
@@ -182,6 +182,43 @@ class RankMapTests(unittest.TestCase):
             changed=update_data.update_rank_maps(second,maps,{"ashe":"ashe"},["ashe"],{"ashe":[{"k":"balance","m":"5v5","d":"2026-12-30"}]},get_rates=fake)
             self.assertEqual(set(changed["maps"]["circuit-royal"]),{"7"})
             self.assertEqual(changed["history"][0]["period"],"2026-12-29")
+
+
+class NexonUpdateTests(unittest.TestCase):
+    def test_update_data_preserves_existing_nexon_without_substituting_matrix(self):
+        ids = ["ashe", "mercy", "winston", "tracer", "ana"]
+        roster = json.dumps([{"key": h, "name": h, "role": "damage"} for h in ids])
+        sitemap = "<urlset>" + "".join(f"<loc>https://www.counterwatch.gg/stats/overwatch/counters/{h}</loc>" for h in ids) + "</urlset>"
+        def get(url):
+            return sitemap if url.endswith("sitemap.xml") else roster
+        def fetch(slug, *args, **kwargs):
+            return "".join(row(x, "+1.0" if x < slug else "-1.0") for x in ids if x != slug), False
+        options = ["update_data.py", "--no-info", "--no-maps", "--no-synergy", "--no-stats", "--no-rank", "--no-6v6"]
+        nexon = {"source": "https://overwatch.nexon.com/hero/rate/reaper", "season": "s1", "date": "2026-12-31", "tiers": [{}] * 9}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "data.json"
+            path.write_text(json.dumps({"heroes": [{"id": h} for h in ids], "nexon": nexon}), encoding="utf-8")
+            with patch.object(update_data, "HERE", folder), patch("sys.argv", options), patch.object(update_data, "get", side_effect=get), patch.object(update_data, "fetch_page", side_effect=fetch):
+                self.assertIsNone(update_data.main())
+            new = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(new["nexon"], nexon)
+
+    def test_update_nexon_publish_updates_both_json_and_js(self):
+        from tools import update_nexon
+        nexon = {"source": "https://overwatch.nexon.com/hero/rate/reaper", "season": "s2", "date": "2026-12-31", "tiers": [{}] * 9}
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            base = {"updated": "2026-12-30", "updatedAt": "2026-12-30T10:00:00+00:00", "heroes": [], "matrix": []}
+            (root / "data.json").write_text(json.dumps(base), encoding="utf-8")
+            (root / "data.js").write_text("// header\nwindow.OWPICK_DATA = " + json.dumps(base) + ";\n", encoding="utf-8")
+            with patch.object(update_nexon, "ROOT", root):
+                update_nexon.publish(nexon)
+            j = json.loads((root / "data.json").read_text(encoding="utf-8"))
+            js = (root / "data.js").read_text(encoding="utf-8")
+            self.assertEqual(j["nexon"], nexon)
+            self.assertEqual(j["updatedAt"], base["updatedAt"])
+            self.assertTrue(js.startswith("// header\nwindow.OWPICK_DATA = "))
+            self.assertEqual(json.loads(js.split("window.OWPICK_DATA = ")[1].rstrip(";\n")), j)
 
 if __name__ == "__main__":
     unittest.main()

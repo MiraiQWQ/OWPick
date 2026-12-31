@@ -13,7 +13,7 @@ function fixture(pool = [], poolOnly = true){
     role:'all', synOn:false, tierOn:false, styleOn:false, famOn:false, mapOn:false}});
   const {OW,setLineup,run} = env;
   assert.equal(OW.data.useData(env.win.OWPICK_DATA,'fixture'),true);
-  setLineup({ally:['ashe','mercy'], me:0});
+  setLineup({ally:['ashe','mercy'],enemy:['ana']});
   run('ui/render.js');
   return {...env, Hs:OW.history, R:OW.recommend, ui:OW.ui};
 }
@@ -25,21 +25,13 @@ function assertStrictEmpty({OW,Hs,R,ui}){
   assert.equal(OW.util.store.get('owpick.cfg', {}).poolOnly,true,'空池严格模式持久化');
   const rec=R.recList();
   assert.equal(rec.rows.length,0);
-  assert.equal(rec.cands.length,0);
-  const plan=R.swapPlan(rec.ctx);
-  assert.equal(plan.alts.length,0);
-  assert.equal(plan.kind,'none');
-  const s=R.deskSummary(55);
-  assert.equal(s.usePool,true);
-  assert.equal(s.poolEmpty,true);
-  assert.equal(s.picks.length,0);
-  assert.match(s.swap.text,/英雄池为空/);
-  assert.match(ui.recRowsHtml(rec),/英雄池为空/);
-  assert.match(ui.swapHtml(plan),/英雄池为空/);
+  assert.match(rec.verdict,/英雄池为空/);
+  assert.ok(R.deskSummary().lines.includes(rec.verdict));
   assert.match(ui.poolCountText(),/只看英雄池已开启/);
 }
 
 function recordAuto(env){
+  env.OW.session.state.me=0;
   const {OW,Hs}=env;
   OW.session.state.ally[0].sure=true;
   for(let i=0;i<Hs.HIST_MIN;i++){
@@ -68,7 +60,6 @@ test('通过设置开关可启用空英雄池，保存并提示配置，只有�
   assert.equal(OW.cfg.poolOnly,false);
   assert.equal(OW.util.store.get('owpick.cfg',{}).poolOnly,false);
   assert.ok(R.recList().rows.length>0);
-  assert.equal(R.deskSummary().poolEmpty,false);
 });
 
 test('手动移除最后一名英雄、清空手动英雄池均不关闭严格模式',()=>{
@@ -78,7 +69,7 @@ test('手动移除最后一名英雄、清空手动英雄池均不关闭严格�
     assertStrictEmpty(env);
     env.Hs.togglePool('ashe');
     assert.equal(env.Hs.poolOn(),true);
-    assert.deepEqual(plain(env.R.recList().cands.map(h=>h.id)),['ashe']);
+    assert.deepEqual(plain(env.Hs.poolIds()),['ashe']);
   }
 });
 
@@ -119,8 +110,6 @@ test('未标我时悬浮窗精简与详细模式仍明确显示空池配置提�
   const env=fixture();
   env.setLineup({enemy:['mercy']});
   const summary=env.R.deskSummary();
-  assert.equal(summary.poolEmpty,true);
-  assert.equal(summary.me,null);
   for(const detail of ['brief','full']){
     const text=overlayRender(summary,detail);
     assert.match(text,/英雄池为空，请先在主界面添加会玩的英雄/);

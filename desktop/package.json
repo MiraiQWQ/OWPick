@@ -1,6 +1,6 @@
 {
   "name": "owpick-desktop",
-  "version": "2.1.0",
+  "version": "3.0.0",
   "private": true,
   "description": "OWPick 桌面版：游戏里按住 Tab 再按 I 截图识别，叠加层显示推荐",
   "author": "OWPick",
@@ -31,6 +31,7 @@
     },
     "files": [
       "main.js",
+      "counter-keys.js",
       "preload.js",
       "overlay-preload.js",
       "overlay.html",

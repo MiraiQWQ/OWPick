@@ -3,85 +3,68 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#081221">
-<title>OWPick 2.1.0 阵容克制</title>
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#f2f5f9">
+<title>OWPick 3.0.0 阵容克制</title>
 <link rel="stylesheet" href="ui/theme.css">
 <style>
-/* ---------- 网页版自己的布局 ---------- */
-header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 20px;
-  background:linear-gradient(90deg,rgba(6,14,28,.96),rgba(16,32,56,.94));border-bottom:2px solid var(--accent);box-shadow:0 4px 20px rgba(0,0,0,.35);backdrop-filter:blur(6px)}
-header h1{font:italic 800 28px/1 var(--fh);margin:0 6px 0 0;letter-spacing:1px;text-shadow:0 2px 0 rgba(0,0,0,.4)}
+/* ---------- 网页版 · OW1 极简顶栏 + 三栏对阵舞台 ---------- */
+header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:10px 22px;
+  background:rgba(255,255,255,.92);border-bottom:2px solid var(--accent);box-shadow:0 2px 14px rgba(24,40,68,.06);backdrop-filter:blur(14px)}
+header h1{font:italic 800 26px/1 var(--fh);margin:0 4px 0 0;letter-spacing:.8px;color:var(--text)}
 header h1 span{color:var(--accent)}
-header .ver{margin-left:-10px;align-self:flex-end;font:600 12px/1 var(--fh);color:var(--muted)}
+header .ver{font:600 11px/1 var(--fh);color:var(--muted)}
 header .ver:empty{display:none}
-header button,header .btn{background:rgba(255,255,255,.1)}
-header .primary{background:var(--accent)}
-a.btn{display:inline-block;text-decoration:none;color:inherit;padding:7px 18px;font-weight:600;font-style:italic;background:var(--panel2);
-  clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%)}
-a.btn:hover{background:rgba(249,158,26,.85);color:#1a1205}
-a.btn.desk{color:var(--accent2)}
-a.btn.desk:hover{color:#1a1205}
-.wrap{max-width:1500px;margin:0 auto;padding:18px}
-/* 三步引导 / 截图来源 */
-#guide{--team:var(--accent)}
-#guide.over{outline:2px dashed var(--accent);outline-offset:-6px;background:rgba(249,158,26,.08)}
-.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:12px}
-.stepc{position:relative;padding:12px 14px 12px 58px;background:rgba(0,0,0,.2);border:1px solid var(--line);min-height:96px;
-  clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,0 100%)}
-.stepc .n{position:absolute;left:12px;top:10px;font:italic 800 34px/1 var(--fh);color:var(--accent)}
-.stepc b{display:block;font:italic 800 16px var(--fh);letter-spacing:.3px;margin-bottom:3px}
-.stepc p{margin:0;color:var(--muted);font-size:13px}
-.srcrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+header button,header a.btn{background:var(--panel2);color:var(--text)}
+header button:hover,header a.btn:hover{background:var(--accent);color:#1b1306}
+header .primary{background:var(--accent);color:#1b1306}
+header .primary:hover{background:#ffad38;color:#1b1306}
+a.btn.desk{color:var(--accent2);background:var(--accent-soft)}
+a.btn.desk:hover{background:var(--accent);color:#1b1306}
+.wrap{max-width:1420px;margin:0 auto;padding:18px 22px 28px}
+/* 极简收起的引导与截图条（默认只显示底部一行，点“怎么用”或拖入截图才展开） */
+#guide{margin:14px auto 0;padding:12px 16px;background:rgba(255,255,255,.78);border:1px solid var(--line);border-radius:4px;box-shadow:none}
+#guide.over{outline:2px dashed var(--accent);outline-offset:-4px;background:#fffaf0}
+#guide .steps,#guide .ghead{display:none}
+#guide.expand .steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px}
+#guide.expand .ghead{display:flex;margin-bottom:10px}
+.stepc{position:relative;padding:10px 12px 10px 44px;background:#f7f9fc;border:1px solid var(--line);border-radius:3px}
+.stepc .n{position:absolute;left:12px;top:8px;font:italic 800 26px/1 var(--fh);color:var(--accent)}
+.stepc b{display:block;font:italic 800 14px var(--fh);margin-bottom:2px;color:var(--text)}
+.stepc p{margin:0;color:var(--muted);font-size:12px}
+.srcrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center}
 .srcrow .hint{font-size:12px;color:var(--muted)}
-#btnWatch.on,#btnClip.on{background:rgba(79,209,139,.25);color:var(--good)}
-#btnWatch.on:hover{background:rgba(255,84,104,.8);color:#fff}
-/* 有截图以后：引导收起成一行 */
-#shotBar{display:none;align-items:center;gap:14px;flex-wrap:wrap}
-#guide.has .steps,#guide.has .ghead{display:none}
+#btnWatch.on,#btnClip.on{background:var(--good-bg);color:var(--good)}
+#btnWatch.on:hover,#btnClip.on:hover{background:var(--bad);color:#fff}
+#shotBar{display:none;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--line)}
 #guide.has #shotBar{display:flex}
-#guide.has.expand .steps,#guide.has.expand .ghead{display:grid}
-#guide.has.expand .ghead{display:flex}
-#guide.has:not(.expand) #srcHint{display:none}
-#preview{display:block;max-height:86px;max-width:min(260px,100%);cursor:zoom-in;box-shadow:0 0 0 1px var(--line)}
+#preview{display:block;max-height:76px;max-width:min(240px,100%);cursor:zoom-in;border-radius:3px;box-shadow:0 0 0 1px var(--line)}
 #preview.big{max-height:none;max-width:100%;cursor:zoom-out}
-.shotinfo{flex:1;min-width:200px}
-.shotinfo b{font:italic 800 16px var(--fh)}
-/* 主体两栏：左边推荐 + 逐个应对，右边形势 / 换人 / 双方阵容。手机上变成一列，按 order 排 */
-.cols{display:flex;gap:18px;align-items:flex-start}
-.col{display:flex;flex-direction:column;min-width:0}
-.col.left{flex:1.15}
-.col.right{flex:1}
-#recCard{--team:var(--accent);border-top-width:3px}
-#recCard h2{font-size:22px}
-.rectools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
-details.prefs{margin:0 0 10px;border:1px solid var(--line);background:rgba(0,0,0,.18)}
-details.prefs>summary{cursor:pointer;padding:7px 12px;font:italic 700 14px var(--fh);letter-spacing:.3px;list-style:none;display:flex;align-items:center;gap:8px}
+.shotinfo{flex:1;min-width:180px}
+.shotinfo b{font:italic 800 15px var(--fh)}
+details.prefs{margin:12px 0 0;border:1px solid var(--line);border-radius:3px;background:#f7f9fc}
+details.prefs>summary{cursor:pointer;padding:6px 12px;font:600 12px "Microsoft YaHei UI","Microsoft YaHei",sans-serif;list-style:none;display:flex;align-items:center;gap:8px;color:var(--muted)}
 details.prefs>summary::-webkit-details-marker{display:none}
 details.prefs>summary::before{content:"▸";color:var(--accent);transition:transform .15s}
 details.prefs[open]>summary::before{transform:rotate(90deg)}
-details.prefs>summary .small{font:400 12px system-ui,"Microsoft YaHei",sans-serif}
-.prefgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:4px 14px;padding:4px 12px 12px}
-label.pref{display:flex;gap:8px;align-items:flex-start;padding:5px 0;cursor:pointer}
+.prefgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:4px 14px;padding:4px 12px 10px}
+label.pref{display:flex;gap:8px;align-items:flex-start;padding:4px 0;cursor:pointer}
 label.pref input{margin-top:4px;flex:none}
 label.pref b{display:block;font-weight:600}
 label.pref .small{display:block;line-height:1.4}
-#mapHint{margin:-2px 0 8px}
-.tools{display:flex;flex-wrap:wrap;gap:8px;margin:-6px 0 18px}
-.tools button{font-size:13px;padding:6px 14px}
-#footNote{margin:0 0 18px}
+#footNote{text-align:center;font-size:11px;margin:10px 0 0}
 /* 设置抽屉（右侧） */
-#setDrawer{position:fixed;top:0;right:0;bottom:0;z-index:13;width:min(480px,100vw);background:var(--panel-solid);border-left:2px solid var(--accent);box-shadow:-12px 0 40px rgba(0,0,0,.5);
+#setDrawer{position:fixed;top:0;right:0;bottom:0;z-index:13;width:min(480px,100vw);background:#fff;border-left:3px solid var(--accent);box-shadow:-10px 0 36px rgba(20,33,56,.15);
   transform:translateX(105%);transition:transform .18s ease-out;display:flex;flex-direction:column}
 #setDrawer.open{transform:none}
-#setDrawer .dhead{display:flex;align-items:center;gap:10px;padding:14px 16px 12px;border-bottom:1px solid var(--line)}
-#setDrawer .dhead h2{font:italic 800 24px/1 var(--fh);margin:0}
+#setDrawer .dhead{display:flex;align-items:center;gap:10px;padding:14px 16px 12px;border-bottom:1px solid var(--line);background:#fafcff}
+#setDrawer .dhead h2{font:italic 800 22px/1 var(--fh);margin:0}
 #setDrawer .dbody{overflow:auto;padding:4px 16px 24px;flex:1}
 .sgroup{margin-top:16px;padding-top:4px}
-.sgroup>h3{font:italic 800 15px var(--fh);letter-spacing:.5px;color:var(--accent);margin:0 0 10px;display:flex;align-items:center;gap:8px}
-.sgroup>h3::before{content:"";width:5px;height:16px;background:var(--accent);transform:skewX(-18deg)}
+.sgroup>h3{font:italic 800 15px var(--fh);letter-spacing:.3px;color:var(--text);margin:0 0 10px;display:flex;align-items:center;gap:8px}
+.sgroup>h3::before{content:"";width:4px;height:15px;background:var(--accent);transform:skewX(-14deg)}
 .sgroup .row button{font-size:13px;padding:6px 14px}
-#scrim{position:fixed;inset:0;z-index:11;background:rgba(2,6,14,.5);display:none}
+#scrim{position:fixed;inset:0;z-index:11;background:rgba(15,23,42,.32);display:none}
 #scrim.open{display:block}
 /* 英雄池弹窗 / 校准 */
 #poolModal .box.narrow{overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box}
@@ -89,123 +72,103 @@ label.pref .small{display:block;line-height:1.4}
 #poolList{overflow:visible;min-height:0;flex:none}
 #histStat{line-height:1.6}
 #calModal .box{height:100%}
-#calWrap{overflow:auto;flex:1;min-height:0;border:1px solid var(--line);background:#000}
+#calWrap{overflow:auto;flex:1;min-height:0;border:1px solid var(--line);background:#0f172a;border-radius:3px}
 #calCanvas{display:block;cursor:crosshair;touch-action:none}
-@media (max-width:1000px){
-  .cols{flex-direction:column;align-items:stretch}
-  .col{display:contents}
-  #recCard{order:1} #matchCard{order:2} #swapCard{order:3} #enemyCard{order:4} #allyCard{order:5} .tools{order:6} #ansCard{order:7} #footNote{order:8}
-  .steps{grid-template-columns:1fr;gap:8px}
-  .stepc{min-height:0;padding:9px 12px 9px 46px}
-  .stepc .n{font-size:26px;left:12px;top:9px}
+@media (max-width:900px){
+  #guide.expand .steps{grid-template-columns:1fr}
 }
 @media (max-width:600px){
   header{position:static;padding:10px 12px;gap:6px}
-  header h1{font-size:24px}
-  header button,header .btn{padding:6px 12px;font-size:13px}
+  header h1{font-size:22px}
+  header button,header .btn{padding:6px 10px;font-size:13px}
   header .badge{display:none}
   .wrap{padding:12px 10px}
-  .card{padding:12px 12px}
-  #recCard h2{font-size:19px}
-  .rectools .seg button{padding:8px 12px}
-  .rectools>button{padding:8px 14px}
-  .srcrow button{padding:9px 16px}
   .prefgrid{grid-template-columns:1fr}
-  label.pref{padding:7px 0}
-  .tools button{padding:9px 14px}
   #preview{max-width:100%}
 }
 </style>
 </head>
 <body>
 <header>
-  <h1>OW<span>Pick</span> <small style="font-size:12px;font-weight:500;letter-spacing:0">v2.1.0</small></h1>
+  <h1>OW<span>Pick</span></h1>
   <span class="ver" id="webVer" title="当前版本（和桌面版同一个版本号）"></span>
   <span class="badge" id="dataBadge">数据加载中…</span>
   <span class="badge" id="tplBadge"></span>
   <span class="spacer"></span>
-  
-  
   <button class="primary" id="btnFile">选择图片</button>
   <button id="btnSettings">设置</button>
   <button id="btnPool" title="你会玩的英雄：自动从截图里攒，也可以手动选">我的</button>
   <a class="btn" id="btnFeedback" href="https://github.com/MiraiQWQ/OWPick/issues" target="_blank" rel="noopener noreferrer" title="打开 GitHub Issues（发帖需登录，内容公开）">意见反馈</a>
   <a class="btn desk" id="lnkDesk" href="https://github.com/MiraiQWQ/OWPick/releases/latest" target="_blank" rel="noopener" title="Windows 桌面版：游戏里按住 Tab 再按 I，推荐直接显示在游戏画面上">下载桌面版</a>
   <input type="file" id="fileInput" accept="image/*" hidden>
-<div class="game-toolbar web-game-toolbar" aria-label="本局设置"><div class="seg" id="modeSeg" title="切换 5v5 / 6v6，两种模式的头像位置分别记忆"><button data-n="5">5v5</button><button data-n="6">6v6</button></div><span id="rankBox"></span><button id="btnMap" title="选当前地图，推荐会参考英雄在这张图上的胜率">地图：未选</button></div>
 </header>
 
 <div class="wrap">
-  <!-- 三步引导：有截图后收起成一行 -->
-  <section class="card" id="guide">
-    <h2 class="ghead">三步看推荐 <span class="sub">截图 → 自动识别 → 看推荐</span></h2>
-    <div class="steps">
-      <div class="stepc"><span class="n">1</span><b>截图</b><p>游戏里按住 <kbd>Tab</kbd> 打开记分板，按 <kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> 或 <kbd>PrintScreen</kbd> 截图。</p></div>
-      <div class="stepc"><span class="n">2</span><b>自动识别</b><p>切回这个网页会自动读剪贴板；也可以按 <kbd>Ctrl</kbd>+<kbd>V</kbd> 粘贴、把图片拖进来，或点「选择图片」。</p></div>
-      <div class="stepc"><span class="n">3</span><b>看推荐</b><p>下面直接给出该选谁、为什么。认不准的格子（黄色框）点一下改正，网页会记住这个头像。</p></div>
-    </div>
-    <div id="shotBar">
-      <canvas id="preview" title="点击放大 / 缩小"></canvas>
-      <div class="shotinfo"><b>已识别最新截图</b><div class="small muted" id="shotNote">再粘贴 / 拖入新截图会自动更新阵容和推荐</div></div>
-      <button id="btnGuide" title="再看一眼三步说明">怎么用</button>
-    </div>
-    <div class="srcrow" style="margin-top:10px">
-      <button id="btnFile2">选择图片</button>
-      <button id="btnClip" hidden>● 自动读剪贴板</button>
-      <button id="btnWatch" hidden>自动读截图文件夹</button>
-      <span class="hint" id="srcHint">没有截图也可以直接点下面的格子手动选英雄（中文、英文、拼音都能搜）。</span>
-    </div>
-  </section>
+  <div class="game-toolbar web-game-toolbar" aria-label="本局设置"><div class="seg" id="modeSeg" title="切换 5v5 / 6v6，两种模式的头像位置分别记忆"><button data-n="5">5v5</button><button data-n="6">6v6 · 开发中</button></div><span id="rankBox"></span><button id="btnMap" title="选当前地图">地图：未选</button><span class="spacer"></span><button id="btnClip" hidden>● 自动读剪贴板</button><button id="btnWatch" hidden>自动读截图文件夹</button><button id="btnGuide" title="展开或收起使用说明">怎么用</button></div>
 
-  <div class="cols">
-    <div class="col left">
-      <section class="card" id="recCard">
-        <h2>推荐英雄 <span class="sub" id="recSub"></span></h2>
-        <div class="rectools">
+  <!-- OW1 三栏对阵舞台：左我方 · 中对位推荐 · 右敌方 -->
+  <div class="arena">
+    <div class="arena-col">
+      <section class="team-pane team-ally" id="allyCard">
+        <h2>我方阵容 <span class="sub" id="allyNeed"></span></h2>
+        <div class="slots" id="allySlots"></div>
+      </section>
+    </div>
+
+    <div class="arena-col arena-center">
+      <section class="stage-card" id="recCard">
+        <div class="stage-head">
+          <h2>英雄对位</h2>
+          <span class="spacer"></span>
           <div class="seg" id="roleSeg">
             <button data-role="all">全部</button><button data-role="tank">坦克</button><button data-role="damage">输出</button><button data-role="support">支援</button>
           </div>
-          
-          
         </div>
+        <div id="recSub"></div>
+        <div id="recList"></div>
         <details class="prefs" id="prefs">
           <summary>推荐偏好 <span class="small muted" id="prefsSum"></span></summary>
           <div class="prefgrid" id="prefGrid"></div>
         </details>
-        <div class="small muted" id="mapHint"></div>
-        <div id="recList"></div>
-      </section>
-      <section class="card" id="ansCard">
-        <h2>逐个应对 <span class="sub" id="ansSub">对每个敌人的明确克制选择</span></h2>
-        <div id="ansList"></div>
       </section>
     </div>
-    <div class="col right">
-      <section class="card" id="matchCard" hidden>
-        <h2>这局形势 <span class="sub" id="matchSub"></span></h2>
-        <div id="matchBody"></div>
-      </section>
-      <section class="card team-enemy" id="enemyCard">
+
+    <div class="arena-col">
+      <section class="team-pane team-enemy" id="enemyCard">
         <h2>敌方阵容 <span class="sub" id="enemyNeed"></span></h2>
         <div class="slots" id="enemySlots"></div>
+        <dialog id="counterDialog" aria-labelledby="counterTitle">
+          <form method="dialog"><button>关闭 Esc</button></form>
+          <h3 id="counterTitle"></h3>
+          <div id="counterResults"></div>
+        </dialog>
       </section>
-      <section class="card team-ally" id="allyCard">
-        <h2>我方阵容 <span class="sub" id="allyNeed"></span></h2>
-        <div class="slots" id="allySlots"></div>
-      </section>
-      <div class="tools">
-        <button id="btnRerun">用已学头像重新识别</button>
-        <button id="btnSwap" title="识别时我方和敌方弄反了，就点这个">交换我方 / 敌方</button>
-        <button id="btnLearnAll" title="把当前每个格子的头像都存为对应英雄的模板">全部记为模板</button>
-        <button id="btnClear" class="danger">清空阵容</button>
-      </div>
-      <section class="card" id="swapCard" hidden>
-        <h2>换人建议 <span class="sub" id="swapSub"></span></h2>
-        <div id="swapBody"></div>
-      </section>
-      <p class="small muted" id="footNote"></p>
     </div>
   </div>
+
+  <!-- 底部极简操作与按需展开的教程/截图预览 -->
+  <section id="guide">
+    <h2 class="ghead" style="font:italic 800 16px var(--fh);margin:0">三步看推荐 <span class="sub" style="margin-left:8px;font-size:12px;color:var(--muted);font-weight:400">截图 → 自动识别 → 看推荐</span></h2>
+    <div class="steps">
+      <div class="stepc"><span class="n">1</span><b>截图</b><p>游戏里按住 <kbd>Tab</kbd> 打开记分板，按 <kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> 或 <kbd>PrintScreen</kbd> 截图。</p></div>
+      <div class="stepc"><span class="n">2</span><b>自动识别</b><p>切回这个网页会自动读剪贴板；也可 <kbd>Ctrl</kbd>+<kbd>V</kbd> 粘贴、拖入图片，或点「选择图片」。</p></div>
+      <div class="stepc"><span class="n">3</span><b>看推荐</b><p>展开明细可核对击杀、同场死亡与机制纠偏。5v5 还参考韩服胜率。6v6「全部」保留唯一支援或重装，手选可跨职责，最多 2 名重装。专项备选单列，不改综合分。按 1–6 查对应敌人的克星。认不准的格子（黄框）点一下改正，网页会自动记住。</p></div>
+    </div>
+    <div id="shotBar">
+      <canvas id="preview" title="点击放大 / 缩小"></canvas>
+      <div class="shotinfo"><b>已识别最新截图</b><div class="small muted" id="shotNote">再粘贴 / 拖入新截图会自动更新阵容和推荐</div></div>
+    </div>
+    <div class="srcrow">
+      <button id="btnFile2">选择图片</button>
+      <button id="btnRerun">重新识别</button>
+      <button id="btnSwap" title="识别时我方和敌方弄反了，就点这个">交换阵容</button>
+      <button id="btnLearnAll" title="把当前每个格子的头像都存为对应英雄的模板">全部记为模板</button>
+      <button id="btnClear" class="danger">清空阵容</button>
+      <span class="hint" id="srcHint">可直接 <kbd>Ctrl</kbd>+<kbd>V</kbd> 粘贴截图，或在左右两列手动选英雄</span>
+    </div>
+  </section>
+
+  <p class="small muted" id="footNote"></p>
 </div>
 
 <!-- 设置抽屉 -->
@@ -272,7 +235,7 @@ label.pref .small{display:block;line-height:1.4}
     <section class="sgroup">
       <h3>桌面版</h3>
       <div class="field">
-        <span class="small muted">Windows 桌面版在后台运行：游戏里按住 <kbd>Tab</kbd> 再按 <kbd>P</kbd>，推荐直接显示在游戏画面上，不用切出游戏。只截屏，不读游戏内存。</span>
+        <span class="small muted">Windows 桌面版在后台运行：游戏里按住 <kbd>Tab</kbd> 再按 <kbd>I</kbd>，推荐直接显示在游戏画面上，不用切出游戏。只截屏，不读游戏内存。</span>
         <div class="row"><a class="btn desk" href="https://github.com/MiraiQWQ/OWPick/releases/latest" target="_blank" rel="noopener">下载桌面版</a></div>
       </div>
     </section>
@@ -283,7 +246,7 @@ label.pref .small{display:block;line-height:1.4}
 <div class="modal" id="poolModal">
   <div class="box narrow">
     <h2>我的</h2><section class="profile-card"><h3>我的段位</h3><div id="profileRankBox"></div><p class="small muted">与顶栏同步，设置保存在此浏览器。</p><h3>推荐偏好</h3><div class="prefgrid" id="profilePrefGrid"></div></section><h3>英雄池与使用记录</h3>
-    <span class="small muted">网页会从你的记分板截图里记下自己用的英雄：一个英雄<b>至少 3 局</b>里用过一阵子，就自动进英雄池（标「自动」），常玩的推荐时加分。开局随便选、很快换掉的英雄只算一点点。也可以手动点选：点一下加入，再点一下移出；自动进来的英雄点一下就「排除」，以后不再自动加入。</span>
+    <span class="small muted">网页会从你的记分板截图里记下自己用的英雄：一个英雄<b>至少 3 局</b>里用过一阵子，就自动进英雄池（标「自动」）。开局随便选、很快换掉的英雄只算一点点。也可以手动点选：点一下加入，再点一下移出；自动进来的英雄点一下就「排除」，以后不再自动加入。</span>
     <div class="small muted" id="histStat"></div>
     <div id="poolList"></div>
     <div class="row"><span class="small muted" id="poolCount"></span><span class="spacer"></span><button id="histClear" class="danger" title="删掉截图里记下的所有对局">清空游戏记录</button><button id="poolClear" title="清掉手动加入和排除的英雄">清空手动选择</button><button class="primary" id="poolClose">完成</button></div>
@@ -330,10 +293,10 @@ label.pref .small{display:block;line-height:1.4}
 <script src="duos.js"></script>
 <script src="core/util.js"></script>
 <script src="core/data.js"></script>
-<script src="core/review.js"></script>
 <script src="core/vision.js"></script>
 <script src="core/mapocr.js"></script>
 <script src="core/history.js"></script>
+<script src="core/practice.js"></script>
 <script src="core/recommend.js"></script>
 <script src="core/session.js"></script>
 <script src="ui/render.js"></script>
@@ -361,7 +324,6 @@ function renderTeams(){
 function renderMapBar(){
   const m = D.curMap();
   $('#btnMap').textContent = '地图：' + (m ? m.cn : '未选');
-  $('#mapHint').innerHTML = D.mapHint();
 }
 function renderPrefs(){
   $('#prefGrid').innerHTML = ui.prefsHtml();
@@ -369,27 +331,9 @@ function renderPrefs(){
   $('#prefsSum').textContent = ui.prefsSummary();
 }
 function renderRecs(){
-  const res = R.recList();
-  document.querySelectorAll('#roleSeg button').forEach(b=>b.classList.toggle('on', b.dataset.role===(R.prePickRole() || cfg.role)));
+  ui.renderMatchups(R.recList());
   const np = Hs.poolIds().length;
   $('#btnPool').textContent = np ? `我的（${np}）` : '我的';
-  // 这局形势
-  const mv = ui.matchView();
-  $('#matchCard').hidden = !mv.show; $('#matchSub').textContent = mv.sub; $('#matchBody').innerHTML = mv.html;
-  // 换人建议
-  const sp = R.swapPlan(res.ctx);
-  $('#swapCard').hidden = !sp;
-  if(sp){ $('#swapSub').textContent = sp.sub; $('#swapBody').innerHTML = ui.swapHtml(sp); }
-  if(!res.enemies.length && !res.ctx.opening){
-    $('#recList').innerHTML = res.ctx.waitingForEnemy ? '<p class="muted">敌方英雄识别待确认，请重新截图或手动选择敌人。</p>' : '<p class="muted">先粘贴截图，或手动选出敌方英雄。</p>';
-    $('#ansList').innerHTML = ''; $('#recSub').textContent = ''; $('#ansSub').textContent = '对每个敌人的明确克制选择';
-  }else{
-    $('#recSub').textContent = R.recSubText(res);
-    $('#recList').innerHTML = ui.recRowsHtml(res, 8);
-    const t = R.threats(res.ctx.opening ? res.ctx.seen : res.enemies, res.cands); // 开局：对面已经认出的先列着，仅供参考
-    $('#ansSub').textContent = ui.threatsSub(t);
-    $('#ansList').innerHTML = t.list.length ? ui.threatsHtml(t) : '<p class="muted small">对面还没选人，认出敌方英雄后这里列出对每个敌人的明确克制选择。</p>';
-  }
   ui.card.refreshPerks();
 }
 function renderGuide(){
@@ -401,7 +345,6 @@ function renderGuide(){
 function renderAll(){
   document.querySelectorAll('#modeSeg button').forEach(b=>b.classList.toggle('on', +b.dataset.n===cfg.slots));
   renderTeams(); renderMapBar(); renderPrefs(); renderRecs(); renderRank();
-  $('#footNote').textContent = D.footText();
 }
 function updateTplBadge(){
   const s = V.tplStats();
@@ -423,8 +366,8 @@ OW.on('tpl', updateTplBadge);
 OW.on('map', ()=>{ renderMapBar(); renderRecs(); });
 OW.on('clock', ()=>{ renderRecs(); });
 OW.on('pool', ()=>{ renderRecs(); renderPrefs(); if($('#poolModal').classList.contains('open')) renderPool(); renderSetPool(); });
-OW.on('prefs', ()=>{ renderPrefs(); renderRecs(); renderRank(); $('#footNote').textContent = D.footText(); });
-/** 顶栏的段位区间（只影响版本强度） */
+OW.on('prefs', ()=>{ renderPrefs(); renderRecs(); renderRank(); });
+/** 顶栏的段位区间（同时控制对阵胜率与英雄强度） */
 function renderRank(){ for(const id of ['rankBox','profileRankBox']) $('#'+id).innerHTML = ui.rankPickerHtml(); }
 for(const id of ['rankBox','profileRankBox']) ui.bindRankPicker($('#'+id));
 OW.on('openPool', ()=>openPool());
@@ -765,6 +708,7 @@ function setMode(n){
 document.querySelectorAll('#modeSeg button').forEach(b=>b.onclick=()=>setMode(+b.dataset.n));
 /* 键盘：Esc 关闭弹层；校准时 Ctrl+Z 撤销、Enter 保存 */
 document.addEventListener('keydown', e=>{
+  if(ui.counterKey(e)) return;
   const calOpen = $('#calModal').classList.contains('open');
   if(e.key==='Escape'){
     if(ui.picker.isOpen) ui.picker.close();
@@ -797,8 +741,8 @@ document.addEventListener('keydown', e=>{
 /* 测试用（成员名不要改，测试脚本靠它） */
 window.OWPick = {hist:Hs.hist, famStats:Hs.famStats, gameShares:Hs.gameShares, histNewShot:Hs.histNewShot, noteMe:Hs.noteMe, deskSummary:R.deskSummary,
   poolIds:Hs.poolIds, famBonus:Hs.famBonus, state:Ss.state, cfg, get templates(){ return V.templates; }, setSource:Ss.setSource, recognizeAll:Ss.recognizeAll,
-  renderAll:()=>{ Ss.commit(); renderAll(); }, learn:V.learn, saveTemplates:V.saveTemplates, M:D.M, S:D.S, detectMe:boxes=>V.detectMe(boxes), evalHero:R.evalHero, recCtx:R.recCtx,
-  matchup:R.matchup, detectSwaps:Ss.detectSwaps, heroStat:D.heroStat, teamStyle:D.teamStyle, swapLog:Ss.swapLog};
+  renderAll:()=>{ Ss.commit(); renderAll(); }, learn:V.learn, saveTemplates:V.saveTemplates, M:D.M, S:D.S, detectMe:boxes=>V.detectMe(boxes),
+   detectSwaps:Ss.detectSwaps, heroStat:D.heroStat, teamStyle:D.teamStyle, swapLog:Ss.swapLog};
 </script>
 </body>
 </html>

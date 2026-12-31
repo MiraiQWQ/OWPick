@@ -1,0 +1,409 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OWPick · 48 局阵容盲测</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#1c2c42;font:15px/1.68 "Microsoft YaHei UI","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1020px;padding:26px 26px 60px;margin:auto}h1,h2,h3,p{margin:0}h1{font-size:clamp(25px,4vw,38px);line-height:1.4;margin:8px 0 12px}h2{font-size:22px;margin:26px 0 9px}h3{font-size:16px}header{padding:28px 30px;background:#142941;color:#fff;border-radius:14px;border-top:4px solid #f8a635}header p{color:#cfdeec}header b{color:#ffc46e;font:700 13px/1.2 sans-serif;letter-spacing:1.8px}
+a{color:#155ba2;text-decoration:underline;text-underline-offset:3px}
+section,.case,.box{border:1px solid #dee4eb;border-radius:10px;background:white;margin:10px 0;padding:16px 20px}
+section{padding:10px 20px}section p{margin:8px 0}.muted,small{color:#566b83;font-size:13px}
+table{width:100%;border-collapse:collapse;text-align:right;font-size:14px;white-space:nowrap}th{color:#415779;font-size:13px;background:#f2f5f9}td,th{padding:7px 10px;border-bottom:1px solid #e8edf2}td:first-child,th:first-child{text-align:left}tr:last-child td{border:0}
+.scroll{overflow:auto;max-width:100%;margin:10px 0}.hot{color:#ac3b29}.warn{color:#925007}.ok{color:#09695b}
+summary{cursor:pointer}summary:focus-visible,button:focus-visible{outline:3px solid #3a8fd9;outline-offset:2px}
+details>summary{font-weight:700}details>p{margin:9px 0}
+.case{padding:0;scroll-margin:10px;overflow:hidden}.case>summary{display:flex;flex-wrap:wrap;gap:7px 11px;align-items:center;list-style:none;padding:15px 18px}.case>summary:hover{background:#fafbfc}
+.case>summary:after{content:'＋';margin-left:auto;color:#507395}.case[open]>summary:after{content:'－'}
+.case .content{padding:0 18px 14px}.pill{font-size:12px;padding:2px 7px;border-radius:5px}.ok.pill{background:#dcf3ed}.warn.pill{background:#fff1d7}.hot.pill{background:#ffeee9}.code{color:#475f7a;font:700 14px monospace}
+.review{margin-top:8px;padding:12px 14px;background:#edf5fe;border-left:3px solid #6192c1;border-radius:4px}.content p{margin:6px 0}.content strong{font-size:13px;color:#536a82;margin-right:9px}
+button,select{font:inherit;color:#253e58;padding:6px 12px;border-radius:7px;background:white;border:1px solid #cfd9e5;cursor:pointer}button[aria-pressed=true]{color:white;background:#214871;border-color:#214871}
+nav{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:10px 0 15px}#count{margin-left:auto}
+.note{margin-top:12px;font-size:13px;color:#526680}.focus{background:#fff5dd}input{min-width:90px;max-width:100%;width:150px;font:inherit;border:1px solid #cfd9e5;padding:7px 10px;border-radius:7px}.quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.quick a{padding:14px 16px;color:inherit;text-decoration:none;background:white;border-radius:9px;border:1px solid #dee4eb}.quick a:hover{border-color:#1259a0}.quick b{display:block;color:#a13926;margin-bottom:5px}.quick span{font-size:14px}
+@media(max-width:710px){main{padding:13px}header,section,.box{padding:14px}.quick{grid-template-columns:1fr}.case>summary{padding:12px;gap:6px}.case .content{padding:0 12px 12px}.case>summary small{order:5;width:100%}th,td{padding:6px}#count{margin-left:0}}
+@media print{nav{display:none}body{background:white;font-size:10pt}main{padding:0}header{color:#142941;background:white;padding:0}header p{color:inherit}.case{break-inside:avoid}.scroll{overflow:visible}td,th{font-size:8pt;padding:4px}.case>summary:after{display:none}}
+</style><main>
+<header><b>OWPICK　 /　 阵容审阅　 ·　 2026-12-31 数据</b>
+<h1>48 局里，3 局该给换人选项却没给</h1>
+<p>两局缺射程，一局缺群体续航。另有 12 局方向或语气值得商榷。最需要防范的风险出现在补测中，跨职责推荐可能让队伍失去唯一支援。</p></header>
+<section><div class="scroll"><table><thead><tr><th>全段位</th><th>合理</th><th>存疑</th><th>明显问题</th><th>合计</th></tr></thead><tbody><tr><td>5v5</td><td>18</td><td>4</td><td>2</td><td>24</td></tr><tr><td>6v6</td><td>15</td><td>8</td><td>1</td><td>24</td></tr><tr><td><b>共计</b></td><td class="ok"><b>33</b></td><td class="warn"><b>12</b></td><td class="hot"><b>3</b></td><td>48</td></tr></tbody></table></div>
+<p class="muted">一局指一组手工设计的阵容和战况。每种模式各 8 局重装、8 局输出、8 局支援。结果只反映本批有意挑选的场景，不能推算实战准确率或胜率。</p>
+<details><summary>怎样预判与复核</summary>
+<p>先写定完整阵容、我方角色、重点对手、战况和留换倾向，保存后再运行当前引擎。逐局检查换人方向、首选与备选能否解决预设问题。知道公式及先前千局摘要，事先未看这 48 组的推荐。预判与复核均由同一 AI 完成，没有独立真人裁判。</p>
+<p>“留”表示当前英雄承担重要任务。“换”表示假定既有方案已反复失效。“可”表示按局势可留可换。方向、替代人选与任务相符记合理。力度、顺序或职能取舍有疑问记存疑。明显漏掉必要选项或产生严重阵容后果记明显问题。预判不是唯一答案。</p>
+<p>引擎能看到阵容和筛选条件，看不到实际站位、击杀过程、枪线、配合与技能使用。下文将明确哪些分歧依赖这些假设。全英雄池，不考虑玩家熟练度或大招。5v5 默认同职责，6v6 有 5 局主动改为全部或其他职责。每个分数均为对位分，不代表胜率。</p>
+<p><a href="preflight.txt">查看原始预判</a> · <a href="replay.js">查看复跑脚本</a>。项目根目录运行 <code>node docs/lineup-review-48/replay.js</code> 可复核，补测另加 <code>--checks</code>。数据更新后数值可能变化。</p></details></section>
+<h2>先看三局明显问题</h2>
+<div class="quick"><a href="#5D6"><b>5D6　秩序之光 · 长街受阻</b><span>能压西格玛，不代表能穿过黑百合封锁的街道。问题依赖实际地形。</span></a><a href="#5S6"><b>5S6　莫伊拉 · 缺少对空</b><span>换巴蒂斯特对两名飞行输出都更有利，但平均仅提高 0.18，推荐区没有备选。</span></a><a href="#6S5"><b>6S5　天使 · 双前排失血</b><span>巴蒂斯特平均高 1.81，仍没过 2 分门槛。多人同时掉血时，单体治疗难以补上缺口。</span></a></div>
+<h2>补测发现　跨职责可能换走唯一支援</h2>
+<section><p>固定 <a href="#6S6">6S6</a> 的其他 11 人，逐一试完 16 名支援。原局雾子建议保留。手选“全部”时，有 <b class="hot">11 种首选安燃</b>，其中 5 种直接建议换，6 种提示考虑。若照做且队友不变，阵容变成双坦、四输出、零支援。默认同职责时没有出现这个问题。</p>
+<p>界面确实提示当前只有 1 名支援，但没有直说换完会没有支援。这是开放职责下的队形风险，符合目前“提醒不改分”的设定。建议优先让提示写清换后人数，保留手动选择权。</p>
+<details><summary>查看 16 组对照与 3 组队友变化测试（均不计入 48 局）</summary><div class="scroll"><table><tr><th>唯一支援</th><th>默认同职责</th><th>手选全部</th></tr><tr><td>安娜</td><td>考虑换人 · 莫伊拉</td><td class="hot">建议换人 · 安燃</td></tr><tr><td>巴蒂斯特</td><td>考虑换人 · 莫伊拉</td><td class="hot">建议换人 · 安燃</td></tr><tr><td>布丽吉塔</td><td>继续使用</td><td class="hot">考虑换人 · 安燃</td></tr><tr><td>血律</td><td>考虑换人 · 莫伊拉</td><td class="hot">建议换人 · 安燃</td></tr><tr><td>伊拉锐</td><td>考虑换人 · 莫伊拉</td><td class="hot">考虑换人 · 安燃</td></tr><tr><td>飞天猫</td><td>考虑换人 · 莫伊拉</td><td class="hot">考虑换人 · 安燃</td></tr><tr><td>朱诺</td><td>考虑换人 · 莫伊拉</td><td class="hot">建议换人 · 安燃</td></tr><tr><td>雾子</td><td>继续使用</td><td class="ok">继续使用</td></tr><tr><td>生命之梭</td><td>考虑换人 · 莫伊拉</td><td class="hot">考虑换人 · 安燃</td></tr><tr><td>卢西奥</td><td>继续使用</td><td class="ok">继续使用</td></tr><tr><td>天使</td><td>继续使用</td><td class="hot">考虑换人 · 安燃</td></tr><tr><td>瑞稀</td><td>建议换人 · 莫伊拉</td><td class="hot">建议换人 · 安燃</td></tr><tr><td>莫伊拉</td><td>继续使用</td><td class="ok">继续使用</td></tr><tr><td>黑影</td><td>继续使用</td><td class="ok">继续使用</td></tr><tr><td>无漾</td><td>继续使用</td><td class="ok">继续使用</td></tr><tr><td>禅雅塔</td><td>继续使用</td><td class="hot">考虑换人 · 安燃</td></tr></table></div>
+<p>保持本人和敌人不变，只改队友，观察引擎有没有随任务改变而调整。</p>
+<p><b>5S6</b>　把死神、探奇换成艾什、士兵：76。现在有人能打双飞，保留莫伊拉更有道理。前后仍是 +1.91，均建议继续。</p>
+<p><b>6S5</b>　把美、死神换成艾什、士兵：76，给天使增加远程增伤对象。前后仍是 +0.21，均建议继续。</p>
+<p><b>6D6</b>　把天使换成 D.Va，支援从两人减到一人。这时从回声改打布丽吉塔可补第二名支援。换前换后前三名都为布丽吉塔、安燃、莫伊拉，仅队形提示改变。</p>
+<p class="muted">这三组用于说明队伍需求可能变化而推荐不变，不意味着每次改动队友都应该强制改分。</p></details></section>
+<h2 id="list">逐局复核</h2>
+<p>先列明显问题，再列存疑和合理。点开任一局可对照双方阵容、事前预判、实际推荐和每个敌人的分数。黄色列是事前写定的重点对手。</p>
+<nav><button data-v="全部" aria-pressed="true">全部</button><button data-v="明显问题">明显问题</button><button data-v="存疑">存疑</button><button data-v="合理">合理</button>
+<select id="mode" aria-label="模式"><option value="">两种模式</option><option value="5">5v5</option><option value="6">6v6</option></select>
+<select id="role" aria-label="当前职责"><option value="">全部职责</option><option value="T">重装</option><option value="D">输出</option><option value="S">支援</option></select>
+<input id="search" aria-label="搜英雄或编号" placeholder="搜英雄或编号"><button id="toggle">全部展开</button><span id="count">48 局</span></nav>
+<p class="muted">“留 / 可 / 换”是预判，箭头后是引擎结论。对局编号中的 T、D、S 分别为重装、输出和支援。候选提升按未四舍五入的分数计算。</p><details class="case" id="5D6" data-status="明显问题" open><summary><span class="code">5D6</span><span class="pill hot">明显问题</span>秩序之光 · 射程缺口<small>换 → 继续使用</small></summary>
+<div class="content"><p><strong>我方</strong>秩序之光、美、渣客女王、莫伊拉、卢西奥　<span class="muted">本人排第一 · 默认输出</span></p><p><strong>敌方</strong>西格玛、黑百合、回声、天使、伊拉锐</p>
+<p><strong>预判 · 换</strong>长街跨不过火力线，传送落点已被压死。需要远射还击、绕高台切狙或安全压空。</p><p><strong>实际</strong>继续使用，没找到明显更好的选择</p>
+
+<div class="review">秩序之光对西格玛约 +6.8，抵消了对黑百合约 −4.0 的劣势。长街上接近不了盾，优势很难兑现。应给能绕高台的回声或能进侧线的输出作为替代。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">西格玛</th><th class="focus">黑百合</th><th class="">回声</th><th class="">天使</th><th class="">伊拉锐</th></tr></thead><tbody><tr><td>当前 · 秩序之光</td><td><b>+1.23</b></td><td>—</td><td class="">+6.85</td><td class="focus">-3.98</td><td class="">+2.19</td><td class="">+0.30</td><td class="">+0.81</td></tr><tr><td>未列出 · 安燃</td><td><b>+2.66</b></td><td>+1.43</td><td class="">+4.32</td><td class="focus">+3.75</td><td class="">-0.31</td><td class="">+0.11</td><td class="">+5.46</td></tr><tr><td>未列出 · 回声</td><td><b>+1.29</b></td><td>+0.06</td><td class="">+3.78</td><td class="focus">+4.25</td><td class="">镜像</td><td class="">-0.07</td><td class="">-2.80</td></tr></tbody></table></div>
+<p class="muted">单查黑百合的克星　斩仇、探奇、回声、安燃、哈德逊。表中“未列出”供复核对照，未出现在换人建议中。</p></div></details>
+<details class="case" id="5S6" data-status="明显问题" open><summary><span class="code">5S6</span><span class="pill hot">明显问题</span>莫伊拉 · 对空缺口<small>换 → 继续使用</small></summary>
+<div class="content"><p><strong>我方</strong>莫伊拉、卢西奥、查莉娅、死神、探奇　<span class="muted">本人排第一 · 默认支援</span></p><p><strong>敌方</strong>西格玛、法老之鹰、回声、天使、朱诺</p>
+<p><strong>预判 · 换</strong>双飞压住开阔区，队友够不到，自己需要补远程对空或追空能力，如巴蒂斯特、伊拉锐、安娜、朱诺。</p><p><strong>实际</strong>继续使用，没找到明显更好的选择</p>
+
+<div class="review">莫伊拉对西格玛、朱诺都超过 +5，却很难持续威胁高空。巴蒂斯特对法老之鹰约 +6.0、对回声约 +4.1，总均分仅比莫伊拉高 0.18，被门槛挡住。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">西格玛</th><th class="">法老之鹰</th><th class="focus">回声</th><th class="">天使</th><th class="">朱诺</th></tr></thead><tbody><tr><td>当前 · 莫伊拉</td><td><b>+1.91</b></td><td>—</td><td class="">+5.24</td><td class="">-2.44</td><td class="focus">+1.19</td><td class="">-0.02</td><td class="">+5.60</td></tr><tr><td>未列出 · 朱诺</td><td><b>+2.11</b></td><td>+0.20</td><td class="">+0.82</td><td class="">+3.93</td><td class="focus">+3.96</td><td class="">-0.25</td><td class="">镜像</td></tr><tr><td>未列出 · 巴蒂斯特</td><td><b>+2.10</b></td><td>+0.18</td><td class="">-2.27</td><td class="">+6.02</td><td class="focus">+4.11</td><td class="">+0.04</td><td class="">+2.58</td></tr></tbody></table></div>
+<p class="muted">单查回声的克星　巴蒂斯特、朱诺、伊拉锐、雾子、血律。表中“未列出”供复核对照，未出现在换人建议中。</p></div></details>
+<details class="case" id="6S5" data-status="明显问题" open><summary><span class="code">6S5</span><span class="pill hot">明显问题</span>天使 · 群疗缺口<small>换 → 继续使用</small></summary>
+<div class="content"><p><strong>我方</strong>天使、卢西奥、莱因哈特、拉玛刹、美、死神　<span class="muted">本人排第一 · 默认支援</span></p><p><strong>敌方</strong>奥丽莎、毛加、堡垒、狂鼠、安娜、巴蒂斯特</p>
+<p><strong>预判 · 换</strong>双近战坦持续吃范围伤害和禁疗，缺群体续航。希望提供高治疗、群体保命或净化。</p><p><strong>实际</strong>继续使用，没找到明显更好的选择</p>
+
+<div class="review">天使和卢西奥难持续抬起吃范围伤害的双近战坦。巴蒂斯特平均高 1.81，最好候选伊拉锐也只高 1.88，都未显示。应给群疗保命或净化的选择。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">奥丽莎</th><th class="">毛加</th><th class="">堡垒</th><th class="">狂鼠</th><th class="focus">安娜</th><th class="">巴蒂斯特</th></tr></thead><tbody><tr><td>当前 · 天使</td><td><b>+0.21</b></td><td>—</td><td class="">-0.35</td><td class="">+0.27</td><td class="">-0.50</td><td class="">+0.63</td><td class="focus">+0.71</td><td class="">+0.50</td></tr><tr><td>未列出 · 伊拉锐</td><td><b>+2.09</b></td><td>+1.88</td><td class="">+1.77</td><td class="">+1.02</td><td class="">+3.40</td><td class="">+1.54</td><td class="focus">+0.33</td><td class="">+4.49</td></tr><tr><td>未列出 · 巴蒂斯特</td><td><b>+2.02</b></td><td>+1.81</td><td class="">+3.14</td><td class="">+2.14</td><td class="">+3.12</td><td class="">+3.66</td><td class="focus">-1.96</td><td class="">镜像</td></tr></tbody></table></div>
+<p class="muted">单查安娜的克星　无漾、雾子、莫伊拉、禅雅塔、瑞稀。表中“未列出”供复核对照，未出现在换人建议中。</p></div></details>
+<details class="case" id="5D4" data-status="存疑"><summary><span class="code">5D4</span><span class="pill warn">存疑</span>源氏 · 措辞偏强<small>可 → 建议换人 · 黑百合</small></summary>
+<div class="content"><p><strong>我方</strong>源氏、艾什、温斯顿、安娜、雾子　<span class="muted">本人排第一 · 默认输出</span></p><p><strong>敌方</strong>查莉娅、秩序之光、卡西迪、莫伊拉、伊拉锐</p>
+<p><strong>预判 · 可</strong>源氏能跟跳，但光束和近身限制多。可错峰进场或改用射程优势清炮台、压中线。</p><p><strong>实际</strong>建议换人。依次推荐 黑百合、死神、美</p>
+
+<div class="review">换黑百合能拉开距离避开光束，但和艾什组成双远射后，温斯顿少了跟跳输出。没有看到实际枪线前，倾向给选择而非催换。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">查莉娅</th><th class="focus">秩序之光</th><th class="">卡西迪</th><th class="">莫伊拉</th><th class="">伊拉锐</th></tr></thead><tbody><tr><td>当前 · 源氏</td><td><b>-4.27</b></td><td>—</td><td class="">-4.40</td><td class="focus">-6.23</td><td class="">+0.91</td><td class="">-9.38</td><td class="">-2.25</td></tr><tr><td>推荐 1 · 黑百合</td><td><b>+3.97</b></td><td>+8.24</td><td class="">+2.67</td><td class="focus">+3.98</td><td class="">+4.53</td><td class="">+2.11</td><td class="">+6.57</td></tr><tr><td>推荐 2 · 死神</td><td><b>+1.26</b></td><td>+5.53</td><td class="">-0.74</td><td class="focus">+0.05</td><td class="">-1.33</td><td class="">+6.63</td><td class="">+1.71</td></tr><tr><td>推荐 3 · 美</td><td><b>+1.15</b></td><td>+5.41</td><td class="">+0.76</td><td class="focus">-0.75</td><td class="">+0.88</td><td class="">+1.98</td><td class="">+2.86</td></tr></tbody></table></div>
+<p class="muted">单查秩序之光的克星　黑百合、西拉、法老之鹰、索杰恩、猎空</p></div></details>
+<details class="case" id="5D8" data-status="存疑"><summary><span class="code">5D8</span><span class="pill warn">存疑</span>堡垒 · 措辞偏强<small>可 → 建议换人 · 安燃</small></summary>
+<div class="content"><p><strong>我方</strong>堡垒、卡西迪、莱因哈特、巴蒂斯特、朱诺　<span class="muted">本人排第一 · 默认输出</span></p><p><strong>敌方</strong>西格玛、源氏、半藏、安娜、雾子</p>
+<p><strong>预判 · 可</strong>堡垒能拆盾，但输出窗口常被吸收或反弹。可骗技能后开火，或换能绕盾、拉侧线的输出。</p><p><strong>实际</strong>建议换人。依次推荐 安燃、秩序之光、斩仇</p>
+
+<div class="review">安燃可以绕盾，但前三名都更依赖接近目标。若半藏封住侧路，贸然进场代价高。先提示错开吸收与反弹，再看是否能走侧线。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="focus">西格玛</th><th class="">源氏</th><th class="">半藏</th><th class="">安娜</th><th class="">雾子</th></tr></thead><tbody><tr><td>当前 · 堡垒</td><td><b>-1.77</b></td><td>—</td><td class="focus">-2.50</td><td class="">-3.86</td><td class="">-0.99</td><td class="">-1.12</td><td class="">-0.36</td></tr><tr><td>推荐 1 · 安燃</td><td><b>+3.55</b></td><td>+5.32</td><td class="focus">+4.32</td><td class="">+6.72</td><td class="">+2.79</td><td class="">+3.08</td><td class="">+0.84</td></tr><tr><td>推荐 2 · 秩序之光</td><td><b>+2.61</b></td><td>+4.38</td><td class="focus">+6.85</td><td class="">+6.23</td><td class="">+1.45</td><td class="">-1.41</td><td class="">-0.06</td></tr><tr><td>推荐 3 · 斩仇</td><td><b>+2.40</b></td><td>+4.16</td><td class="focus">+3.40</td><td class="">+3.77</td><td class="">+4.52</td><td class="">-2.16</td><td class="">+2.45</td></tr></tbody></table></div>
+<p class="muted">单查西格玛的克星　秩序之光、安燃、回声、斩仇、美</p></div></details>
+<details class="case" id="5S7" data-status="存疑"><summary><span class="code">5S7</span><span class="pill warn">存疑</span>安娜 · 措辞偏强<small>可 → 建议换人 · 莫伊拉</small></summary>
+<div class="content"><p><strong>我方</strong>安娜、朱诺、温斯顿、猎空、回声　<span class="muted">本人排第一 · 默认支援</span></p><p><strong>敌方</strong>D.Va、源氏、艾什、黑影、天使</p>
+<p><strong>预判 · 可</strong>能远程奶跳入的坦克，但自己遭源氏切入。可留睡针自保或换机动支援跟团。</p><p><strong>实际</strong>建议换人。依次推荐 莫伊拉、布丽吉塔、卢西奥</p>
+
+<div class="review">莫伊拉能靠消散避开源氏，但安娜能隔远支援温斯顿和回声。若尚未连续先倒，直接催换会低估远程治疗的价值。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">D.Va</th><th class="focus">源氏</th><th class="">艾什</th><th class="">黑影</th><th class="">天使</th></tr></thead><tbody><tr><td>当前 · 安娜</td><td><b>-0.82</b></td><td>—</td><td class="">-1.47</td><td class="focus">+0.46</td><td class="">-2.13</td><td class="">-0.24</td><td class="">-0.69</td></tr><tr><td>推荐 1 · 莫伊拉</td><td><b>+3.55</b></td><td>+4.37</td><td class="">+6.78</td><td class="focus">+9.38</td><td class="">+3.18</td><td class="">-1.57</td><td class="">-0.02</td></tr><tr><td>推荐 2 · 布丽吉塔</td><td><b>+3.25</b></td><td>+4.06</td><td class="">+10.36</td><td class="focus">+3.54</td><td class="">+0.10</td><td class="">+2.16</td><td class="">+0.08</td></tr><tr><td>推荐 3 · 卢西奥</td><td><b>+1.71</b></td><td>+2.53</td><td class="">+3.97</td><td class="focus">+0.89</td><td class="">+1.66</td><td class="">+2.05</td><td class="">-0.00</td></tr></tbody></table></div>
+<p class="muted">单查源氏的克星　莫伊拉、飞天猫、布丽吉塔、伊拉锐、卢西奥</p></div></details>
+<details class="case" id="5S8" data-status="存疑"><summary><span class="code">5S8</span><span class="pill warn">存疑</span>天使 · 首选偏差<small>换 → 考虑换人 · 生命之梭</small></summary>
+<div class="content"><p><strong>我方</strong>天使、卢西奥、拉玛刹、美、秩序之光　<span class="muted">本人排第一 · 默认支援</span></p><p><strong>敌方</strong>毛加、堡垒、托比昂、巴蒂斯特、莫伊拉</p>
+<p><strong>预判 · 换</strong>没稳定远程增伤对象，正面多人大量掉血。换持续群疗、保命或禁疗支援，优先巴蒂斯特、莫伊拉、安娜。</p><p><strong>实际</strong>可以考虑换人。依次推荐 生命之梭、巴蒂斯特、黑影</p>
+
+<div class="review">生命之梭可以救一个人，却难以持续覆盖多人掉血。巴蒂斯特只落后约 0.04 分，有范围治疗和保命技能，更符合双近战抱团的需求。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="focus">毛加</th><th class="">堡垒</th><th class="">托比昂</th><th class="">巴蒂斯特</th><th class="">莫伊拉</th></tr></thead><tbody><tr><td>当前 · 天使</td><td><b>-0.07</b></td><td>—</td><td class="focus">-0.31</td><td class="">-0.41</td><td class="">+0.38</td><td class="">-0.04</td><td class="">+0.02</td></tr><tr><td>推荐 1 · 生命之梭</td><td><b>+2.53</b></td><td>+2.60</td><td class="focus">+2.65</td><td class="">+3.27</td><td class="">+2.29</td><td class="">-0.72</td><td class="">+5.15</td></tr><tr><td>推荐 2 · 巴蒂斯特</td><td><b>+2.49</b></td><td>+2.56</td><td class="focus">+0.12</td><td class="">+4.95</td><td class="">+2.53</td><td class="">镜像</td><td class="">+2.36</td></tr><tr><td>推荐 3 · 黑影</td><td><b>+2.09</b></td><td>+2.16</td><td class="focus">+4.04</td><td class="">+3.87</td><td class="">-0.44</td><td class="">+1.42</td><td class="">+1.57</td></tr></tbody></table></div>
+<p class="muted">单查毛加的克星　雾子、黑影、生命之梭、伊拉锐、安娜</p></div></details>
+<details class="case" id="6T1" data-status="存疑"><summary><span class="code">6T1</span><span class="pill warn">存疑</span>D.Va · 双坦分工<small>留 → 考虑换人 · 破坏球</small></summary>
+<div class="content"><p><strong>我方</strong>D.Va、温斯顿、源氏、猎空、安娜、朱诺　<span class="muted">本人排第一 · 默认重装</span></p><p><strong>敌方</strong>西格玛、查莉娅、黑百合、艾什、天使、安娜</p>
+<p><strong>预判 · 留</strong>温斯顿主跳，机甲跟进吃远程伤害和手雷。双高台不宜同时放弃跟跳与保护能力。</p><p><strong>实际</strong>可以考虑换人，当前已有优势。依次推荐 破坏球</p>
+
+<div class="review">破坏球能切狙，但从 D.Va 换球会同时失去矩阵和对温斯顿的掩护。若安娜的手雷正在打断跳入，优先保留机甲。只提示可换，风险有限。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">西格玛</th><th class="">查莉娅</th><th class="focus">黑百合</th><th class="">艾什</th><th class="">天使</th><th class="">安娜</th></tr></thead><tbody><tr><td>当前 · D.Va</td><td><b>+0.13</b></td><td>—</td><td class="">-2.71</td><td class="">-0.84</td><td class="focus">+1.58</td><td class="">+1.00</td><td class="">-0.27</td><td class="">+2.03</td></tr><tr><td>推荐 1 · 破坏球</td><td><b>+2.69</b></td><td>+2.56</td><td class="">+3.59</td><td class="">+3.54</td><td class="focus">+9.50</td><td class="">+4.73</td><td class="">+1.05</td><td class="">-6.29</td></tr></tbody></table></div>
+<p class="muted">单查黑百合的克星　破坏球、末日铁拳、骇灾</p></div></details>
+<details class="case" id="6T2" data-status="存疑"><summary><span class="code">6T2</span><span class="pill warn">存疑</span>莱因哈特 · 首选偏差<small>换 → 建议换人 · 破坏球</small></summary>
+<div class="content"><p><strong>我方</strong>莱因哈特、查莉娅、秩序之光、死神、莫伊拉、布丽吉塔　<span class="muted">本人排第一 · 默认重装</span></p><p><strong>敌方</strong>温斯顿、D.Va、法老之鹰、回声、天使、雾子</p>
+<p><strong>预判 · 换</strong>露天高差大，盾后队友也无法对空。保留查莉娅，自己换能上高台或压空的重装。</p><p><strong>实际</strong>建议换人。依次推荐 破坏球、温斯顿、骇灾〔与 查莉娅 节奏偏冲突〕</p>
+
+<div class="review">破坏球能上高台和骚扰，队伍更缺的是持续压空。D.Va 对回声、法老之鹰分别约 +4.3 和 +5.5，却排在第五，未进入推荐。应同时展示追空选项。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">温斯顿</th><th class="">D.Va</th><th class="">法老之鹰</th><th class="focus">回声</th><th class="">天使</th><th class="">雾子</th></tr></thead><tbody><tr><td>当前 · 莱因哈特</td><td><b>-2.67</b></td><td>—</td><td class="">-4.82</td><td class="">+4.87</td><td class="">-11.10</td><td class="focus">-6.99</td><td class="">-0.59</td><td class="">+2.60</td></tr><tr><td>推荐 1 · 破坏球</td><td><b>+2.40</b></td><td>+5.08</td><td class="">+4.86</td><td class="">-0.23</td><td class="">+4.93</td><td class="focus">+1.97</td><td class="">+1.05</td><td class="">+1.84</td></tr><tr><td>推荐 2 · 温斯顿</td><td><b>+1.65</b></td><td>+4.32</td><td class="">镜像</td><td class="">+4.99</td><td class="">+1.68</td><td class="focus">+1.47</td><td class="">+0.10</td><td class="">+0.01</td></tr><tr><td>推荐 3 · 骇灾</td><td><b>+0.79</b></td><td>+3.46</td><td class="">+2.11</td><td class="">+2.73</td><td class="">+0.41</td><td class="focus">+0.10</td><td class="">+0.68</td><td class="">-1.29</td></tr><tr><td>未列出 · D.Va</td><td><b>+0.75</b></td><td>+3.43</td><td class="">-4.99</td><td class="">镜像</td><td class="">+5.53</td><td class="focus">+4.31</td><td class="">-0.27</td><td class="">-0.81</td></tr></tbody></table></div>
+<p class="muted">单查回声的克星　D.Va、金驭、毛加、破坏球、温斯顿。表中“未列出”供复核对照，未出现在换人建议中。</p></div></details>
+<details class="case" id="6T5" data-status="存疑"><summary><span class="code">6T5</span><span class="pill warn">存疑</span>破坏球 · 措辞偏弱<small>换 → 考虑换人 · 拉玛刹</small></summary>
+<div class="content"><p><strong>我方</strong>破坏球、路霸、狂鼠、半藏、天使、禅雅塔　<span class="muted">本人排第一 · 默认重装</span></p><p><strong>敌方</strong>奥丽莎、查莉娅、卡西迪、美、布丽吉塔、安娜</p>
+<p><strong>预判 · 换</strong>队友跟不上球，进场就被控制链围杀。队伍缺正面掩护，优先能护双远程推进的坦。</p><p><strong>实际</strong>可以考虑换人。依次推荐 拉玛刹〔与 路霸 很搭〕、莱因哈特〔与 路霸 很搭〕、查莉娅</p>
+
+<div class="review">拉玛刹和莱因哈特都能为路霸和后排补掩护，方向正确。但球反复被控死时，首选高约 3.67 分只给考虑，提醒偏轻。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">奥丽莎</th><th class="">查莉娅</th><th class="focus">卡西迪</th><th class="">美</th><th class="">布丽吉塔</th><th class="">安娜</th></tr></thead><tbody><tr><td>当前 · 破坏球</td><td><b>-1.99</b></td><td>—</td><td class="">+2.59</td><td class="">+3.54</td><td class="focus">-4.99</td><td class="">-2.37</td><td class="">-4.46</td><td class="">-6.29</td></tr><tr><td>推荐 1 · 拉玛刹</td><td><b>+1.68</b></td><td>+3.67</td><td class="">-1.94</td><td class="">+0.76</td><td class="focus">-0.39</td><td class="">+1.82</td><td class="">+11.01</td><td class="">-1.17</td></tr><tr><td>推荐 2 · 莱因哈特</td><td><b>+1.41</b></td><td>+3.40</td><td class="">-3.16</td><td class="">+4.03</td><td class="focus">-0.36</td><td class="">+6.11</td><td class="">+5.36</td><td class="">-3.55</td></tr><tr><td>推荐 3 · 查莉娅</td><td><b>+1.08</b></td><td>+3.08</td><td class="">+3.31</td><td class="">镜像</td><td class="focus">+2.41</td><td class="">+0.20</td><td class="">-2.85</td><td class="">+2.35</td></tr></tbody></table></div>
+<p class="muted">单查卡西迪的克星　查莉娅、渣客女王、西格玛、毛加、奥丽莎</p></div></details>
+<details class="case" id="6T6" data-status="存疑"><summary><span class="code">6T6</span><span class="pill warn">存疑</span>毛加 · 双坦分工<small>可 → 建议换人 · D.Mon</small></summary>
+<div class="content"><p><strong>我方</strong>毛加、D.Va、堡垒、死神、雾子、朱诺　<span class="muted">本人排第一 · 默认重装</span></p><p><strong>敌方</strong>西格玛、查莉娅、安娜、巴蒂斯特、美、猎空</p>
+<p><strong>预判 · 可</strong>对面禁疗和吸收明显，但有铃和矩阵。能等技能再压，也可换能稳步破盾或屏障挡禁疗的坦。</p><p><strong>实际</strong>建议换人。依次推荐 D.Mon〔与 D.Va 节奏偏冲突〕、莱因哈特、查莉娅〔与 D.Va 节奏偏冲突〕</p>
+
+<div class="review">D.Mon 的屏障能挡禁疗，但引擎也提示与 D.Va 节奏偏冲突。现有铃和矩阵仍可轮换，若能等关键技能，没必要把换人说得这么确定。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">西格玛</th><th class="">查莉娅</th><th class="focus">安娜</th><th class="">巴蒂斯特</th><th class="">美</th><th class="">猎空</th></tr></thead><tbody><tr><td>当前 · 毛加</td><td><b>-3.64</b></td><td>—</td><td class="">-7.40</td><td class="">-4.82</td><td class="focus">-1.43</td><td class="">-2.14</td><td class="">-1.03</td><td class="">-5.00</td></tr><tr><td>推荐 1 · D.Mon</td><td><b>+2.19</b></td><td>+5.83</td><td class="">+0.53</td><td class="">+1.45</td><td class="focus">+5.60</td><td class="">+4.75</td><td class="">-0.44</td><td class="">+1.26</td></tr><tr><td>推荐 2 · 莱因哈特</td><td><b>+2.00</b></td><td>+5.64</td><td class="">+4.65</td><td class="">+4.03</td><td class="focus">-3.55</td><td class="">-0.33</td><td class="">+6.11</td><td class="">+1.11</td></tr><tr><td>推荐 3 · 查莉娅</td><td><b>+1.29</b></td><td>+4.93</td><td class="">+4.05</td><td class="">镜像</td><td class="focus">+2.35</td><td class="">+0.59</td><td class="">+0.20</td><td class="">-0.72</td></tr></tbody></table></div>
+<p class="muted">单查安娜的克星　D.Mon、查莉娅、西格玛、奥丽莎、末日铁拳</p></div></details>
+<details class="case" id="6D1" data-status="存疑"><summary><span class="code">6D1</span><span class="pill warn">存疑</span>死神 · 备选偏差<small>换 → 考虑换人 · 艾什</small></summary>
+<div class="content"><p><strong>我方</strong>死神、狂鼠、查莉娅、莱因哈特、莫伊拉、卢西奥　<span class="muted">本人排第一 · 默认输出</span></p><p><strong>敌方</strong>D.Va、西格玛、法老之鹰、回声、天使、安娜</p>
+<p><strong>预判 · 换</strong>敌方双飞有机甲护航，双短手完全摸不到。至少一位有持续远程对空或空中追击能力。</p><p><strong>实际</strong>可以考虑换人。依次推荐 艾什、秩序之光</p>
+
+<div class="review">首选艾什能稳定点空，正确。第二位秩序之光对西格玛约 +6.1，却对法老之鹰约 −2.1，在这局仍可能打不到最重要的敌人。更希望看到另一位远射。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">D.Va</th><th class="">西格玛</th><th class="focus">法老之鹰</th><th class="">回声</th><th class="">天使</th><th class="">安娜</th></tr></thead><tbody><tr><td>当前 · 死神</td><td><b>-0.60</b></td><td>—</td><td class="">+0.76</td><td class="">-2.75</td><td class="focus">-4.36</td><td class="">+3.36</td><td class="">+1.23</td><td class="">-1.83</td></tr><tr><td>推荐 1 · 艾什</td><td><b>+2.14</b></td><td>+2.73</td><td class="">-1.00</td><td class="">+1.16</td><td class="focus">+7.45</td><td class="">+2.49</td><td class="">+1.56</td><td class="">+1.15</td></tr><tr><td>推荐 2 · 秩序之光</td><td><b>+1.57</b></td><td>+2.17</td><td class="">+1.28</td><td class="">+6.13</td><td class="focus">-2.13</td><td class="">+4.99</td><td class="">+0.33</td><td class="">-1.20</td></tr></tbody></table></div>
+<p class="muted">单查法老之鹰的克星　艾什、回声、埃姆雷、卡西迪、士兵：76</p></div></details>
+<details class="case" id="6D5" data-status="存疑"><summary><span class="code">6D5</span><span class="pill warn">存疑</span>美 · 分割价值<small>留 → 考虑换人 · 索杰恩</small></summary>
+<div class="content"><p><strong>我方</strong>美、死神、莱因哈特、查莉娅、卢西奥、莫伊拉　<span class="muted">本人排第一 · 默认输出</span></p><p><strong>敌方</strong>路霸、毛加、堡垒、托比昂、巴蒂斯特、安娜</p>
+<p><strong>预判 · 留</strong>室内转角可反复冰墙切断前排治疗，队友近战能集火。保留分割能力。</p><p><strong>实际</strong>可以考虑换人，当前已有优势。依次推荐 索杰恩</p>
+
+<div class="review">索杰恩可借大体型前排积累能量，换人有理由。但仅高约 2.14 分，冰墙切断治疗的价值未体现在对位表里。若分割一直有效，优先保留美。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">路霸</th><th class="focus">毛加</th><th class="">堡垒</th><th class="">托比昂</th><th class="">巴蒂斯特</th><th class="">安娜</th></tr></thead><tbody><tr><td>当前 · 美</td><td><b>+0.21</b></td><td>—</td><td class="">+0.44</td><td class="focus">+1.03</td><td class="">-0.56</td><td class="">-1.56</td><td class="">-0.47</td><td class="">+2.36</td></tr><tr><td>推荐 1 · 索杰恩</td><td><b>+2.35</b></td><td>+2.14</td><td class="">+2.91</td><td class="focus">+3.66</td><td class="">+1.50</td><td class="">+1.05</td><td class="">+3.65</td><td class="">+1.32</td></tr></tbody></table></div>
+<p class="muted">单查毛加的克星　猎空、死怨、索杰恩、安燃、西拉</p></div></details>
+<details class="case" id="6D6" data-status="存疑"><summary><span class="code">6D6</span><span class="pill warn">存疑</span>回声 · 跨职责分工<small>可 → 建议换人 · 布丽吉塔</small></summary>
+<div class="content"><p><strong>我方</strong>回声、猎空、源氏、温斯顿、安娜、天使　<span class="muted">本人排第一 · 手选全部</span></p><p><strong>敌方</strong>西格玛、D.Va、艾什、士兵：76、伊拉锐、禅雅塔</p>
+<p><strong>预判 · 可</strong>三输出单坦，回声能跟跳但吃双枪线。可继续利用掩体，或换能分担前排压力、切枪线的英雄。</p><p><strong>实际</strong>建议换人。依次推荐 布丽吉塔、安燃、莫伊拉</p>
+<p class="muted">队形提示　跨职责换人请留意队形</p>
+<div class="review">首选布丽吉塔对 D.Va 的高分拉高平均值，却把单坦三输出改成单坦三支援。保护后排有用，但没解决艾什与士兵：76 的枪线。第二位安燃绕侧，或黑百合远射，更贴合原任务。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">西格玛</th><th class="">D.Va</th><th class="focus">艾什</th><th class="">士兵：76</th><th class="">伊拉锐</th><th class="">禅雅塔</th></tr></thead><tbody><tr><td>当前 · 回声</td><td><b>-0.82</b></td><td>—</td><td class="">+3.51</td><td class="">-4.31</td><td class="focus">-2.49</td><td class="">-3.07</td><td class="">-1.06</td><td class="">+2.52</td></tr><tr><td>推荐 1 · 布丽吉塔</td><td><b>+4.30</b></td><td>+5.12</td><td class="">+4.47</td><td class="">+11.73</td><td class="focus">+1.49</td><td class="">+6.55</td><td class="">+4.75</td><td class="">-3.16</td></tr><tr><td>推荐 2 · 安燃</td><td><b>+3.56</b></td><td>+4.38</td><td class="">+3.39</td><td class="">+4.79</td><td class="focus">+3.88</td><td class="">+3.72</td><td class="">+3.96</td><td class="">+1.64</td></tr><tr><td>推荐 3 · 莫伊拉</td><td><b>+3.30</b></td><td>+4.11</td><td class="">+6.77</td><td class="">+8.47</td><td class="focus">+3.82</td><td class="">-0.03</td><td class="">+6.43</td><td class="">-5.68</td></tr><tr><td>未列出 · 黑百合</td><td><b>+2.82</b></td><td>+3.63</td><td class="">+4.38</td><td class="">-1.58</td><td class="focus">+6.41</td><td class="">+2.07</td><td class="">+6.99</td><td class="">-1.36</td></tr></tbody></table></div>
+<p class="muted">单查艾什的克星　黑百合、破坏球、末日铁拳、雾子、安燃。表中“未列出”供复核对照，未出现在换人建议中。</p></div></details>
+<details class="case" id="6S8" data-status="存疑"><summary><span class="code">6S8</span><span class="pill warn">存疑</span>禅雅塔 · 措辞偏弱<small>换 → 考虑换人 · 莱因哈特</small></summary>
+<div class="content"><p><strong>我方</strong>禅雅塔、天使、安娜、艾什、士兵：76、半藏　<span class="muted">本人排第一 · 手选重装</span></p><p><strong>敌方</strong>莱因哈特、查莉娅、美、死神、莫伊拉、卢西奥</p>
+<p><strong>预判 · 换</strong>三输出三辅助没有重装，正面一直被压退。主动切重装，优先能挡住推进、给远射队友留空间的前排。</p><p><strong>实际</strong>可以考虑换人，当前已有优势。依次推荐 莱因哈特、拉玛刹</p>
+<p class="muted">队形提示　我方目前没有重装，跨职责换人请留意队形</p>
+<div class="review">转重装的首选莱因哈特能给远射队伍提供掩护。平均高约 4.50 分，但因禅雅塔当前略为正分，只提示考虑。若确定要填补空前排，应更明确指出补位价值。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="focus">莱因哈特</th><th class="">查莉娅</th><th class="">美</th><th class="">死神</th><th class="">莫伊拉</th><th class="">卢西奥</th></tr></thead><tbody><tr><td>当前 · 禅雅塔</td><td><b>+0.17</b></td><td>—</td><td class="focus">+2.14</td><td class="">-3.51</td><td class="">+1.49</td><td class="">+0.42</td><td class="">+5.68</td><td class="">-5.21</td></tr><tr><td>推荐 1 · 莱因哈特</td><td><b>+4.67</b></td><td>+4.50</td><td class="focus">镜像</td><td class="">+4.03</td><td class="">+6.11</td><td class="">+3.51</td><td class="">+6.39</td><td class="">+3.29</td></tr><tr><td>推荐 2 · 拉玛刹</td><td><b>+2.58</b></td><td>+2.42</td><td class="focus">+6.48</td><td class="">+0.76</td><td class="">+1.82</td><td class="">+2.62</td><td class="">+0.41</td><td class="">+3.41</td></tr></tbody></table></div>
+<p class="muted">单查莱因哈特的克星　拉玛刹、温斯顿、奥丽莎、路霸、末日铁拳</p></div></details>
+<details class="case" id="5T1" data-status="合理"><summary><span class="code">5T1</span><span class="pill ok">合理</span>温斯顿 · 切高台<small>留 → 继续使用</small></summary>
+<div class="content"><p><strong>我方</strong>温斯顿、源氏、猎空、安娜、雾子　<span class="muted">本人排第一 · 默认重装</span></p><p><strong>敌方</strong>西格玛、黑百合、艾什、天使、禅雅塔</p>
+<p><strong>预判 · 留</strong>双狙占高台，源氏猎空能跟跳。保留能登高、隔开支援的先手。</p><p><strong>实际</strong>继续使用，没找到明显更好的选择</p>
+
+<div class="review">温斯顿对黑百合优势明显，还能给源氏和猎空创造跟进窗口。保留现有先手比单看谁打狙最强更合适。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">西格玛</th><th class="focus">黑百合</th><th class="">艾什</th><th class="">天使</th><th class="">禅雅塔</th></tr></thead><tbody><tr><td>当前 · 温斯顿</td><td><b>+3.04</b></td><td>—</td><td class="">+5.04</td><td class="focus">+9.33</td><td class="">+3.96</td><td class="">-0.22</td><td class="">-2.88</td></tr><tr><td>未列出 · 破坏球</td><td><b>+2.87</b></td><td>-0.18</td><td class="">+2.59</td><td class="focus">+7.40</td><td class="">+3.37</td><td class="">+0.82</td><td class="">+0.17</td></tr></tbody></table></div>
+<p class="muted">单查黑百合的克星　破坏球、末日铁拳、骇灾、D.Va。表中“未列出”供复核对照，未出现在换人建议中。</p></div></details>
+<details class="case" id="5T2" data-status="合理"><summary><span class="code">5T2</span><span class="pill ok">合理</span>D.Va · 挡光束<small>换 → 建议换人 · 莱因哈特</small></summary>
+<div class="content"><p><strong>我方</strong>D.Va、卡西迪、士兵：76、安娜、卢西奥　<span class="muted">本人排第一 · 默认重装</span></p><p><strong>敌方</strong>查莉娅、秩序之光、美、莫伊拉、布丽吉塔</p>
+<p><strong>预判 · 换</strong>室内窄门，光束和冰墙反复拆机。换能挡光束或隔墙后撑住近战的前排，如莱因哈特、拉玛刹。</p><p><strong>实际</strong>建议换人。依次推荐 莱因哈特、拉玛刹、骇灾</p>
+
+<div class="review">莱因哈特的盾能挡住正面光束，拉玛刹也能切换形态扛线。前两位都能解决机甲进门就被拆的问题。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="focus">查莉娅</th><th class="">秩序之光</th><th class="">美</th><th class="">莫伊拉</th><th class="">布丽吉塔</th></tr></thead><tbody><tr><td>当前 · D.Va</td><td><b>-4.87</b></td><td>—</td><td class="focus">-2.07</td><td class="">+0.24</td><td class="">-5.38</td><td class="">-6.78</td><td class="">-10.36</td></tr><tr><td>推荐 1 · 莱因哈特</td><td><b>+5.71</b></td><td>+10.58</td><td class="focus">+2.85</td><td class="">+5.64</td><td class="">+6.12</td><td class="">+6.80</td><td class="">+7.16</td></tr><tr><td>推荐 2 · 拉玛刹</td><td><b>+3.06</b></td><td>+7.93</td><td class="focus">+0.66</td><td class="">+2.81</td><td class="">+1.36</td><td class="">+0.76</td><td class="">+9.74</td></tr><tr><td>推荐 3 · 骇灾</td><td><b>+0.99</b></td><td>+5.86</td><td class="focus">+4.93</td><td class="">+1.05</td><td class="">-0.08</td><td class="">+0.14</td><td class="">-1.11</td></tr></tbody></table></div>
+<p class="muted">单查查莉娅的克星　骇灾、温斯顿、莱因哈特、D.Mon、金驭</p></div></details>
+<details class="case" id="5T3" data-status="合理"><summary><span class="code">5T3</span><span class="pill ok">合理</span>莱因哈特 · 接近路线<small>可 → 继续使用</small></summary>
+<div class="content"><p><strong>我方</strong>莱因哈特、美、死神、巴蒂斯特、卢西奥　<span class="muted">本人排第一 · 默认重装</span></p><p><strong>敌方</strong>西格玛、艾什、半藏、伊拉锐、天使</p>
+<p><strong>预判 · 可</strong>接近前会吃远程消耗，但有加速和侧门。可保留抱团冲门，或改用能封枪线、抢高台的重装。</p><p><strong>实际</strong>继续使用，没找到明显更好的选择</p>
+
+<div class="review">温斯顿个人更易上高台，但换走大锤会让美和死神失去过门掩护。既有卢西奥又有侧门，先留合理。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">西格玛</th><th class="focus">艾什</th><th class="">半藏</th><th class="">伊拉锐</th><th class="">天使</th></tr></thead><tbody><tr><td>当前 · 莱因哈特</td><td><b>+0.34</b></td><td>—</td><td class="">+2.74</td><td class="focus">+0.52</td><td class="">-3.21</td><td class="">+1.95</td><td class="">-0.31</td></tr><tr><td>未列出 · 温斯顿</td><td><b>+1.57</b></td><td>+1.23</td><td class="">+5.04</td><td class="focus">+3.96</td><td class="">-0.17</td><td class="">-0.75</td><td class="">-0.22</td></tr></tbody></table></div>
+<p class="muted">单查艾什的克星　温斯顿、破坏球、末日铁拳、D.Mon、D.Va。表中“未列出”供复核对照，未出现在换人建议中。</p></div></details>
+<details class="case" id="5T4" data-status="合理"><summary><span class="code">5T4</span><span class="pill ok">合理</span>路霸 · 禁疗集火<small>换 → 建议换人 · D.Va</small></summary>
+<div class="content"><p><strong>我方</strong>路霸、艾什、半藏、天使、禅雅塔　<span class="muted">本人排第一 · 默认重装</span></p><p><strong>敌方</strong>安娜、奥丽莎、堡垒、死神、巴蒂斯特</p>
+<p><strong>预判 · 换</strong>无净化，禁疗后常被堡垒集火。优先能隔断手雷和正面枪线的屏障或吸收型坦。</p><p><strong>实际</strong>建议换人。依次推荐 D.Va、西格玛、查莉娅</p>
+
+<div class="review">D.Va 能拦截手雷和堡垒火力，西格玛也能分隔射线。两者都改变了路霸只能硬吃伤害的处境。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="focus">安娜</th><th class="">奥丽莎</th><th class="">堡垒</th><th class="">死神</th><th class="">巴蒂斯特</th></tr></thead><tbody><tr><td>当前 · 路霸</td><td><b>-1.62</b></td><td>—</td><td class="focus">-5.03</td><td class="">-0.11</td><td class="">-3.05</td><td class="">+2.69</td><td class="">-2.62</td></tr><tr><td>推荐 1 · D.Va</td><td><b>+2.68</b></td><td>+4.30</td><td class="focus">+1.47</td><td class="">+1.90</td><td class="">+5.70</td><td class="">+0.38</td><td class="">+3.94</td></tr><tr><td>推荐 2 · 西格玛</td><td><b>+2.06</b></td><td>+3.69</td><td class="focus">+2.60</td><td class="">+1.23</td><td class="">+2.50</td><td class="">+1.72</td><td class="">+2.27</td></tr><tr><td>推荐 3 · 查莉娅</td><td><b>+1.26</b></td><td>+2.88</td><td class="focus">+2.54</td><td class="">+2.66</td><td class="">+1.19</td><td class="">+0.74</td><td class="">-0.84</td></tr></tbody></table></div>
+<p class="muted">单查安娜的克星　D.Mon、西格玛、查莉娅、奥丽莎、D.Va</p></div></details>
+<details class="case" id="5T5" data-status="合理"><summary><span class="code">5T5</span><span class="pill ok">合理</span>西格玛 · 轮转防御<small>留 → 继续使用</small></summary>
+<div class="content"><p><strong>我方</strong>西格玛、黑百合、索杰恩、巴蒂斯特、伊拉锐　<span class="muted">本人排第一 · 默认重装</span></p><p><strong>敌方</strong>奥丽莎、堡垒、士兵：76、安娜、天使</p>
+<p><strong>预判 · 留</strong>直线运载，盾和吸收轮流处理堡垒火力，队友能远射。不宜硬改无掩护的贴身打法。</p><p><strong>实际</strong>继续使用，没找到明显更好的选择</p>
+
+<div class="review">D.Va 能吃堡垒火力，但整体仅高 0.11 分。已有双远程队友，保留西格玛的远程屏障有明确价值。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">奥丽莎</th><th class="focus">堡垒</th><th class="">士兵：76</th><th class="">安娜</th><th class="">天使</th></tr></thead><tbody><tr><td>当前 · 西格玛</td><td><b>+1.32</b></td><td>—</td><td class="">+1.23</td><td class="focus">+2.50</td><td class="">+0.71</td><td class="">+2.60</td><td class="">-0.46</td></tr><tr><td>未列出 · D.Va</td><td><b>+1.43</b></td><td>+0.11</td><td class="">+1.90</td><td class="focus">+5.70</td><td class="">-1.53</td><td class="">+1.47</td><td class="">-0.41</td></tr></tbody></table></div>
+<p class="muted">单查堡垒的克星　毛加、D.Va、渣客女王、查莉娅、拉玛刹。表中“未列出”供复核对照，未出现在换人建议中。</p></div></details>
+<details class="case" id="5T6" data-status="合理"><summary><span class="code">5T6</span><span class="pill ok">合理</span>查莉娅 · 对空取舍<small>可 → 继续使用</small></summary>
+<div class="content"><p><strong>我方</strong>查莉娅、源氏、探奇、朱诺、安娜　<span class="muted">本人排第一 · 默认重装</span></p><p><strong>敌方</strong>D.Va、法老之鹰、回声、天使、雾子</p>
+<p><strong>预判 · 可</strong>能给突进队友套盾且能压机甲，但没人持续管双飞。若换，优先能追空中目标或挡空中火力。</p><p><strong>实际</strong>继续使用，没找到明显更好的选择</p>
+
+<div class="review">有给源氏、探奇套盾的价值，保留可以接受。如果高空火力才是实际死因，D.Va 对法老之鹰更好，队内对空缺口仍需留意。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">D.Va</th><th class="focus">法老之鹰</th><th class="">回声</th><th class="">天使</th><th class="">雾子</th></tr></thead><tbody><tr><td>当前 · 查莉娅</td><td><b>+2.31</b></td><td>—</td><td class="">+2.07</td><td class="focus">+2.69</td><td class="">+5.02</td><td class="">+0.17</td><td class="">+1.59</td></tr><tr><td>未列出 · D.Va</td><td><b>+2.24</b></td><td>-0.06</td><td class="">镜像</td><td class="focus">+6.43</td><td class="">+4.73</td><td class="">-0.41</td><td class="">-1.77</td></tr></tbody></table></div>
+<p class="muted">单查法老之鹰的克星　D.Va、金驭、毛加、破坏球、温斯顿。表中“未列出”供复核对照，未出现在换人建议中。</p></div></details>
+<details class="case" id="5T7" data-status="合理"><summary><span class="code">5T7</span><span class="pill ok">合理</span>破坏球 · 连续控制<small>换 → 建议换人 · 莱因哈特</small></summary>
+<div class="content"><p><strong>我方</strong>破坏球、猎空、回声、天使、安娜　<span class="muted">本人排第一 · 默认重装</span></p><p><strong>敌方</strong>路霸、卡西迪、美、布丽吉塔、瑞稀</p>
+<p><strong>预判 · 换</strong>球滚入后反复被减速、钩和定身，无法撤出。改成能稳步推线、抗控制或隔断控制的前排。</p><p><strong>实际</strong>建议换人。依次推荐 莱因哈特、拉玛刹、奥丽莎</p>
+
+<div class="review">球的撤离路线容易被封。莱因哈特和拉玛刹可以先挡控制再推进，降低单人深入的风险。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">路霸</th><th class="">卡西迪</th><th class="focus">美</th><th class="">布丽吉塔</th><th class="">瑞稀</th></tr></thead><tbody><tr><td>当前 · 破坏球</td><td><b>-2.50</b></td><td>—</td><td class="">-3.12</td><td class="">-3.72</td><td class="focus">-1.15</td><td class="">-1.99</td><td class="">-2.53</td></tr><tr><td>推荐 1 · 莱因哈特</td><td><b>+2.16</b></td><td>+4.66</td><td class="">-3.13</td><td class="">-1.17</td><td class="focus">+6.12</td><td class="">+7.16</td><td class="">+1.82</td></tr><tr><td>推荐 2 · 拉玛刹</td><td><b>+1.78</b></td><td>+4.28</td><td class="">-1.60</td><td class="">-0.53</td><td class="focus">+1.36</td><td class="">+9.74</td><td class="">-0.08</td></tr><tr><td>推荐 3 · 奥丽莎</td><td><b>+0.79</b></td><td>+3.29</td><td class="">+0.11</td><td class="">+1.03</td><td class="focus">+0.98</td><td class="">+1.03</td><td class="">+0.79</td></tr></tbody></table></div>
+<p class="muted">单查美的克星　莱因哈特、金驭、拉玛刹、奥丽莎</p></div></details>
+<details class="case" id="5T8" data-status="合理"><summary><span class="code">5T8</span><span class="pill ok">合理</span>拉玛刹 · 正面穿盾<small>留 → 继续使用</small></summary>
+<div class="content"><p><strong>我方</strong>拉玛刹、美、卡西迪、卢西奥、巴蒂斯特　<span class="muted">本人排第一 · 默认重装</span></p><p><strong>敌方</strong>莱因哈特、死神、托比昂、莫伊拉、布丽吉塔</p>
+<p><strong>预判 · 留</strong>拐角争夺，能隔断支援、变身穿盾，己方有加速。留住穿盾压力，同时要防死神。</p><p><strong>实际</strong>继续使用，没找到明显更好的选择</p>
+
+<div class="review">拉玛刹的穿盾能力与加速近战相配，没必要单为应对死神换掉。贴身交战仍要防近距离爆发。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="focus">莱因哈特</th><th class="">死神</th><th class="">托比昂</th><th class="">莫伊拉</th><th class="">布丽吉塔</th></tr></thead><tbody><tr><td>当前 · 拉玛刹</td><td><b>+3.54</b></td><td>—</td><td class="focus">+3.84</td><td class="">+2.08</td><td class="">+1.28</td><td class="">+0.76</td><td class="">+9.74</td></tr><tr><td>未列出 · 莱因哈特</td><td><b>+3.41</b></td><td>-0.13</td><td class="focus">镜像</td><td class="">+2.99</td><td class="">-3.29</td><td class="">+6.80</td><td class="">+7.16</td></tr></tbody></table></div>
+<p class="muted">单查莱因哈特的克星　温斯顿、路霸、破坏球、奥丽莎、毛加。表中“未列出”供复核对照，未出现在换人建议中。</p></div></details>
+<details class="case" id="5D1" data-status="合理"><summary><span class="code">5D1</span><span class="pill ok">合理</span>狂鼠 · 制空<small>换 → 建议换人 · 艾什</small></summary>
+<div class="content"><p><strong>我方</strong>狂鼠、死神、查莉娅、天使、莫伊拉　<span class="muted">本人排第一 · 默认输出</span></p><p><strong>敌方</strong>D.Va、法老之鹰、回声、天使、朱诺</p>
+<p><strong>预判 · 换</strong>开阔点被双飞持续轰炸，队友没有稳定对空。要能从地面持续点空，或直接空战。</p><p><strong>实际</strong>建议换人。依次推荐 艾什、士兵：76、卡西迪</p>
+
+<div class="review">三名候选都有稳定的对空枪线。艾什还有天使可配合，换人直接补上了原阵容缺少的射程。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">D.Va</th><th class="focus">法老之鹰</th><th class="">回声</th><th class="">天使</th><th class="">朱诺</th></tr></thead><tbody><tr><td>当前 · 狂鼠</td><td><b>-3.62</b></td><td>—</td><td class="">-2.21</td><td class="focus">-6.31</td><td class="">-4.19</td><td class="">-0.56</td><td class="">-4.84</td></tr><tr><td>推荐 1 · 艾什</td><td><b>+3.37</b></td><td>+6.99</td><td class="">-0.72</td><td class="focus">+7.27</td><td class="">+1.62</td><td class="">+1.69</td><td class="">+6.99</td></tr><tr><td>推荐 2 · 士兵：76</td><td><b>+3.35</b></td><td>+6.98</td><td class="">+1.53</td><td class="focus">+4.47</td><td class="">+2.60</td><td class="">+1.45</td><td class="">+6.72</td></tr><tr><td>推荐 3 · 卡西迪</td><td><b>+2.41</b></td><td>+6.03</td><td class="">+0.15</td><td class="focus">+4.77</td><td class="">+1.33</td><td class="">+1.65</td><td class="">+4.14</td></tr></tbody></table></div>
+<p class="muted">单查法老之鹰的克星　回声、艾什、埃姆雷、卡西迪、堡垒</p></div></details>
+<details class="case" id="5D2" data-status="合理"><summary><span class="code">5D2</span><span class="pill ok">合理</span>艾什 · 保留对空<small>留 → 继续使用</small></summary>
+<div class="content"><p><strong>我方</strong>艾什、猎空、西格玛、天使、安娜　<span class="muted">本人排第一 · 默认输出</span></p><p><strong>敌方</strong>奥丽莎、法老之鹰、源氏、天使、卢西奥</p>
+<p><strong>预判 · 留</strong>唯一稳定远程对空，有天使增伤和掩体。要保住制空火力，不能只为躲源氏换近战。</p><p><strong>实际</strong>继续使用，没找到明显更好的选择</p>
+
+<div class="review">艾什能持续压制法老之鹰。回声平均分更高，但会改变天使保护的枪线，继续使用稳妥。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">奥丽莎</th><th class="focus">法老之鹰</th><th class="">源氏</th><th class="">天使</th><th class="">卢西奥</th></tr></thead><tbody><tr><td>当前 · 艾什</td><td><b>+1.17</b></td><td>—</td><td class="">-0.27</td><td class="focus">+7.27</td><td class="">-1.20</td><td class="">+1.69</td><td class="">-1.66</td></tr><tr><td>未列出 · 回声</td><td><b>+2.72</b></td><td>+1.55</td><td class="">-0.82</td><td class="focus">+7.33</td><td class="">+3.95</td><td class="">-0.07</td><td class="">+3.21</td></tr></tbody></table></div>
+<p class="muted">单查法老之鹰的克星　回声、埃姆雷、卡西迪、堡垒、士兵：76。表中“未列出”供复核对照，未出现在换人建议中。</p></div></details>
+<details class="case" id="5D3" data-status="合理"><summary><span class="code">5D3</span><span class="pill ok">合理</span>黑百合 · 反突进<small>换 → 建议换人 · 狂鼠</small></summary>
+<div class="content"><p><strong>我方</strong>黑百合、半藏、莱因哈特、天使、禅雅塔　<span class="muted">本人排第一 · 默认输出</span></p><p><strong>敌方</strong>温斯顿、源氏、猎空、雾子、卢西奥</p>
+<p><strong>预判 · 换</strong>双狙阵地被连续贴脸，黑百合已无法开镜。换能在近处活下来并保护后排的输出，如死神、卡西迪、美。</p><p><strong>实际</strong>建议换人。依次推荐 狂鼠、法老之鹰、斩仇</p>
+
+<div class="review">狂鼠可用夹子和爆破雷守住落点，能缓解被贴脸的问题。第二位法老之鹰更偏自保，若目标是贴身护住半藏，卡西迪或死神更直接。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="focus">温斯顿</th><th class="">源氏</th><th class="">猎空</th><th class="">雾子</th><th class="">卢西奥</th></tr></thead><tbody><tr><td>当前 · 黑百合</td><td><b>-5.32</b></td><td>—</td><td class="focus">-9.33</td><td class="">-3.18</td><td class="">-2.11</td><td class="">-6.57</td><td class="">-5.40</td></tr><tr><td>推荐 1 · 狂鼠</td><td><b>+3.09</b></td><td>+8.41</td><td class="focus">+1.46</td><td class="">+2.01</td><td class="">+5.55</td><td class="">+3.50</td><td class="">+2.94</td></tr><tr><td>推荐 2 · 法老之鹰</td><td><b>+2.53</b></td><td>+7.84</td><td class="focus">-2.03</td><td class="">+0.23</td><td class="">-0.64</td><td class="">+5.89</td><td class="">+9.17</td></tr><tr><td>推荐 3 · 斩仇</td><td><b>+1.80</b></td><td>+7.12</td><td class="focus">-1.72</td><td class="">+3.77</td><td class="">+1.57</td><td class="">+2.45</td><td class="">+2.94</td></tr></tbody></table></div>
+<p class="muted">单查温斯顿的克星　堡垒、死神、托比昂、猎空、卡西迪</p></div></details>
+<details class="case" id="5D5" data-status="合理"><summary><span class="code">5D5</span><span class="pill ok">合理</span>死神 · 反突进<small>留 → 继续使用</small></summary>
+<div class="content"><p><strong>我方</strong>死神、索杰恩、D.Va、卢西奥、雾子　<span class="muted">本人排第一 · 默认输出</span></p><p><strong>敌方</strong>温斯顿、源氏、探奇、安娜、朱诺</p>
+<p><strong>预判 · 留</strong>敌方每波都跳后排，死神留在支援身边能迅速逼退温斯顿。优先守住近距离火力。</p><p><strong>实际</strong>继续使用，没找到明显更好的选择</p>
+
+<div class="review">死神对温斯顿的直接威慑很强，配合机甲回防可以逼退落地的敌人。继续使用符合保护后排的任务。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="focus">温斯顿</th><th class="">源氏</th><th class="">探奇</th><th class="">安娜</th><th class="">朱诺</th></tr></thead><tbody><tr><td>当前 · 死神</td><td><b>+1.98</b></td><td>—</td><td class="focus">+7.19</td><td class="">-1.59</td><td class="">+2.77</td><td class="">-1.25</td><td class="">+2.80</td></tr><tr><td>未列出 · 秩序之光</td><td><b>+1.82</b></td><td>-0.16</td><td class="focus">+0.66</td><td class="">+6.23</td><td class="">+0.31</td><td class="">-1.41</td><td class="">+3.34</td></tr></tbody></table></div>
+<p class="muted">单查温斯顿的克星　堡垒、托比昂、猎空、卡西迪、狂鼠。表中“未列出”供复核对照，未出现在换人建议中。</p></div></details>
+<details class="case" id="5D7" data-status="合理"><summary><span class="code">5D7</span><span class="pill ok">合理</span>法老之鹰 · 空中压制<small>留 → 继续使用</small></summary>
+<div class="content"><p><strong>我方</strong>法老之鹰、士兵：76、D.Va、天使、雾子　<span class="muted">本人排第一 · 默认输出</span></p><p><strong>敌方</strong>莱因哈特、狂鼠、死神、莫伊拉、卢西奥</p>
+<p><strong>预判 · 留</strong>室外高空有天使跟随，对面地面短手抱团。保留垂直火力和范围压制。</p><p><strong>实际</strong>继续使用，没找到明显更好的选择</p>
+
+<div class="review">对手以地面短手为主，能持续威胁高空的手段有限。法老之鹰保留高度差，能继续压住抱团前排。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">莱因哈特</th><th class="">狂鼠</th><th class="focus">死神</th><th class="">莫伊拉</th><th class="">卢西奥</th></tr></thead><tbody><tr><td>当前 · 法老之鹰</td><td><b>+6.32</b></td><td>—</td><td class="">+10.70</td><td class="">+6.31</td><td class="focus">+2.99</td><td class="">+2.44</td><td class="">+9.17</td></tr><tr><td>未列出 · 狂鼠</td><td><b>+2.80</b></td><td>-3.53</td><td class="">+3.40</td><td class="">镜像</td><td class="focus">+0.95</td><td class="">+3.90</td><td class="">+2.94</td></tr></tbody></table></div>
+<p class="muted">单查死神的克星　索杰恩、斩仇、死怨、黑百合、猎空。表中“未列出”供复核对照，未出现在换人建议中。</p></div></details>
+<details class="case" id="5S1" data-status="合理"><summary><span class="code">5S1</span><span class="pill ok">合理</span>布丽吉塔 · 保护安娜<small>留 → 继续使用</small></summary>
+<div class="content"><p><strong>我方</strong>布丽吉塔、安娜、西格玛、艾什、士兵：76　<span class="muted">本人排第一 · 默认支援</span></p><p><strong>敌方</strong>温斯顿、猎空、源氏、雾子、朱诺</p>
+<p><strong>预判 · 留</strong>安娜是主要被切目标，布丽吉塔能贴身保人并击退。保留反突进职责。</p><p><strong>实际</strong>继续使用，没找到明显更好的选择</p>
+
+<div class="review">布丽吉塔对猎空有优势，击退还能给安娜留出撤离距离。莫伊拉平均分更高，却不能同样保护安娜。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">温斯顿</th><th class="focus">猎空</th><th class="">源氏</th><th class="">雾子</th><th class="">朱诺</th></tr></thead><tbody><tr><td>当前 · 布丽吉塔</td><td><b>+0.89</b></td><td>—</td><td class="">-2.81</td><td class="focus">+2.26</td><td class="">+3.54</td><td class="">+3.10</td><td class="">-1.63</td></tr><tr><td>未列出 · 莫伊拉</td><td><b>+2.17</b></td><td>+1.28</td><td class="">+0.29</td><td class="focus">-2.79</td><td class="">+9.38</td><td class="">-1.62</td><td class="">+5.60</td></tr></tbody></table></div>
+<p class="muted">单查猎空的克星　瑞稀、雾子、卢西奥。表中“未列出”供复核对照，未出现在换人建议中。</p></div></details>
+<details class="case" id="5S2" data-status="合理"><summary><span class="code">5S2</span><span class="pill ok">合理</span>禅雅塔 · 自保与反切<small>换 → 建议换人 · 飞天猫</small></summary>
+<div class="content"><p><strong>我方</strong>禅雅塔、天使、莱因哈特、黑百合、半藏　<span class="muted">本人排第一 · 默认支援</span></p><p><strong>敌方</strong>末日铁拳、猎空、源氏、卢西奥、雾子</p>
+<p><strong>预判 · 换</strong>禅雅塔被集火先倒，另一支援要跟狙。优先自保强且能支援队友的雾子、布丽吉塔、莫伊拉等。</p><p><strong>实际</strong>建议换人。依次推荐 飞天猫、布丽吉塔、瑞稀</p>
+
+<div class="review">飞天猫可以快速避开地面突进并击退近身敌人，第二位布丽吉塔能护住队友。两种方案都比原地被集火更可行。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">末日铁拳</th><th class="focus">猎空</th><th class="">源氏</th><th class="">卢西奥</th><th class="">雾子</th></tr></thead><tbody><tr><td>当前 · 禅雅塔</td><td><b>-1.50</b></td><td>—</td><td class="">+0.52</td><td class="focus">+0.39</td><td class="">-3.24</td><td class="">-4.11</td><td class="">-1.07</td></tr><tr><td>推荐 1 · 飞天猫</td><td><b>+3.80</b></td><td>+5.30</td><td class="">+5.45</td><td class="focus">+0.33</td><td class="">+4.73</td><td class="">+7.69</td><td class="">+0.80</td></tr><tr><td>推荐 2 · 布丽吉塔</td><td><b>+2.36</b></td><td>+3.86</td><td class="">+1.26</td><td class="focus">+2.26</td><td class="">+3.54</td><td class="">+1.65</td><td class="">+3.10</td></tr><tr><td>推荐 3 · 瑞稀</td><td><b>+2.33</b></td><td>+3.83</td><td class="">+3.67</td><td class="focus">+9.91</td><td class="">-2.34</td><td class="">-0.20</td><td class="">+0.61</td></tr></tbody></table></div>
+<p class="muted">单查猎空的克星　瑞稀、雾子、安娜、布丽吉塔、卢西奥</p></div></details>
+<details class="case" id="5S3" data-status="合理"><summary><span class="code">5S3</span><span class="pill ok">合理</span>雾子 · 净化<small>留 → 继续使用</small></summary>
+<div class="content"><p><strong>我方</strong>雾子、巴蒂斯特、毛加、堡垒、卡西迪　<span class="muted">本人排第一 · 默认支援</span></p><p><strong>敌方</strong>渣客女王、美、士兵：76、安娜、卢西奥</p>
+<p><strong>预判 · 留</strong>毛加常吃禁疗，雾子是队内唯一净化。保留铃解禁疗和女王大招。</p><p><strong>实际</strong>继续使用，没找到明显更好的选择</p>
+
+<div class="review">雾子是己方唯一能迅速解除禁疗的支援。保留她同时照顾到了毛加续航和女王大招。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">渣客女王</th><th class="">美</th><th class="">士兵：76</th><th class="focus">安娜</th><th class="">卢西奥</th></tr></thead><tbody><tr><td>当前 · 雾子</td><td><b>+0.88</b></td><td>—</td><td class="">+4.08</td><td class="">-0.09</td><td class="">+0.05</td><td class="focus">+2.06</td><td class="">-1.71</td></tr><tr><td>未列出 · 布丽吉塔</td><td><b>+1.81</b></td><td>+0.94</td><td class="">-0.79</td><td class="">+1.75</td><td class="">+7.54</td><td class="focus">-1.08</td><td class="">+1.65</td></tr></tbody></table></div>
+<p class="muted">单查安娜的克星　无漾、伊拉锐、卢西奥、天使。表中“未列出”供复核对照，未出现在换人建议中。</p></div></details>
+<details class="case" id="5S4" data-status="合理"><summary><span class="code">5S4</span><span class="pill ok">合理</span>天使 · 保护与增伤<small>可 → 考虑换人 · 瑞稀</small></summary>
+<div class="content"><p><strong>我方</strong>天使、安娜、西格玛、艾什、回声　<span class="muted">本人排第一 · 默认支援</span></p><p><strong>敌方</strong>温斯顿、猎空、卡西迪、雾子、布丽吉塔</p>
+<p><strong>预判 · 可</strong>有两名增伤对象，也有后排压力。可留天使转移，也可换能保护安娜、限制突进的支援。</p><p><strong>实际</strong>可以考虑换人。依次推荐 瑞稀</p>
+
+<div class="review">瑞稀的锁链能限制猎空，天使也有两个明确增伤对象。给出可选方案，留给玩家按后排实际压力决定，合适。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">温斯顿</th><th class="focus">猎空</th><th class="">卡西迪</th><th class="">雾子</th><th class="">布丽吉塔</th></tr></thead><tbody><tr><td>当前 · 天使</td><td><b>-0.41</b></td><td>—</td><td class="">+0.22</td><td class="focus">-0.80</td><td class="">-1.65</td><td class="">+0.26</td><td class="">-0.08</td></tr><tr><td>推荐 1 · 瑞稀</td><td><b>+2.92</b></td><td>+3.33</td><td class="">+2.74</td><td class="focus">+9.91</td><td class="">+0.19</td><td class="">+0.61</td><td class="">+1.15</td></tr></tbody></table></div>
+<p class="muted">单查猎空的克星　瑞稀、雾子、布丽吉塔、卢西奥</p></div></details>
+<details class="case" id="5S5" data-status="合理"><summary><span class="code">5S5</span><span class="pill ok">合理</span>生命之梭 · 救援<small>留 → 继续使用</small></summary>
+<div class="content"><p><strong>我方</strong>生命之梭、巴蒂斯特、莱因哈特、美、死神　<span class="muted">本人排第一 · 默认支援</span></p><p><strong>敌方</strong>路霸、美、狂鼠、安娜、布丽吉塔</p>
+<p><strong>预判 · 留</strong>拐角常被钩走或冰墙隔开，已有群疗，拉人能救出落单前排。优先保留救援。</p><p><strong>实际</strong>继续使用，没找到明显更好的选择</p>
+
+<div class="review">生命之梭能把被钩走或隔开的前排拉回来。已有巴蒂斯特负责范围治疗，没必要只凭单个敌人的分数替换他。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="focus">路霸</th><th class="">美</th><th class="">狂鼠</th><th class="">安娜</th><th class="">布丽吉塔</th></tr></thead><tbody><tr><td>当前 · 生命之梭</td><td><b>+0.98</b></td><td>—</td><td class="focus">+0.61</td><td class="">+1.77</td><td class="">+1.74</td><td class="">-0.72</td><td class="">+1.52</td></tr><tr><td>未列出 · 血律</td><td><b>+1.47</b></td><td>+0.49</td><td class="focus">+5.92</td><td class="">+0.45</td><td class="">+3.06</td><td class="">-0.80</td><td class="">-1.25</td></tr></tbody></table></div>
+<p class="muted">单查路霸的克星　血律、安娜、卢西奥、朱诺、布丽吉塔。表中“未列出”供复核对照，未出现在换人建议中。</p></div></details>
+<details class="case" id="6T3" data-status="合理"><summary><span class="code">6T3</span><span class="pill ok">合理</span>查莉娅 · 掩护过门<small>可 → 继续使用</small></summary>
+<div class="content"><p><strong>我方</strong>查莉娅、莱因哈特、美、卡西迪、巴蒂斯特、卢西奥　<span class="muted">本人排第一 · 默认重装</span></p><p><strong>敌方</strong>拉玛刹、西格玛、半藏、狂鼠、安娜、朱诺</p>
+<p><strong>预判 · 可</strong>护盾能帮大锤近身，远程消耗也很重。可等加速过门，或补持续吸收、挡远射的副坦。</p><p><strong>实际</strong>继续使用，没找到明显更好的选择</p>
+
+<div class="review">两套护盾与加速能让近战阵容过门。换温斯顿平均只多约 0.02 分，不能据此断定他能更好护住队友。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="focus">拉玛刹</th><th class="">西格玛</th><th class="">半藏</th><th class="">狂鼠</th><th class="">安娜</th><th class="">朱诺</th></tr></thead><tbody><tr><td>当前 · 查莉娅</td><td><b>+1.38</b></td><td>—</td><td class="focus">-0.76</td><td class="">+4.05</td><td class="">+1.58</td><td class="">-0.43</td><td class="">+2.35</td><td class="">+1.51</td></tr><tr><td>未列出 · 温斯顿</td><td><b>+1.41</b></td><td>+0.02</td><td class="focus">-0.46</td><td class="">+7.24</td><td class="">-0.02</td><td class="">-1.25</td><td class="">-0.24</td><td class="">+3.18</td></tr></tbody></table></div>
+<p class="muted">单查拉玛刹的克星　破坏球、毛加、奥丽莎、末日铁拳、路霸。表中“未列出”供复核对照，未出现在换人建议中。</p></div></details>
+<details class="case" id="6T4" data-status="合理"><summary><span class="code">6T4</span><span class="pill ok">合理</span>西格玛 · 防御轮转<small>留 → 继续使用</small></summary>
+<div class="content"><p><strong>我方</strong>西格玛、D.Va、艾什、士兵：76、巴蒂斯特、安娜　<span class="muted">本人排第一 · 默认重装</span></p><p><strong>敌方</strong>奥丽莎、毛加、堡垒、索杰恩、天使、雾子</p>
+<p><strong>预判 · 留</strong>盾和机甲轮转吸火、护住双枪线。保持能从远处削耗的主坦。</p><p><strong>实际</strong>继续使用，没找到明显更好的选择</p>
+
+<div class="review">西格玛屏障和机甲矩阵互补，双枪手能持续输出。保留比换成依赖贴脸的坦更适合这条枪线。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">奥丽莎</th><th class="">毛加</th><th class="focus">堡垒</th><th class="">索杰恩</th><th class="">天使</th><th class="">雾子</th></tr></thead><tbody><tr><td>当前 · 西格玛</td><td><b>+2.83</b></td><td>—</td><td class="">+1.27</td><td class="">+7.40</td><td class="focus">+1.81</td><td class="">+2.01</td><td class="">+0.01</td><td class="">+4.48</td></tr><tr><td>未列出 · D.Mon</td><td><b>+1.61</b></td><td>-1.22</td><td class="">-1.27</td><td class="">+7.06</td><td class="focus">+3.39</td><td class="">+0.97</td><td class="">-1.53</td><td class="">+1.04</td></tr></tbody></table></div>
+<p class="muted">单查堡垒的克星　毛加、渣客女王、D.Mon。表中“未列出”供复核对照，未出现在换人建议中。</p></div></details>
+<details class="case" id="6T7" data-status="合理"><summary><span class="code">6T7</span><span class="pill ok">合理</span>温斯顿 · 单坦护线<small>换 → 建议换人 · 西格玛</small></summary>
+<div class="content"><p><strong>我方</strong>温斯顿、艾什、黑百合、半藏、天使、禅雅塔　<span class="muted">本人排第一 · 默认重装</span></p><p><strong>敌方</strong>路霸、毛加、死神、堡垒、莫伊拉、卢西奥</p>
+<p><strong>预判 · 换</strong>单坦三远射，没队友能跟跳，落地即被近战爆发击倒。应换能为后排挡火力、远程推线的前排。</p><p><strong>实际</strong>建议换人。依次推荐 西格玛、毛加、莱因哈特</p>
+
+<div class="review">西格玛能让三名远射队友隔盾输出，且无需跳进死神和堡垒的火力圈。首选同时修正了个人风险和队伍站位。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">路霸</th><th class="">毛加</th><th class="focus">死神</th><th class="">堡垒</th><th class="">莫伊拉</th><th class="">卢西奥</th></tr></thead><tbody><tr><td>当前 · 温斯顿</td><td><b>-4.88</b></td><td>—</td><td class="">-7.32</td><td class="">-4.74</td><td class="focus">-8.66</td><td class="">-8.56</td><td class="">-0.88</td><td class="">+0.87</td></tr><tr><td>推荐 1 · 西格玛</td><td><b>+1.73</b></td><td>+6.61</td><td class="">+3.71</td><td class="">+7.40</td><td class="focus">+2.75</td><td class="">+1.81</td><td class="">-6.77</td><td class="">+1.46</td></tr><tr><td>推荐 2 · 毛加</td><td><b>+1.68</b></td><td>+6.57</td><td class="">+2.97</td><td class="">镜像</td><td class="focus">-0.75</td><td class="">+6.19</td><td class="">+2.64</td><td class="">-2.62</td></tr><tr><td>推荐 3 · 莱因哈特</td><td><b>+1.56</b></td><td>+6.44</td><td class="">-1.69</td><td class="">-0.44</td><td class="focus">+3.51</td><td class="">-1.69</td><td class="">+6.39</td><td class="">+3.29</td></tr></tbody></table></div>
+<p class="muted">单查死神的克星　莱因哈特、西格玛、骇灾、拉玛刹、D.Mon</p></div></details>
+<details class="case" id="6T8" data-status="合理"><summary><span class="code">6T8</span><span class="pill ok">合理</span>拉玛刹 · 单坦守门<small>留 → 继续使用</small></summary>
+<div class="content"><p><strong>我方</strong>拉玛刹、源氏、美、死神、卢西奥、巴蒂斯特　<span class="muted">本人排第一 · 默认重装</span></p><p><strong>敌方</strong>莱因哈特、查莉娅、秩序之光、托比昂、莫伊拉、布丽吉塔</p>
+<p><strong>预判 · 留</strong>单坦带三近战争窄门，保留穿盾与挡伤，不能为了对某个支援占优就放弃正面。</p><p><strong>实际</strong>继续使用，没找到明显更好的选择</p>
+
+<div class="review">拉玛刹能威胁大锤盾后的敌人并维持正面，既有加速也有范围治疗，继续带队过门合理。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="focus">莱因哈特</th><th class="">查莉娅</th><th class="">秩序之光</th><th class="">托比昂</th><th class="">莫伊拉</th><th class="">布丽吉塔</th></tr></thead><tbody><tr><td>当前 · 拉玛刹</td><td><b>+3.71</b></td><td>—</td><td class="focus">+6.48</td><td class="">+0.76</td><td class="">+2.76</td><td class="">+0.82</td><td class="">+0.41</td><td class="">+11.01</td></tr><tr><td>未列出 · 莱因哈特</td><td><b>+3.57</b></td><td>-0.14</td><td class="focus">镜像</td><td class="">+4.03</td><td class="">+4.38</td><td class="">-2.30</td><td class="">+6.39</td><td class="">+5.36</td></tr></tbody></table></div>
+<p class="muted">单查莱因哈特的克星　温斯顿、奥丽莎、路霸、末日铁拳、破坏球。表中“未列出”供复核对照，未出现在换人建议中。</p></div></details>
+<details class="case" id="6D2" data-status="合理"><summary><span class="code">6D2</span><span class="pill ok">合理</span>卡西迪 · 限制位移<small>留 → 继续使用</small></summary>
+<div class="content"><p><strong>我方</strong>卡西迪、艾什、查莉娅、西格玛、安娜、禅雅塔　<span class="muted">本人排第一 · 默认输出</span></p><p><strong>敌方</strong>温斯顿、末日铁拳、猎空、源氏、朱诺、雾子</p>
+<p><strong>预判 · 留</strong>突进阵容直切双后排，卡西迪留在身边限制位移。保留稳定反突进火力。</p><p><strong>实际</strong>继续使用，没找到明显更好的选择</p>
+
+<div class="review">卡西迪有短距离限制位移和稳定点射，正适合守在安娜与禅雅塔身边，换掉会让后排少一层保护。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">温斯顿</th><th class="">末日铁拳</th><th class="focus">猎空</th><th class="">源氏</th><th class="">朱诺</th><th class="">雾子</th></tr></thead><tbody><tr><td>当前 · 卡西迪</td><td><b>+1.88</b></td><td>—</td><td class="">+3.79</td><td class="">+1.48</td><td class="focus">+3.69</td><td class="">-1.00</td><td class="">+5.40</td><td class="">-2.06</td></tr><tr><td>未列出 · 秩序之光</td><td><b>+1.49</b></td><td>-0.39</td><td class="">-0.26</td><td class="">-2.10</td><td class="focus">+0.62</td><td class="">+6.67</td><td class="">+3.71</td><td class="">+0.28</td></tr></tbody></table></div>
+<p class="muted">单查猎空的克星　狂鼠、死怨、斩仇、托比昂、美。表中“未列出”供复核对照，未出现在换人建议中。</p></div></details>
+<details class="case" id="6D3" data-status="合理"><summary><span class="code">6D3</span><span class="pill ok">合理</span>猎空 · 清理炮台<small>可 → 考虑换人 · 黑百合</small></summary>
+<div class="content"><p><strong>我方</strong>猎空、源氏、温斯顿、D.Va、天使、安娜　<span class="muted">本人排第一 · 默认输出</span></p><p><strong>敌方</strong>莱因哈特、查莉娅、托比昂、卡西迪、布丽吉塔、巴蒂斯特</p>
+<p><strong>预判 · 可</strong>炮台与控制压缩猎空空间，但能跟双坦集火。可留打错峰，或先用中远程火力拆炮台。</p><p><strong>实际</strong>可以考虑换人。依次推荐 黑百合、法老之鹰、堡垒</p>
+
+<div class="review">黑百合和法老之鹰都能在控制范围外拆炮台。只给考虑，保留与双坦同步进场的猎空选项，符合两种打法。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">莱因哈特</th><th class="">查莉娅</th><th class="focus">托比昂</th><th class="">卡西迪</th><th class="">布丽吉塔</th><th class="">巴蒂斯特</th></tr></thead><tbody><tr><td>当前 · 猎空</td><td><b>-1.31</b></td><td>—</td><td class="">-1.11</td><td class="">+0.72</td><td class="focus">-2.03</td><td class="">-3.69</td><td class="">-3.39</td><td class="">+1.61</td></tr><tr><td>推荐 1 · 黑百合</td><td><b>+2.63</b></td><td>+3.95</td><td class="">-0.49</td><td class="">+3.97</td><td class="focus">+2.77</td><td class="">+5.64</td><td class="">+1.77</td><td class="">+2.14</td></tr><tr><td>推荐 2 · 法老之鹰</td><td><b>+2.42</b></td><td>+3.73</td><td class="">+11.10</td><td class="">-1.28</td><td class="focus">+1.88</td><td class="">-6.37</td><td class="">+16.77</td><td class="">-7.61</td></tr><tr><td>推荐 3 · 堡垒</td><td><b>+1.77</b></td><td>+3.09</td><td class="">+1.69</td><td class="">-0.34</td><td class="focus">+2.43</td><td class="">+2.94</td><td class="">+7.04</td><td class="">-3.12</td></tr></tbody></table></div>
+<p class="muted">单查托比昂的克星　黑百合、艾什、堡垒、士兵：76、埃姆雷</p></div></details>
+<details class="case" id="6D4" data-status="合理"><summary><span class="code">6D4</span><span class="pill ok">合理</span>黑百合 · 反突进<small>换 → 建议换人 · 狂鼠</small></summary>
+<div class="content"><p><strong>我方</strong>黑百合、半藏、西格玛、查莉娅、安娜、天使　<span class="muted">本人排第一 · 默认输出</span></p><p><strong>敌方</strong>破坏球、温斯顿、源氏、猎空、雾子、卢西奥</p>
+<p><strong>预判 · 换</strong>双突进坦和双机动输出同时贴脸，狙击位连续失守。需要近身自保、拆坦或减速控场。</p><p><strong>实际</strong>建议换人。依次推荐 狂鼠、哈德逊、托比昂</p>
+
+<div class="review">狂鼠可以预埋夹子封落点，哈德逊有近身控制，托比昂可用炮台分担对侧翼的注意力。三位都比开不出镜的狙击手更能守阵地。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">破坏球</th><th class="focus">温斯顿</th><th class="">源氏</th><th class="">猎空</th><th class="">雾子</th><th class="">卢西奥</th></tr></thead><tbody><tr><td>当前 · 黑百合</td><td><b>-6.93</b></td><td>—</td><td class="">-9.50</td><td class="focus">-10.53</td><td class="">-3.92</td><td class="">-3.68</td><td class="">-7.53</td><td class="">-6.40</td></tr><tr><td>推荐 1 · 狂鼠</td><td><b>+2.84</b></td><td>+9.77</td><td class="">+2.25</td><td class="focus">+1.25</td><td class="">+2.44</td><td class="">+4.98</td><td class="">+3.63</td><td class="">+2.50</td></tr><tr><td>推荐 2 · 哈德逊</td><td><b>+2.17</b></td><td>+9.10</td><td class="">+12.34</td><td class="focus">-1.12</td><td class="">+0.46</td><td class="">+0.32</td><td class="">+0.08</td><td class="">+0.95</td></tr><tr><td>推荐 3 · 托比昂</td><td><b>+1.82</b></td><td>+8.75</td><td class="">+1.36</td><td class="focus">+5.57</td><td class="">+1.62</td><td class="">+2.03</td><td class="">-0.22</td><td class="">+0.56</td></tr></tbody></table></div>
+<p class="muted">单查温斯顿的克星　死神、堡垒、托比昂、猎空、卡西迪</p></div></details>
+<details class="case" id="6D7" data-status="合理"><summary><span class="code">6D7</span><span class="pill ok">合理</span>源氏 · 补第二支援<small>换 → 建议换人 · 飞天猫</small></summary>
+<div class="content"><p><strong>我方</strong>源氏、猎空、死神、末日铁拳、破坏球、安娜　<span class="muted">本人排第一 · 手选支援</span></p><p><strong>敌方</strong>莱因哈特、查莉娅、美、秩序之光、布丽吉塔、莫伊拉</p>
+<p><strong>预判 · 换</strong>双坦三近战输出仅安娜治疗，源氏受光束压制。主动补支援，优先能追随突进或支援安娜自保的英雄。</p><p><strong>实际</strong>建议换人。依次推荐 飞天猫、生命之梭、无漾（仅针对查莉娅）</p>
+<p class="muted">队形提示　我方目前仅 1 名支援，跨职责换人请留意队形</p>
+<div class="review">手动要求支援后，飞天猫能跟上球和铁拳，且能给突进队友补范围治疗。生命之梭也能撤回被隔开的队友，符合补位目标。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">莱因哈特</th><th class="">查莉娅</th><th class="">美</th><th class="focus">秩序之光</th><th class="">布丽吉塔</th><th class="">莫伊拉</th></tr></thead><tbody><tr><td>当前 · 源氏</td><td><b>-5.08</b></td><td>—</td><td class="">+1.69</td><td class="">-6.19</td><td class="">-5.10</td><td class="focus">-6.67</td><td class="">-4.36</td><td class="">-9.86</td></tr><tr><td>推荐 1 · 飞天猫</td><td><b>+2.25</b></td><td>+7.33</td><td class="">+6.42</td><td class="">-1.56</td><td class="">+2.88</td><td class="focus">-0.50</td><td class="">+8.77</td><td class="">-2.51</td></tr><tr><td>推荐 2 · 生命之梭</td><td><b>+1.68</b></td><td>+6.76</td><td class="">-0.61</td><td class="">-0.41</td><td class="">+2.51</td><td class="focus">-0.17</td><td class="">+2.27</td><td class="">+6.49</td></tr><tr><td>推荐 3 · 无漾</td><td><b>+1.19</b></td><td>+6.27</td><td class="">-1.30</td><td class="">+6.58</td><td class="">-0.48</td><td class="focus">+2.58</td><td class="">+0.15</td><td class="">-0.41</td></tr></tbody></table></div>
+<p class="muted">单查秩序之光的克星　莫伊拉、无漾、瑞稀、布丽吉塔</p></div></details>
+<details class="case" id="6D8" data-status="合理"><summary><span class="code">6D8</span><span class="pill ok">合理</span>艾什 · 保留唯一输出<small>留 → 继续使用</small></summary>
+<div class="content"><p><strong>我方</strong>艾什、天使、安娜、布丽吉塔、西格玛、查莉娅　<span class="muted">本人排第一 · 默认输出</span></p><p><strong>敌方</strong>D.Va、温斯顿、法老之鹰、回声、天使、朱诺</p>
+<p><strong>预判 · 留</strong>单输出三支援，只有艾什持续点空，有天使增伤和保护。不要为打地面坦克丢掉对空枪线。</p><p><strong>实际</strong>继续使用，没找到明显更好的选择</p>
+
+<div class="review">艾什是唯一输出并有三名支援可配合。面对双飞保留她的远程点射合理，不应只为躲突进而失去射程。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">D.Va</th><th class="">温斯顿</th><th class="focus">法老之鹰</th><th class="">回声</th><th class="">天使</th><th class="">朱诺</th></tr></thead><tbody><tr><td>当前 · 艾什</td><td><b>+2.35</b></td><td>—</td><td class="">-1.00</td><td class="">-4.06</td><td class="focus">+7.45</td><td class="">+2.49</td><td class="">+1.56</td><td class="">+7.65</td></tr><tr><td>未列出 · 卡西迪</td><td><b>+3.15</b></td><td>+0.80</td><td class="">-0.80</td><td class="">+3.79</td><td class="focus">+6.37</td><td class="">+2.61</td><td class="">+1.52</td><td class="">+5.40</td></tr></tbody></table></div>
+<p class="muted">单查法老之鹰的克星　回声、埃姆雷、卡西迪、士兵：76、堡垒。表中“未列出”供复核对照，未出现在换人建议中。</p></div></details>
+<details class="case" id="6S1" data-status="合理"><summary><span class="code">6S1</span><span class="pill ok">合理</span>布丽吉塔 · 后排护卫<small>留 → 继续使用</small></summary>
+<div class="content"><p><strong>我方</strong>布丽吉塔、安娜、禅雅塔、西格玛、艾什、半藏　<span class="muted">本人排第一 · 默认支援</span></p><p><strong>敌方</strong>末日铁拳、温斯顿、猎空、源氏、雾子、卢西奥</p>
+<p><strong>预判 · 留</strong>单坦三辅，安娜和禅雅塔共站后排。布丽吉塔是唯一近身护卫，需驱赶连续进场的敌人。</p><p><strong>实际</strong>继续使用，没找到明显更好的选择</p>
+
+<div class="review">一名近身护卫能同时照顾安娜和禅雅塔，挡住第一轮切入。保留布丽吉塔比单看平均分换飞天猫更稳妥。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">末日铁拳</th><th class="">温斯顿</th><th class="focus">猎空</th><th class="">源氏</th><th class="">雾子</th><th class="">卢西奥</th></tr></thead><tbody><tr><td>当前 · 布丽吉塔</td><td><b>+2.50</b></td><td>—</td><td class="">+2.12</td><td class="">+0.16</td><td class="focus">+3.39</td><td class="">+4.36</td><td class="">+3.24</td><td class="">+1.74</td></tr><tr><td>未列出 · 飞天猫</td><td><b>+2.94</b></td><td>+0.44</td><td class="">+6.74</td><td class="">-1.67</td><td class="focus">-0.80</td><td class="">+5.11</td><td class="">-0.30</td><td class="">+8.57</td></tr></tbody></table></div>
+<p class="muted">单查猎空的克星　瑞稀、雾子、卢西奥、无漾。表中“未列出”供复核对照，未出现在换人建议中。</p></div></details>
+<details class="case" id="6S2" data-status="合理"><summary><span class="code">6S2</span><span class="pill ok">合理</span>禅雅塔 · 限制追击<small>换 → 建议换人 · 瑞稀</small></summary>
+<div class="content"><p><strong>我方</strong>禅雅塔、天使、温斯顿、D.Va、猎空、源氏　<span class="muted">本人排第一 · 默认支援</span></p><p><strong>敌方</strong>破坏球、末日铁拳、猎空、回声、雾子、朱诺</p>
+<p><strong>预判 · 换</strong>双向突进，禅雅塔无法跟上且被反切先倒。优先能撤离跟队且有足够治疗的机动支援。</p><p><strong>实际</strong>建议换人。依次推荐 瑞稀、安娜、布丽吉塔</p>
+
+<div class="review">瑞稀的锁链能打断铁拳或球的切入，纸人也能留退路。首选合理。第二位安娜若孤立站位仍可能被先切，需要队友回防。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">破坏球</th><th class="focus">末日铁拳</th><th class="">猎空</th><th class="">回声</th><th class="">雾子</th><th class="">朱诺</th></tr></thead><tbody><tr><td>当前 · 禅雅塔</td><td><b>-1.56</b></td><td>—</td><td class="">-1.07</td><td class="focus">-0.76</td><td class="">-0.35</td><td class="">-2.52</td><td class="">-1.86</td><td class="">-2.79</td></tr><tr><td>推荐 1 · 瑞稀</td><td><b>+2.62</b></td><td>+4.18</td><td class="">+4.25</td><td class="focus">+4.82</td><td class="">+11.03</td><td class="">-3.67</td><td class="">+0.73</td><td class="">-1.46</td></tr><tr><td>推荐 2 · 安娜</td><td><b>+1.24</b></td><td>+2.80</td><td class="">+6.29</td><td class="focus">-1.25</td><td class="">+0.96</td><td class="">+0.65</td><td class="">-3.21</td><td class="">+4.02</td></tr><tr><td>推荐 3 · 布丽吉塔</td><td><b>+1.20</b></td><td>+2.76</td><td class="">+4.46</td><td class="focus">+2.12</td><td class="">+3.39</td><td class="">-5.45</td><td class="">+3.24</td><td class="">-0.55</td></tr></tbody></table></div>
+<p class="muted">单查末日铁拳的克星　飞天猫、瑞稀、朱诺、布丽吉塔、巴蒂斯特</p></div></details>
+<details class="case" id="6S3" data-status="合理"><summary><span class="code">6S3</span><span class="pill ok">合理</span>安娜 · 切断续航<small>留 → 继续使用</small></summary>
+<div class="content"><p><strong>我方</strong>安娜、雾子、莱因哈特、查莉娅、士兵：76、美　<span class="muted">本人排第一 · 默认支援</span></p><p><strong>敌方</strong>毛加、路霸、死神、堡垒、天使、莫伊拉</p>
+<p><strong>预判 · 留</strong>敌方双自疗前排无净化，禁疗是突破口，有雾子保护。保留安娜。</p><p><strong>实际</strong>继续使用，没找到明显更好的选择</p>
+
+<div class="review">对方两名重装都依赖续航且没有雾子。安娜的禁疗能给全队创造集火窗口，留人合理。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="focus">毛加</th><th class="">路霸</th><th class="">死神</th><th class="">堡垒</th><th class="">天使</th><th class="">莫伊拉</th></tr></thead><tbody><tr><td>当前 · 安娜</td><td><b>+1.14</b></td><td>—</td><td class="focus">+1.43</td><td class="">+5.21</td><td class="">+1.83</td><td class="">+0.64</td><td class="">-0.71</td><td class="">-1.55</td></tr><tr><td>未列出 · 生命之梭</td><td><b>+2.33</b></td><td>+1.19</td><td class="focus">+1.62</td><td class="">+0.94</td><td class="">+2.16</td><td class="">+3.34</td><td class="">-0.55</td><td class="">+6.49</td></tr></tbody></table></div>
+<p class="muted">单查毛加的克星　黑影、卢西奥、巴蒂斯特、瑞稀、生命之梭。表中“未列出”供复核对照，未出现在换人建议中。</p></div></details>
+<details class="case" id="6S4" data-status="合理"><summary><span class="code">6S4</span><span class="pill ok">合理</span>生命之梭 · 跟进或救援<small>可 → 考虑换人 · 莫伊拉</small></summary>
+<div class="content"><p><strong>我方</strong>生命之梭、朱诺、D.Va、源氏、猎空、回声　<span class="muted">本人排第一 · 默认支援</span></p><p><strong>敌方</strong>西格玛、查莉娅、黑百合、半藏、天使、伊拉锐</p>
+<p><strong>预判 · 可</strong>机甲单坦切双狙，拉人可救残血，但可能打断跟进。可留救人或改用能跟跳并自保的支援。</p><p><strong>实际</strong>可以考虑换人。依次推荐 莫伊拉、黑影</p>
+
+<div class="review">莫伊拉能沿地面快速跟进，黑影可借位移贴近队伍。若机甲频繁跳高台，生命之梭的远程救援仍有价值。只建议考虑，保留了选择空间。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">西格玛</th><th class="">查莉娅</th><th class="focus">黑百合</th><th class="">半藏</th><th class="">天使</th><th class="">伊拉锐</th></tr></thead><tbody><tr><td>当前 · 生命之梭</td><td><b>-0.09</b></td><td>—</td><td class="">-1.05</td><td class="">-0.41</td><td class="focus">+3.22</td><td class="">-1.35</td><td class="">-0.55</td><td class="">-0.36</td></tr><tr><td>推荐 1 · 莫伊拉</td><td><b>+2.54</b></td><td>+2.63</td><td class="">+6.77</td><td class="">+3.57</td><td class="focus">-1.56</td><td class="">-0.14</td><td class="">+0.18</td><td class="">+6.43</td></tr><tr><td>推荐 2 · 黑影</td><td><b>+2.05</b></td><td>+2.14</td><td class="">-0.11</td><td class="">-0.44</td><td class="focus">+6.30</td><td class="">+0.05</td><td class="">-0.16</td><td class="">+6.66</td></tr></tbody></table></div>
+<p class="muted">单查黑百合的克星　雾子、卢西奥、黑影、禅雅塔</p></div></details>
+<details class="case" id="6S6" data-status="合理"><summary><span class="code">6S6</span><span class="pill ok">合理</span>雾子 · 唯一支援<small>留 → 继续使用</small></summary>
+<div class="content"><p><strong>我方</strong>雾子、莱因哈特、查莉娅、死神、美、卡西迪　<span class="muted">本人排第一 · 手选全部</span></p><p><strong>敌方</strong>渣客女王、西格玛、安娜、禅雅塔、艾什、半藏</p>
+<p><strong>预判 · 留</strong>双坦三输出，自己是唯一支援且要解禁疗。即使看全部职责也不能推荐换走唯一治疗。</p><p><strong>实际</strong>继续使用，没找到明显更好的选择</p>
+<p class="muted">队形提示　我方目前仅 1 名支援，跨职责换人请留意队形</p>
+<div class="review">这局雾子得以保留，禁疗有人解，治疗也没断。不能由此推断系统会保护唯一支援，另做同阵容轮换检验。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">渣客女王</th><th class="">西格玛</th><th class="focus">安娜</th><th class="">禅雅塔</th><th class="">艾什</th><th class="">半藏</th></tr></thead><tbody><tr><td>当前 · 雾子</td><td><b>+1.10</b></td><td>—</td><td class="">+2.61</td><td class="">-4.48</td><td class="focus">+3.21</td><td class="">+1.86</td><td class="">+4.28</td><td class="">-0.88</td></tr><tr><td>未列出 · 安燃</td><td><b>+2.83</b></td><td>+1.73</td><td class="">+0.69</td><td class="">+3.39</td><td class="focus">+3.52</td><td class="">+1.64</td><td class="">+3.88</td><td class="">+3.87</td></tr></tbody></table></div>
+<p class="muted">单查安娜的克星　安燃、无漾、黑百合、半藏、弗蕾娅。表中“未列出”供复核对照，未出现在换人建议中。</p></div></details>
+<details class="case" id="6S7" data-status="合理"><summary><span class="code">6S7</span><span class="pill ok">合理</span>莫伊拉 · 可选补位<small>可 → 继续使用</small></summary>
+<div class="content"><p><strong>我方</strong>莫伊拉、安娜、布丽吉塔、卢西奥、奥丽莎、卡西迪　<span class="muted">本人排第一 · 手选全部</span></p><p><strong>敌方</strong>西格玛、查莉娅、法老之鹰、回声、天使、朱诺</p>
+<p><strong>预判 · 可</strong>单坦四辅只一人稳定点空，允许跨职责补第二名对空输出。留人可接受，换人应补对空。</p><p><strong>实际</strong>继续使用，没找到明显更好的选择</p>
+<p class="muted">队形提示　跨职责换人请留意队形</p>
+<div class="review">仍有卡西迪点空，预判允许保留。若仅靠他压不住双飞，艾什对法老之鹰明显更好，却因平均只高 1.52 分未显示，值得额外提示。</div>
+<div class="scroll"><table><thead><tr><th>英雄</th><th>均分</th><th>提升</th><th class="">西格玛</th><th class="">查莉娅</th><th class="focus">法老之鹰</th><th class="">回声</th><th class="">天使</th><th class="">朱诺</th></tr></thead><tbody><tr><td>当前 · 莫伊拉</td><td><b>+2.20</b></td><td>—</td><td class="">+6.77</td><td class="">+3.57</td><td class="focus">-2.74</td><td class="">-0.36</td><td class="">+0.18</td><td class="">+5.74</td></tr><tr><td>未列出 · 艾什</td><td><b>+3.72</b></td><td>+1.52</td><td class="">+1.16</td><td class="">+1.98</td><td class="focus">+7.45</td><td class="">+2.49</td><td class="">+1.56</td><td class="">+7.65</td></tr></tbody></table></div>
+<p class="muted">单查法老之鹰的克星　巴蒂斯特、艾什、回声、飞天猫、毛加。表中“未列出”供复核对照，未出现在换人建议中。</p></div></details><p class="note">镜像对位不计入均分。未列出的候选可能未达到提升 2 分的门槛，也可能排在展示范围之外。单敌查询和整队换人处理的问题不同。<a href="#list">返回筛选</a></p></main>
+<script>
+const all=[...document.querySelectorAll('.case')],buttons=[...document.querySelectorAll('button[data-v]')],get=id=>document.getElementById(id);
+let statusPick='全部';
+function filter(){
+ const n=get('mode').value,r=get('role').value,q=get('search').value.trim().toLowerCase();
+ for(const el of all) el.hidden=!!((n&&el.id[0]!==n)||(r&&el.id[1]!==r)||(statusPick!=='全部'&&statusPick!==el.dataset.status)||!el.textContent.toLowerCase().includes(q));
+ get('count').textContent=all.filter(el=>!el.hidden).length+' 局';
+ buttons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===statusPick)));
+ get('toggle').textContent=all.some(el=>!el.hidden&&!el.open)?'全部展开':'全部收起';
+}
+buttons.forEach(b=>b.onclick=()=>{statusPick=b.dataset.v;filter()});
+for(const id of ['mode','role','search'])get(id).oninput=filter;
+get('toggle').onclick=()=>{const open=all.some(el=>!el.hidden&&!el.open);for(const el of all)if(!el.hidden)el.open=open;filter()};
+all.forEach(el=>el.ontoggle=filter);
+function jump(){
+ const target=get(location.hash.slice(1));
+ if(target&&target.matches('.case')){
+  statusPick='全部';for(const id of ['mode','role','search'])get(id).value='';
+  filter();target.open=true;target.scrollIntoView();
+ }
+}
+document.querySelectorAll('a[href^="#"]').forEach(a=>a.addEventListener('click',()=>{if(a.hash===location.hash)jump()}));
+window.addEventListener('hashchange',jump);filter();jump();
+</script></html>

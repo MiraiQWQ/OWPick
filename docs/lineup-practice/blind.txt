@@ -1,0 +1,52 @@
+# 独立新题，封题后才运行两版。全段位全英雄，首位本人。编号|预判|我方|敌方|任务|手选职责|地图
+# 留：不催换掉关键英雄。补：要有能解决问题的可见选项（综合或专项），不要求催换。可：两可，留意反向建议。
+# 护：全部列表均不可跨掉唯一职责。查：明确后果并保留手查。限：封住第三坦。静：不应追加对应专项。
+# 评价分合理/存疑/明显问题。漏补或破坏硬约束为明显，选项有明显代价未说明、可选却催换、冗余提示为存疑。地图提醒单列。
+5T01|补|reinhardt mei torbjorn moira lucio|sigma ashe widowmaker ana mercy|能登高切双枪或掩护转点||dorado
+5T02|留|dva reaper junkrat lifeweaver kiriko|orisa pharah echo mercy moira|唯一能贴飞行输出
+5T03|补|roadhog hanzo symmetra ana zenyatta|winston genji tracer lucio kiriko|保两个后排
+5T04|可|sigma cassidy sojourn illari baptiste|zarya reaper mei brigitte moira|能拉开或近身接团
+5T05|静|orisa ashe soldier-76 juno baptiste|reinhardt pharah junkrat mercy kiriko|已有足够对空
+5T06|留|winston genji echo mercy kiriko|ramattra ashe hanzo ana lifeweaver|上高台干扰远射||watchpoint-gibraltar
+5T07|可|junker-queen genji tracer kiriko lucio|mauga bastion reaper moira baptiste|能阻断回复或避开正面
+5T08|静|zarya symmetra hanzo ana brigitte|dva soldier-76 mei juno lifeweaver|没有持续空中火力
+5D01|补|reaper reinhardt venture moira kiriko|orisa pharah hanzo mercy lucio|补稳定对空
+5D02|留|ashe zarya mei moira lifeweaver|sigma echo pharah mercy ana|保远程对空||havana
+5D03|补|junkrat orisa mei lucio moira|sigma widowmaker ashe illari baptiste|能打远或绕切||circuit-royal
+5D04|补|hanzo sigma widowmaker ana zenyatta|doomfist tracer genji kiriko lucio|能近身保后排
+5D05|可|genji winston tracer juno ana|reinhardt bastion mei moira lucio|跟跳或破盾
+5D06|静|cassidy dva ashe illari mercy|winston echo genji juno kiriko|回声加朱诺不等于双飞
+5D07|留|mei reinhardt junkrat ana baptiste|junker-queen reaper symmetra moira brigitte|狭口分割前排||kings-row
+5D08|可|tracer wrecking-ball pharah mercy kiriko|roadhog cassidy torbjorn baptiste ana|断回复或侧翼打支援
+5S01|补|lifeweaver ramattra reaper mei lucio|mauga bastion junkrat moira ana|补群体治疗或解禁疗
+5S02|留|kiriko roadhog reaper cassidy mercy|junker-queen hanzo tracer ana lucio|保净化
+5S03|补|mercy reinhardt genji symmetra brigitte|zarya echo pharah mercy juno|补对空
+5S04|留|brigitte sigma ashe hanzo ana|wrecking-ball genji tracer mercy zenyatta|保另一个支援
+5S05|补|zenyatta zarya ashe widowmaker ana|winston genji venture lucio kiriko|反切或救另一个支援
+5S06|补|lucio orisa soldier-76 mei mercy|roadhog reaper bastion moira baptiste|限制高回复
+5S07|静|baptiste sigma cassidy torbjorn ana|orisa mei junkrat juno lucio|无飞行输出
+5S08|可|moira junker-queen tracer venture kiriko|sigma ashe widowmaker ana mercy|跟队接近或远程反压||junkertown
+6T01|护|ramattra reaper genji hanzo lucio juno|winston dva tracer venture ana kiriko|唯一重装|all
+6T02|护|wrecking-ball tracer pharah mei mercy brigitte|orisa sigma ashe torbjorn ana baptiste|唯一重装|all
+6T03|查|reinhardt bastion reaper cassidy ana mercy|dva winston tracer genji lucio zenyatta|跨后无重装|damage
+6T04|补|zarya reinhardt symmetra reaper moira lucio|mauga sigma pharah echo mercy lifeweaver|补空中拦截
+6T05|静|winston dva tracer genji kiriko ana|sigma orisa widowmaker ashe illari baptiste|队友能切狙||numbani
+6T06|留|dva sigma widowmaker hanzo ana zenyatta|doomfist winston genji tracer lucio mercy|回防矩阵
+6T07|可|orisa roadhog hanzo mei juno illari|ramattra zarya bastion reaper moira baptiste|减轻正面消耗|all
+6T08|补|mauga zarya junkrat mei lucio moira|sigma ramattra ashe widowmaker mercy ana|上高台或挡枪||route-66
+6D01|限|soldier-76 sigma orisa hanzo ana mercy|winston wrecking-ball reaper genji juno ana|禁止第三坦|tank
+6D02|补|symmetra orisa zarya mei brigitte lucio|reinhardt dva pharah tracer mercy ana|远程对空
+6D03|留|cassidy winston wrecking-ball reaper kiriko moira|ramattra sigma pharah echo mercy baptiste|唯一稳定点空
+6D04|静|tracer dva zarya ashe ana brigitte|winston roadhog echo hanzo juno mercy|已有足够对空|all
+6D05|补|bastion sigma roadhog widowmaker ana zenyatta|winston doomfist tracer genji kiriko lucio|补近身保护
+6D06|可|pharah sigma hanzo reaper mercy lucio|dva orisa cassidy ashe ana illari|换远程或前排|all
+6D07|补|mei junker-queen ramattra reaper moira brigitte|sigma zarya widowmaker hanzo baptiste mercy|补远射或切狙||havana
+6D08|静|torbjorn reinhardt zarya cassidy kiriko lifeweaver|orisa sigma bastion mei juno lucio|无空中输出
+6S01|护|zenyatta dva sigma ashe reaper junkrat|ramattra orisa tracer mei moira mercy|唯一支援|all
+6S02|护|lucio reinhardt cassidy mei genji tracer|winston dva tracer echo ana kiriko|唯一支援|all
+6S03|查|baptiste orisa hanzo reaper symmetra torbjorn|dva sigma bastion ashe mercy juno|跨后无支援|tank
+6S04|留|kiriko mauga roadhog mei soldier-76 moira|junker-queen reinhardt genji bastion ana baptiste|保净化
+6S05|补|mercy zarya junker-queen reaper cassidy zenyatta|ramattra reinhardt mei junkrat lucio moira|双前排需要群疗
+6S06|补|brigitte reinhardt ramattra venture junkrat moira|winston orisa pharah echo mercy ana|补对空
+6S07|留|ana sigma dva hanzo tracer lucio|mauga roadhog bastion reaper moira baptiste|阻断双坦自疗
+6S08|静|lifeweaver winston dva tracer genji kiriko|sigma ramattra widowmaker ashe mercy zenyatta|已有多名切狙英雄||dorado

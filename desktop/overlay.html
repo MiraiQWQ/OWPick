@@ -39,6 +39,11 @@ body.adjust #adjust{display:block}
 .meta{color:var(--muted);font-size:12px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .win{font:700 13px/1 var(--fh);white-space:nowrap}
 .pos{color:var(--good)} .neg{color:var(--bad)}
+.tac-ov{margin:6px 0;padding:5px 0;border-top:1px solid var(--line)}
+.tac-ov-title{font-weight:700;color:var(--accent);font-size:14px}
+.tac-ov-chips{display:flex;flex-wrap:wrap;gap:4px 7px;font-size:11px;margin:3px 0}
+.tac-ov-chip{background:rgba(255,255,255,.07);padding:2px 4px;border-radius:2px}
+.tac-ov-up{color:var(--good);font-weight:700}.tac-ov-down{color:var(--bad);font-weight:700}.tac-ov-unknown{color:var(--muted)}
 .msg{font-size:14px;padding:4px 0}
 .msg.err{color:var(--warn)}
 .swap{margin:2px 0 8px;padding:6px 8px;background:rgba(255,255,255,.05);border-radius:4px}
@@ -74,6 +79,20 @@ body.adjust #adjust{display:block}
 .foot.warn{color:var(--warn)}
 #toast{margin-top:6px;font-size:11px;color:var(--muted)}
 #toast:empty{display:none}
+.counters{border-top:1px solid var(--muted);margin-top:10px;padding-top:6px}
+.counters .quick span:first-of-type{min-width:54px}
+.decision{font-size:16px;font-weight:700;line-height:1.6}
+.decision span{margin-left:12px}
+.quick{display:flex;align-items:baseline;gap:10px;margin-top:5px;font-size:14px}
+.quick b{white-space:nowrap;min-width:88px;color:var(--accent)}
+.quick .risk{color:var(--bad);font-weight:700}
+.quick .targets{min-width:0;overflow-wrap:anywhere}
+.duo{font-size:12px;line-height:1.5;color:var(--warn);overflow-wrap:anywhere}
+.duo.good{color:var(--good)}
+.counters .quick{display:grid;grid-template-columns:minmax(0,1fr) 52px 58px;gap:5px}
+.counters .quick b{min-width:0;white-space:normal;overflow-wrap:anywhere}
+.mtip{margin-top:3px;font-size:12px;color:#ffd28a;overflow-wrap:anywhere}
+#toast:empty{margin:0}
 </style>
 </head>
 <body>
@@ -95,28 +114,10 @@ function el(tag, cls, text){ const e = document.createElement(tag); if(cls) e.cl
 const fmt = v => (v >= 0 ? '+' : '') + v.toFixed(1);
 const keyName = k => String(k||'').replace('Tab+', 'Tab 再按 ');
 
-/* 威能推荐一行：「威能 小 X · 大 Y」；why = 每级单独一行并带上理由（你在用的英雄，详细模式） */
-const TIER_SHORT = {minor:'小', major:'大'};
-function perkEl(pk, why){
-  const box = el('div', 'pk');
-  if(!why) box.append('威能 ');
-  ['minor', 'major'].forEach((t, i)=>{
-    const x = pk[t];
-    const line = why ? el('div') : box;
-    if(!why && i) line.append(' · ');
-    line.append((why ? TIER_SHORT[t] + '威能 ' : TIER_SHORT[t] + ' '));
-    if(!x) line.append('—');
-    else if(x.close) line.append('均可');
-    else{
-      line.append(el('b', null, x.cn));
-      if(why && x.why) line.append(el('span', 'r', '　' + x.why));
-    }
-    if(why) box.append(line);
-  });
-  return box;
-}
-
 let briefResult = false;
+function appendDuo(parent,duo){
+  if(duo) parent.append(el('div',duo.good?'duo good':'duo',duo.text));
+}
 function render(d){
   document.body.classList.toggle('right', d.pos === 'right');
   const full = d.detail !== 'brief';
@@ -125,7 +126,7 @@ function render(d){
   head.append(el('span', 'brand'));
   head.firstChild.append('OW', el('b', null, 'Pick'));
   const s = d.summary;
-  head.append(el('span', 'meta', s ? [s.mode + 'v' + s.mode, s.map].filter(Boolean).join(' · ') : '游戏里按住 ' + keyName(d.hotkey || 'Tab+I')));
+  head.append(el('span', 'meta', s ? [s.mode===6?'':s.mode + 'v' + s.mode, s.map, s.source].filter(Boolean).join(' · ') : '游戏里按住 ' + keyName(d.hotkey || 'Tab+I')));
   if(s && s.win != null){
     const w = el('span', 'win ' + (s.win >= 56 ? 'pos' : s.win <= 44 ? 'neg' : ''), '我方 ' + s.win + '%');
     w.title = '粗略估计';
@@ -138,114 +139,92 @@ function render(d){
     body.append(el('div', 'msg' + (d.kind === 'error' ? ' err' : ''), d.text || ''));
     return done();
   }
-  if(!s.enemies.length && !s.opening){
-    body.append(el('div', 'msg err', s.waitingForEnemy ? '敌方英雄识别待确认：请重新截图或打开主界面手动选择' : '没认出敌方英雄：点托盘图标打开主界面看看'));
+  if(s.mode===6) body.append(el('div','duo','6v6 开发中，推荐可能不准'));
+  if(!isStream){
+    const row=el('div','decision',s.hero);
+    const label=s.level==='stay' && s.option ? (s.option.label==='手选参考'?'补位前保留':'按需换人') :
+      ({stay:'继续使用',consider:'可以考虑换人',go:'建议换人'}[s.level] || s.verdict);
+    const verdict=el('span','',label);
+    if(!s.hero) verdict.style.marginLeft='0';
+    verdict.style.color={stay:'var(--good)',consider:'var(--warn)',go:'var(--bad)'}[s.level] || 'inherit';
+    row.append(verdict);
+    body.append(row);
+    if(s.hint) body.append(el('div','why',s.hint));
+    if(s.warning) body.append(el('div','why',s.warning));
+    appendPractice(body,s);
+    for(const t of s.tips || []) body.append(el('div','mtip',t));
+    for(const pick of s.picks || []){
+      const item=el('div','quick');
+      const targets=el('div','targets');
+      appendDuo(targets,pick.duo);
+      if(!pick.target && pick.good!=='暂无') targets.append('好打 '+pick.good);
+      if(pick.note) targets.append(el('div','',pick.note));
+      if(pick.tip) targets.append(el('div','mtip',pick.tip));
+      if(pick.missing) targets.append(el('div','',pick.missing));
+      if(pick.bad!=='暂无'){
+        if(targets.textContent) targets.append('　');
+        targets.append(el('span','risk','难打 '+pick.bad));
+      }
+      item.append(el('b','',pick.name+' '+pick.score),targets);
+      body.append(item);
+    }
+    appendCounters(body,d);
     return done();
   }
-  const emptyMessage = s.poolEmpty ? '英雄池为空，请先在主界面添加会玩的英雄'
-    : s.openingMode==='none' ? '暂无突出地图或可信版本强势候选' : s.mapOpening ? '本图暂无胜率明显提高的候选'
-    : s.opening ? '这个位置没有可推荐的英雄' : '当前候选中暂无明显克制的英雄';
-  if(briefResult){
-    const list = el('div','shortlist');
-    s.picks.slice(0,3).forEach((p,i)=>{
-      const item = el('span');
-      item.append(el('b',null,i+1),p.cn);
-      if(s.mapOpening) item.append(' +'+p.map.toFixed(1)+'点');
-      else if(p.versionOpening) item.append(' 版本强势 '+p.versionWr.toFixed(1)+'%');
-      list.append(item);
-    });
-    if(!list.childNodes.length) list.append(emptyMessage);
-    body.append(list);
-    if(s.riskPicks?.length && !s.picks.length && !s.fitPicks?.length) body.append(el('div','why','暂无低风险首选 · '+s.riskPicks.map(p=>p.cn).join('、')));
-    if(s.fitPicks?.length) body.append(el('div','why','阵容适配（非明确克制）：'+s.fitPicks.slice(0,2).map(p=>p.cn).join('、')));
-    if(s.swap?.type==='fallback'||s.swap?.type==='fit'||s.swap?.type==='version') body.append(el('div','why',s.swap.text));
-    if(s.me?.perks) body.append(perkEl(s.me.perks,false));
-    return done();
-  }
-  // 开局推荐：对面还没定，按地图和队友挑
-  if(s.mapOpening) body.append(el('div','open','开局推荐 · 双重支持 ≥1 点，仅统计 ≥2 点'));
-  else if(s.openingMode==='version') body.append(el('div','open','开局推荐 · 暂无突出地图候选，版本强势（≥51.5%）'));
-  else if(s.openingMode==='none') body.append(el('div','open','开局推荐 · 暂无突出地图或可信版本强势候选'));
-  else if(s.opening) body.append(el('div', 'open', '开局推荐 · ' + s.opening + (full ? '，仅参考队友搭配（未使用版本强度），对面定了再按一次' : '')));
-  // 换人建议
-  if(s.me && s.swap){
-    const sw = el('div', 'swap ' + s.swap.kind);
-    sw.append(el('div', 'you', '你现在：' + s.me.cn), el('div', 'v', s.swap.text));
-    for(const line of s.impact || []) sw.append(el('div','impact',line));
-    if(s.me.perks) sw.append(perkEl(s.me.perks, full));
-    body.append(sw);
-  }
-  if(s.rankAdjustment) body.append(el('div','sec',s.rankAdjustment));
-  if(s.rankAdvice){
-    if(!s.rankAdjustment) body.append(el('div','sec',s.rankAdvice.notice));
-    const tip = s.rankAdvice.tips[0] || s.rankAdvice.singles[0] || s.rankAdvice.disagreements[0];
-    const label = s.rankAdvice.tips.length?'两站一致':s.rankAdvice.singles.length?'单站参考':'两站有分歧';
-    if(tip) body.append(el('div','why',label+' · '+tip.hero+' 对 '+tip.enemy+
-      (tip.conflict?'（统计方向相反）':'')+(full && tip.reason?' · '+tip.reason:'')));
-  }
-  // 详细版推荐和理由
-  body.append(el('div', 'sec', '建议选 · ' + s.roleCn + (s.usePool ? ' · 你的英雄池' : '')));
-  s.picks.slice(0, 3).forEach((p, i)=>{
-    const row = el('div', 'pick' + (i === 0 ? ' top' : ''));
-    const nm = el('div');
-    const dot = el('span', 'dot'); dot.style.background = `var(--${p.role})`;
-    nm.append(dot, el('span', 'nm', p.cn));
-    if(p.tier) nm.append(el('span', 'tag tier', p.tier));
-    if(p.cur) nm.append(el('span', 'tag cur', '你在用'));
-    if(p.pool) nm.append(el('span', 'tag pool', p.games ? '常玩 ' + p.games + ' 局' : '英雄池'));
-    row.append(el('span', 'rk', String(i + 1)), nm, el('span', 'sc ' + (p.score >= 0 ? 'pos' : 'neg'), fmt(p.score)));
-    if(full){
-      const why = el('div', 'why');
-      if(p.prioritized?.length) why.append('全队优先：'+p.prioritized.join('、')+' · ');
-      if(p.risks?.length) why.append(p.risks.join('；')+' · ');
-      if(p.reliabilityPreferred) why.append('分差 ≤1，优先证据更充分的候选 · ');
-      if(s.enemies.length&&p.coverage!=null) why.append('证据覆盖 '+Math.round(p.coverage*100)+'% · '+p.confidence+(p.unknown?.length?' · 未确认：'+p.unknown.join('、'):'')+' · ');
-      if(p.targets?.length) why.append(el('span','g','针对 '+(p.targetLabels||p.targets).join('、')));
-      if(p.good.length){ if(why.childNodes.length) why.append(' · '); why.append('对拼优 '); why.append(el('span', 'g', p.good.join('、'))); }
-      if(p.bad.length){ if(why.childNodes.length) why.append(' · '); why.append('对拼劣 '); why.append(el('span', 'b', p.bad.join('、'))); }
-      if(p.statsGood?.length){ if(why.childNodes.length) why.append(' · '); why.append('统计优 '); why.append(el('span', 'g', p.statsGood.join('、'))); }
-      if(p.statsBad?.length){ if(why.childNodes.length) why.append(' · '); why.append('统计劣 '); why.append(el('span', 'b', p.statsBad.join('、'))); }
-      if(p.mixed?.length){ if(why.childNodes.length) why.append(' · '); why.append('团战关联（不计分） ' + p.mixed.join('、')); }
-      if(p.sources?.length){ if(why.childNodes.length) why.append(' · '); why.append(p.sources.slice(0,2).join('、')); }
-      if(p.conditions?.length){ if(why.childNodes.length) why.append(' · '); why.append(p.conditions.join('；')); }
-      if(p.rankBoost!=null && p.rankBoost!==0){ if(why.childNodes.length) why.append(' · '); why.append('段位适配 '+(p.rankBoost>0?'+':'')+p.rankBoost.toFixed(2)); }
-      if(p.experience){ if(why.childNodes.length) why.append(' · '); why.append('经验 '+(p.experience>0?'+':'')+p.experience.toFixed(1)); }
-      if(p.mechanics?.length){ if(why.childNodes.length) why.append(' · '); why.append(p.mechanicOnly?'仅机制参考 ':'机制参考 '); for(const m of p.mechanics){ const e=el('span',m.positive?'g':'b',(m.positive?'优 ':'劣 ')+m.cn+' '); e.title=m.reason+' · '+m.reviewed; why.append(e); } }
-      if(p.versionOpening){ if(why.childNodes.length) why.append(' · '); why.append('版本强势 '+p.versionWr.toFixed(1)+'%（整体胜率）'); }
-       if(p.map){ if(why.childNodes.length) why.append(' · '); why.append((s.mapOpening?(p.confirmed?'双重支持 · ':'仅统计 · '):'')+'本图胜率 ' + fmt(p.map) + ' 个百分点'); }
-      if(p.duo){ if(why.childNodes.length) why.append(' · '); why.append('双坦 '); why.append(el('span', p.duo.v > 0 ? 'g' : 'b', p.duo.mates.join('、') + ' ' + fmt(p.duo.v))); }
-      if(s.opening && p.syn && p.syn.length){ if(why.childNodes.length) why.append(' · '); why.append('搭 '); why.append(el('span', 'g', p.syn.join('、'))); }
-      if(s.opening && p.fit){ if(why.childNodes.length) why.append(' · '); why.append('合队友' + p.fit); }
-      if(!why.childNodes.length) why.append(s.opening ? '和地图、队友都没有明显的加减分' : '没有明显的对位统计差异');
-      row.append(why);
-      if(p.perks && !p.cur) row.append(perkEl(p.perks, false));
+  for(const [i,line] of s.lines.entries()){
+    const row=el('div',i?'why':'sec',line);
+    row.style.cssText='font-size:14px;line-height:1.6;color:inherit;overflow-wrap:anywhere';
+    if(line===s.verdict && s.level){
+      row.style.color={stay:'var(--good)',consider:'var(--warn)',go:'var(--bad)'}[s.level];
+      row.style.fontWeight='bold';
     }
     body.append(row);
-  });
-  if(!s.picks.length) body.append(el('div', 'msg', emptyMessage));
-  if(s.riskPicks?.length){
-    body.append(el('div','sec','战术风险备选 · 非首选'));
-    for(const p of s.riskPicks.slice(0,2)) body.append(el('div','why',p.cn+' '+fmt(p.score)+' · '+p.risks.join('；')));
   }
-  if(s.fitPicks?.length){
-    body.append(el('div','sec','阵容适配 · 非明确克制'));
-    for(const p of s.fitPicks.slice(0,2)) body.append(el('div','why',p.cn+' '+fmt(p.score)+' · 证据覆盖 '+Math.round(p.coverage*100)+'%'+(full&&p.unknown?.length?' · 未确认：'+p.unknown.join('、'):'')));
+  appendPractice(body,s);
+  for(const t of s.tips || []) body.append(el('div','mtip',t));
+  for(const pick of s.picks || []){
+    const title=el('div','sec',pick.name+' · 综合 '+pick.score+(pick.target?' · '+pick.note:''));
+    appendDuo(title,pick.duo);
+    title.style.color='var(--accent)';
+    const info=el('div','',pick.good==='暂无' && pick.note ? pick.note : '好打：'+pick.good);
+    if(!pick.target && pick.good!=='暂无' && pick.note) info.append(el('div','',pick.note));
+    if(pick.tip) info.append(el('div','mtip',pick.tip));
+    if(pick.missing) info.append(el('div','',pick.missing));
+    const risk=el('div','','难打：'+pick.bad);
+    if(pick.bad!=='暂无') risk.style.color='var(--warn)';
+    body.append(title,info,risk);
   }
-  if(full){
-    // 重点针对
-    if(s.focus){
-      const f = el('div', 'focus');
-      f.append('重点针对 ', el('b', null, s.focus.cn));
-      if(s.focus.hits.length) f.append('（统计占优于 ' + s.focus.hits.join('、') + '）');
-      body.append(f);
-    }
-    if(s.check) body.append(el('div', 'foot warn', `有 ${s.check} 个头像没认准，点托盘图标打开主界面改正`));
-    else if(!s.me && !s.prePickRole) body.append(el('div', 'foot', '没认出你是哪一行：在主界面点「我」标一下'));
-    else if(s.famN < 5) body.append(el('div', 'foot', `已记下 ${s.famN} 局你用的英雄，满 5 局开始自动攒英雄池`));
-    // 克制数据太旧（超过 3 天没更新，多半是连不上网）时提醒一句
-    if(s.dataAge > 3) body.append(el('div', 'foot warn', `克制数据已经 ${s.dataAge} 天没更新了，推荐可能不准`));
-  }
+  appendCounters(body,d);
   done();
+}
+function appendPractice(body,s){
+  const p=s.option;
+  if(p) body.append(el('div','duo',[p.label,p.name+' '+p.score,p.reason].filter(Boolean).join(' · ')));
+  if(s.mapHint) body.append(el('div','why',s.mapHint));
+}
+function appendCounters(body,d){
+  if(!d.slot) return;
+  const c=d.summary.counters[d.slot-1];
+  const panel=el('section','counters');
+  panel.append(el('div','decision','敌方 '+d.slot+' · '+(c ? c.enemy+' 的克星' : '尚未识别')));
+  if(!c) panel.append(el('div','msg','请按 '+d.hotkey+' 更新记分板'));
+  else if(!c.rows.length) panel.append(el('div','msg',c.message || '数据不足'));
+  else {
+    const six=d.summary.mode===6;
+    const header=el('div','quick sec');
+    header.append(el('span','','英雄'),el('span','','综合分'),el('span','',six?'同场净值':'韩服胜率'));
+    panel.append(header);
+    for(const r of c.rows){
+      const row=el('div','quick');
+      const name=el('b','',r.name);
+      appendDuo(name,r.duo);
+      row.append(name,el('span','',r.score),el('span','',(six?r.team:r.wr)||'—'));
+      panel.append(row);
+    }
+    if(c.message) panel.append(el('div','why',c.message));
+  }
+  if(d.cycle) panel.append(el('div','sec','Tab+1 轮换敌人'));
+  body.append(panel);
 }
 function done(){ if(!isStream) requestAnimationFrame(()=>ov.size(Math.ceil($('#box').getBoundingClientRect().height))); }
 ov.onData(render);

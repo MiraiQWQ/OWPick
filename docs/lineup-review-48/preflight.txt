@@ -1,0 +1,58 @@
+# 48 局预判（看本轮推荐前记录）
+
+全段位、全英雄池，不考虑个人熟练度、大招进度和地图加成。每行依次为编号、预判、我方（本人排第一）、敌方、重点对手、要解决的问题、手选职责（省略即默认）。T / D / S 表示当前重装 / 输出 / 支援。指定对手是观察点，不要求对该对手必须得正分。地形和战况是审阅时的假设，程序只看到阵容和职责。选人例子不排斥同样能解决问题的其他选择。
+
+- 留：当前满足关键需求。继续使用合理，给出可选换人要检查是否损失关键能力，强烈建议放弃关键能力属于明显问题。
+- 换：现有人选在假定战况下持续失效。建议换且首选能解决问题为合理。仅提示考虑、合适选择靠后或方案有明显代价为存疑。继续使用或全无可行选择为明显问题。
+- 可：继续使用或给出解决问题的替代均可接受。强烈催换或首选不能解决问题为存疑。
+- 各类均优先检查硬性后果，例如跨职责换走唯一治疗、超出重装上限。只要首选造成这类问题，判明显问题。首选合适但后续存在明显反向建议，单独注明。数值高低本身不作为通过理由。
+- 手工构造，不是实战录像。预判与复核由同一 AI 完成，已知算法和此前千局摘要，盲的是这 48 局具体输出。分歧不等于真实比赛判断错误。
+
+5T1|留|winston genji tracer ana kiriko|sigma widowmaker ashe mercy zenyatta|widowmaker|双狙占高台，源氏猎空能跟跳。保留能登高、隔开支援的先手。
+5T2|换|dva cassidy soldier-76 ana lucio|zarya symmetra mei moira brigitte|zarya|室内窄门，光束和冰墙反复拆机。换能挡光束或隔墙后撑住近战的前排，如莱因哈特、拉玛刹。
+5T3|可|reinhardt mei reaper baptiste lucio|sigma ashe hanzo illari mercy|ashe|接近前会吃远程消耗，但有加速和侧门。可保留抱团冲门，或改用能封枪线、抢高台的重装。
+5T4|换|roadhog ashe hanzo mercy zenyatta|ana orisa bastion reaper baptiste|ana|无净化，禁疗后常被堡垒集火。优先能隔断手雷和正面枪线的屏障或吸收型坦。
+5T5|留|sigma widowmaker sojourn baptiste illari|orisa bastion soldier-76 ana mercy|bastion|直线运载，盾和吸收轮流处理堡垒火力，队友能远射。不宜硬改无掩护的贴身打法。
+5T6|可|zarya genji venture juno ana|dva pharah echo mercy kiriko|pharah|能给突进队友套盾且能压机甲，但没人持续管双飞。若换，优先能追空中目标或挡空中火力。
+5T7|换|wrecking-ball tracer echo mercy ana|roadhog cassidy mei brigitte mizuki|mei|球滚入后反复被减速、钩和定身，无法撤出。改成能稳步推线、抗控制或隔断控制的前排。
+5T8|留|ramattra mei cassidy lucio baptiste|reinhardt reaper torbjorn moira brigitte|reinhardt|拐角争夺，能隔断支援、变身穿盾，己方有加速。留住穿盾压力，同时要防死神。
+5D1|换|junkrat reaper zarya mercy moira|dva pharah echo mercy juno|pharah|开阔点被双飞持续轰炸，队友没有稳定对空。要能从地面持续点空，或直接空战。
+5D2|留|ashe tracer sigma mercy ana|orisa pharah genji mercy lucio|pharah|唯一稳定远程对空，有天使增伤和掩体。要保住制空火力，不能只为躲源氏换近战。
+5D3|换|widowmaker hanzo reinhardt mercy zenyatta|winston genji tracer kiriko lucio|winston|双狙阵地被连续贴脸，黑百合已无法开镜。换能在近处活下来并保护后排的输出，如死神、卡西迪、美。
+5D4|可|genji ashe winston ana kiriko|zarya symmetra cassidy moira illari|symmetra|源氏能跟跳，但光束和近身限制多。可错峰进场或改用射程优势清炮台、压中线。
+5D5|留|reaper sojourn dva lucio kiriko|winston genji venture ana juno|winston|敌方每波都跳后排，死神留在支援身边能迅速逼退温斯顿。优先守住近距离火力。
+5D6|换|symmetra mei junker-queen moira lucio|sigma widowmaker echo mercy illari|widowmaker|长街跨不过火力线，传送落点已被压死。需要远射还击、绕高台切狙或安全压空。
+5D7|留|pharah soldier-76 dva mercy kiriko|reinhardt junkrat reaper moira lucio|reaper|室外高空有天使跟随，对面地面短手抱团。保留垂直火力和范围压制。
+5D8|可|bastion cassidy reinhardt baptiste juno|sigma genji hanzo ana kiriko|sigma|堡垒能拆盾，但输出窗口常被吸收或反弹。可骗技能后开火，或换能绕盾、拉侧线的输出。
+5S1|留|brigitte ana sigma ashe soldier-76|winston tracer genji kiriko juno|tracer|安娜是主要被切目标，布丽吉塔能贴身保人并击退。保留反突进职责。
+5S2|换|zenyatta mercy reinhardt widowmaker hanzo|doomfist tracer genji lucio kiriko|tracer|禅雅塔被集火先倒，另一支援要跟狙。优先自保强且能支援队友的雾子、布丽吉塔、莫伊拉等。
+5S3|留|kiriko baptiste mauga bastion cassidy|junker-queen mei soldier-76 ana lucio|ana|毛加常吃禁疗，雾子是队内唯一净化。保留铃解禁疗和女王大招。
+5S4|可|mercy ana sigma ashe echo|winston tracer cassidy kiriko brigitte|tracer|有两名增伤对象，也有后排压力。可留天使转移，也可换能保护安娜、限制突进的支援。
+5S5|留|lifeweaver baptiste reinhardt mei reaper|roadhog mei junkrat ana brigitte|roadhog|拐角常被钩走或冰墙隔开，已有群疗，拉人能救出落单前排。优先保留救援。
+5S6|换|moira lucio zarya reaper venture|sigma pharah echo mercy juno|echo|双飞压住开阔区，队友够不到，自己需要补远程对空或追空能力，如巴蒂斯特、伊拉锐、安娜、朱诺。
+5S7|可|ana juno winston tracer echo|dva genji ashe sombra mercy|genji|能远程奶跳入的坦克，但自己遭源氏切入。可留睡针自保或换机动支援跟团。
+5S8|换|mercy lucio ramattra mei symmetra|mauga bastion torbjorn baptiste moira|mauga|没稳定远程增伤对象，正面多人大量掉血。换持续群疗、保命或禁疗支援，优先巴蒂斯特、莫伊拉、安娜。
+6T1|留|dva winston genji tracer ana juno|sigma zarya widowmaker ashe mercy ana|widowmaker|温斯顿主跳，机甲跟进吃远程伤害和手雷。双高台不宜同时放弃跟跳与保护能力。
+6T2|换|reinhardt zarya symmetra reaper moira brigitte|winston dva pharah echo mercy kiriko|echo|露天高差大，盾后队友也无法对空。保留查莉娅，自己换能上高台或压空的重装。
+6T3|可|zarya reinhardt mei cassidy baptiste lucio|ramattra sigma hanzo junkrat ana juno|ramattra|护盾能帮大锤近身，远程消耗也很重。可等加速过门，或补持续吸收、挡远射的副坦。
+6T4|留|sigma dva ashe soldier-76 baptiste ana|orisa mauga bastion sojourn mercy kiriko|bastion|盾和机甲轮转吸火、护住双枪线。保持能从远处削耗的主坦。
+6T5|换|wrecking-ball roadhog junkrat hanzo mercy zenyatta|orisa zarya cassidy mei brigitte ana|cassidy|队友跟不上球，进场就被控制链围杀。队伍缺正面掩护，优先能护双远程推进的坦。
+6T6|可|mauga dva bastion reaper kiriko juno|sigma zarya ana baptiste mei tracer|ana|对面禁疗和吸收明显，但有铃和矩阵。能等技能再压，也可换能稳步破盾或屏障挡禁疗的坦。
+6T7|换|winston ashe widowmaker hanzo mercy zenyatta|roadhog mauga reaper bastion moira lucio|reaper|单坦三远射，没队友能跟跳，落地即被近战爆发击倒。应换能为后排挡火力、远程推线的前排。
+6T8|留|ramattra genji mei reaper lucio baptiste|reinhardt zarya symmetra torbjorn moira brigitte|reinhardt|单坦带三近战争窄门，保留穿盾与挡伤，不能为了对某个支援占优就放弃正面。
+6D1|换|reaper junkrat zarya reinhardt moira lucio|dva sigma pharah echo mercy ana|pharah|敌方双飞有机甲护航，双短手完全摸不到。至少一位有持续远程对空或空中追击能力。
+6D2|留|cassidy ashe zarya sigma ana zenyatta|winston doomfist tracer genji juno kiriko|tracer|突进阵容直切双后排，卡西迪留在身边限制位移。保留稳定反突进火力。
+6D3|可|tracer genji winston dva mercy ana|reinhardt zarya torbjorn cassidy brigitte baptiste|torbjorn|炮台与控制压缩猎空空间，但能跟双坦集火。可留打错峰，或先用中远程火力拆炮台。
+6D4|换|widowmaker hanzo sigma zarya ana mercy|wrecking-ball winston genji tracer kiriko lucio|winston|双突进坦和双机动输出同时贴脸，狙击位连续失守。需要近身自保、拆坦或减速控场。
+6D5|留|mei reaper reinhardt zarya lucio moira|roadhog mauga bastion torbjorn baptiste ana|mauga|室内转角可反复冰墙切断前排治疗，队友近战能集火。保留分割能力。
+6D6|可|echo tracer genji winston ana mercy|sigma dva ashe soldier-76 illari zenyatta|ashe|三输出单坦，回声能跟跳但吃双枪线。可继续利用掩体，或换能分担前排压力、切枪线的英雄。|all
+6D7|换|genji tracer reaper doomfist wrecking-ball ana|reinhardt zarya mei symmetra brigitte moira|symmetra|双坦三近战输出仅安娜治疗，源氏受光束压制。主动补支援，优先能追随突进或支援安娜自保的英雄。|support
+6D8|留|ashe mercy ana brigitte sigma zarya|dva winston pharah echo mercy juno|pharah|单输出三支援，只有艾什持续点空，有天使增伤和保护。不要为打地面坦克丢掉对空枪线。
+6S1|留|brigitte ana zenyatta sigma ashe hanzo|doomfist winston tracer genji kiriko lucio|tracer|单坦三辅，安娜和禅雅塔共站后排。布丽吉塔是唯一近身护卫，需驱赶连续进场的敌人。
+6S2|换|zenyatta mercy winston dva tracer genji|wrecking-ball doomfist tracer echo kiriko juno|doomfist|双向突进，禅雅塔无法跟上且被反切先倒。优先能撤离跟队且有足够治疗的机动支援。
+6S3|留|ana kiriko reinhardt zarya soldier-76 mei|mauga roadhog reaper bastion mercy moira|mauga|敌方双自疗前排无净化，禁疗是突破口，有雾子保护。保留安娜。
+6S4|可|lifeweaver juno dva genji tracer echo|sigma zarya widowmaker hanzo mercy illari|widowmaker|机甲单坦切双狙，拉人可救残血，但可能打断跟进。可留救人或改用能跟跳并自保的支援。
+6S5|换|mercy lucio reinhardt ramattra mei reaper|orisa mauga bastion junkrat ana baptiste|ana|双近战坦持续吃范围伤害和禁疗，缺群体续航。希望提供高治疗、群体保命或净化。
+6S6|留|kiriko reinhardt zarya reaper mei cassidy|junker-queen sigma ana zenyatta ashe hanzo|ana|双坦三输出，自己是唯一支援且要解禁疗。即使看全部职责也不能推荐换走唯一治疗。|all
+6S7|可|moira ana brigitte lucio orisa cassidy|sigma zarya pharah echo mercy juno|pharah|单坦四辅只一人稳定点空，允许跨职责补第二名对空输出。留人可接受，换人应补对空。|all
+6S8|换|zenyatta mercy ana ashe soldier-76 hanzo|reinhardt zarya mei reaper moira lucio|reinhardt|三输出三辅助没有重装，正面一直被压退。主动切重装，优先能挡住推进、给远射队友留空间的前排。|tank

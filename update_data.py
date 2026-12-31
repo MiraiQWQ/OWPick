@@ -632,6 +632,38 @@ CN_AB_FIX = {
 }
 
 
+def apply_mechanics_review(info):
+    """补齐官网中文摘要遗漏的常规技能。只修订已知旧文案，保留后续上游更新。"""
+    # https://overwatch.blizzard.com/en-us/news/patch-notes/live/2026/04/
+    # 同年 8 月生命之握、10 月黑影、12 月猎头精英及快速治疗另有调整。
+    extras = {
+        "mercy": ("快速治疗", "为当前连接的队友快速恢复生命值，有冷却时间"),
+        "reaper": ("极恶扳机", "集中射击中距离目标，有冷却时间"),
+        "sombra": ("投机者", "可以看到哪些敌人已充满终极技能"),
+    }
+    for hero, (name, text) in extras.items():
+        skills = info.get(hero, {}).get("ab", [])
+        if skills and not any(skill[0] == name for skill in skills):
+            skills.append([name, text])
+    # 2023 年 12 月官方常规补丁列出双枪，2026 年 12 月仍有主枪调整。
+    guns = info.get("mauga", {}).get("ab", [])
+    if guns and not any("机枪" in skill[0] or "机关枪" in skill[0] for skill in guns):
+        guns[:0] = [["燃火链式机枪", "持续命中可点燃敌人"], ["副机枪（Volatile Chaingun）", "自动射击，对燃烧中的敌人造成暴击"]]
+    updates = {
+        ("lifeweaver", "生命之握"): ("把一名盟友拉到你的位置，在飞行过程中提供保护", "净化一名队友并在拉回过程中保护对方。被拉的队友可取消拉取"),
+        ("anran", "熠闪舞"): ("闪避所有伤害并攻击周围敌人", "闪避伤害并攻击周围敌人，命中时恢复自身生命值"),
+        ("winston", "特斯拉炮"): ("可攻击前方锥形范围的电能武器 长按充能，松开后射出集束电击", "可攻击前方锥形范围的电能武器 长按充能，松开后射出集束电击。基础电击对部署物造成额外伤害"),
+        ("ramattra", "吞噬漩涡"): ("发射一枚能量球，在地面上生成一股减速漩涡，处于其中的敌人会受到伤害并被拽向地面", "发射能量球，可提前引爆。漩涡造成伤害、减速并向下牵引目标"),
+    }
+    for (hero, name), (old, new) in updates.items():
+        for skill in info.get(hero, {}).get("ab", []):
+            if skill[:2] == [name, old]:
+                skill[1] = new
+    for perk in info.get("ana", {}).get("pk", []):
+        if perk[1] == "Headhunter" and perk[3] == "生物步枪可对敌人造成暴击":
+            perk[3] = "生物步枪开镜射击时可对敌人造成暴击"
+
+
 def fix_cn_abilities(k, ab, n_overfast):
     for i, name, desc in CN_AB_FIX.get(k, []):
         if all(a[0] != name for a in ab):
@@ -951,6 +983,7 @@ def main():
         conv = T2S({tw[h["id"]]: h["cn"] for h in heroes if len(tw.get(h["id"], "")) >= 2 and tw[h["id"]] != h["cn"]})
         print("获取英雄技能…")
         info = fetch_details(ids, conv, info)
+        apply_mechanics_review(info)
         print("获取补丁说明…")
         p, npatch = fetch_patches(names, conv)
         if npatch:
@@ -1024,6 +1057,9 @@ def main():
         "maps": maps,
         "synergy": synergy,
     }
+    # Nexon is refreshed separately. Never substitute the legacy matrix.
+    if old.get("nexon"):
+        data["nexon"] = old["nexon"]
     with open(os.path.join(HERE, "data.json"), "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
     with open(os.path.join(HERE, "data.js"), "w", encoding="utf-8") as f:

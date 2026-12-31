@@ -67,7 +67,7 @@ test('matrix（5v5 克制表）是 n×n、正反相反、数值在 ±50 以内',
 });
 
 test('matrix6（6v6 克制表）有的话形状同上', () => {
-  if(D.matrix6 == null) return;   // 6v6 数据抓不到时 update_data.py 不生成，core 会退回 5v5
+  if(D.matrix6 == null) return;   // 6v6 数据抓不到时 update_data.py 不生成，推荐只读取同模式实测
   checkSquare('matrix6', D.matrix6, 50);
   checkAntisym('matrix6', D.matrix6);
 });
@@ -217,13 +217,9 @@ test('用真实数据加载核心：initData 成功，推荐 / 形势 / 悬浮�
   const res = OW.recommend.recList();
   assert.equal(res.enemies.length, 5);
   // 上游改动或平衡补丁后确实可能没有达到阈值的推荐；不强制凑数。
-  for(const row of res.rows) assert.ok(row.targets.length>0 && row.matchupScore>=1);
+  assert.ok(res.rows.length<=3);
   for(const r of res.rows) assert.ok(Number.isFinite(r.score), r.h.id + ' 推荐分不是数字');
-  const m = OW.recommend.matchup();
-  assert.ok(m && m.win >= 10 && m.win <= 90);
-  const s = OW.recommend.deskSummary(3);
-  assert.ok(s.picks.length <= 3);
-  assert.ok(s.swap, '标了自己、有敌人时应该有换人建议');
+  assert.ok(OW.recommend.deskSummary().lines.includes(res.verdict));
   const plan = OW.recommend.perkPlan(dps[0]);
   if(plan) eq(plan.map(t => t.tier), ['minor', 'major']);
 });
@@ -262,5 +258,30 @@ test('分项数据状态存在时，区分本批刷新、沿用旧数据和不�
     if(info.status==='refreshed') assert.equal(info.updatedAt,D.updatedAt,key);
     if(info.status==='unavailable') assert.equal(info.updatedAt,null,key);
     if(info.updatedAt!=null) assert.ok(Number.isFinite(Date.parse(info.updatedAt)),key);
+  }
+});
+
+test('nexon（韩服分段对阵胜率）：9 档齐全，胜率与权重对称合法', () => {
+  const n = D.nexon;
+  assert.ok(n && typeof n === 'object', '缺少 nexon 数据');
+  assert.equal(n.source, 'https://overwatch.nexon.com/hero/rate/reaper');
+  assert.ok(typeof n.season === 'string' && n.season.length > 0);
+  assert.match(n.date || '', /^\d{4}-\d{2}-\d{2}$/);
+  assert.ok(Array.isArray(n.tiers) && n.tiers.length === 9, '应该包含全段位 + 8 个段位');
+  for(let t = 0; t < 9; t++){
+    const tier = n.tiers[t];
+    eq(unknown(Object.keys(tier)), [], `tier ${t} 有不认识的英雄`);
+    assert.equal(Object.keys(tier).length, D.heroes.length, `tier ${t} 英雄数不完整`);
+    for(const [a, opps] of Object.entries(tier)){
+      assert.equal(Object.keys(opps).length, D.heroes.length - 1, `tier ${t} ${a} 对手数不完整`);
+      for(const [b, row] of Object.entries(opps)){
+        assert.notEqual(a, b);
+        assert.ok(Array.isArray(row) && row.length === 2);
+        const [wins, weight] = row;
+        assert.ok(Number.isFinite(wins) && Number.isFinite(weight) && weight > 0 && wins >= 0 && wins <= weight);
+        const rev = tier[b]?.[a];
+        assert.ok(rev && Math.abs(rev[1] - weight) < 1e-6 && Math.abs(rev[0] + wins - weight) < 1e-6, `tier ${t} ${a}/${b} 正反权重不对称`);
+      }
+    }
   }
 });

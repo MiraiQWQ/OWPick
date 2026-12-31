@@ -15,80 +15,68 @@ test('mechanics: Zarya beam defeats D.Va matrix, but cannot assert a universal h
   assert.equal(e.kind,'技能交互'); assert.match(e.reason,/光束/); assert.match(e.reason,/射程/);
   assert.equal(e.score,-reverse.score); assert.equal(D.M('zarya','dva'),null);assert.equal(D.counterEvidence('zarya','dva'),null);
 });
-test('mechanics: conditional sightline for Ashe vs Mercy, and raw contradictory stats remain visible',()=>{
-  const {D,R,setLineup}=make({values:[['mercy','ashe',2.7],['dva','zarya',4]]});
-  assert.equal(D.mechanicalEvidence('mercy','ashe').direction,-1);assert.match(D.mechanicalEvidence('ashe','mercy').reason,/视野/);
-  assert.equal(D.counterEvidence('mercy','ashe').raw,2.7);assert.equal(D.counterEvidence('mercy','ashe').kind,'mixed');
-  setLineup({enemy:['dva']});
-  const row=R.evalHero('zarya',R.recCtx());
-  assert.ok(Math.abs(row.counter+.375)<1e-9);assert.ok(row.score>0);
-  assert.equal(row.partEvidence.dva.raw,-4);assert.equal(row.statKnown,1);assert.equal(row.known,1);
+
+test('mechanics: 2026 已确认特殊对位轻度纠偏、反失真、互克与对称性',()=>{
+  const env=load({data:true,cfg:{slots:5,rankLo:null,rankHi:null}});
+  assert.equal(env.OW.data.initData(),true);
+  const D=env.OW.data;
+  // 反常识统计已修正：天使不再反克黑百合/艾什，法老之鹰绝对克死神，黑百合正分打飞天猫
+  assert.ok(D.M('widowmaker','mercy')>0,'黑百合应对天使为正分');
+  assert.ok(D.M('ashe','mercy')>0,'艾什应对天使为正分');
+  assert.ok(D.M('pharah','reaper')>0,'法老之鹰绝对克制死神');
+  assert.ok(D.M('widowmaker','jetpack-cat')>0,'黑百合应对 200 血飞天猫为正分');
+  // 辅助位对法老之鹰特殊规则：飞天猫强于朱诺/血律且均带辅助位标签，不再虚高超艾什一倍
+  assert.equal(D.mechanicalEvidence('jetpack-cat','pharah').tag,'辅助防空');
+  assert.equal(D.mechanicalEvidence('juno','pharah').tag,'辅助限制');
+  assert.equal(D.mechanicalEvidence('doctrine','pharah').tag,'辅助限制');
+  assert.ok(D.M('jetpack-cat','pharah')>D.M('juno','pharah'));
+  assert.ok(D.M('ashe','pharah')>D.M('juno','pharah'));
+  // 功能型克制已轻度纠偏为正分
+  for(const [a,b] of [
+    ['zarya','dva'], ['ana','mauga'], ['ana','junker-queen'], ['kiriko','ana'],
+    ['brigitte','tracer'], ['brigitte','wrecking-ball'], ['brigitte','doomfist'],
+    ['mei','wrecking-ball'], ['roadhog','wrecking-ball'], ['mizuki','wrecking-ball'],
+    ['hudson','wrecking-ball'], ['doomfist','hudson'], ['reinhardt','hudson']
+  ]){
+    assert.ok(D.M(a,b)>0,`${a} 应对 ${b} 纠偏后应为正分，实际 ${D.M(a,b)}`);
+  }
+  // 互克 / 风险 / 2026 版本提醒方向为 0，斩仇打查莉娅拉回正常区间，路霸废品压缩器加入光束自动规则
+  assert.equal(D.mechanicalEvidence('symmetra','dva').direction,0);
+  assert.equal(D.mechanicalEvidence('domina','dva').direction,0);
+  assert.match(D.mechanicalEvidence('domina','dva').reason,/前半段低伤害/);
+  assert.equal(D.mechanicalEvidence('sombra','wrecking-ball').direction,0);
+  assert.ok(Math.abs(D.M('vendetta','zarya'))<1.5,'斩仇打查莉娅应拉回正常对位区间');
+  assert.match(D.mechanicalEvidence('zarya','roadhog').reason,/飞射物防御/);
+  assert.match(D.mechanicalEvidence('zarya','mizuki').reason,/护魂结界/);
+  // 纠偏严格正反对称，6v6 使用独立纠偏
+  for(let i=0;i<D.HEROES.length;i++) for(let j=i+1;j<D.HEROES.length;j++){
+    const a=D.HEROES[i].id, b=D.HEROES[j].id;
+    assert.ok(Math.abs(D.mechAdjust(a,b)+D.mechAdjust(b,a))<1e-9);
+    assert.ok(Math.abs(D.M(a,b)+D.M(b,a))<1e-8);
+  }
+  env.OW.cfg.slots=6;
+  assert.equal(D.MECHANIC_REVIEW_6V6,'2026-12-31');
+  for(const [a,b,v] of [['brigitte','tracer',1],['ana','mauga',2.2],['ramattra','reinhardt',.5],
+      ['dva','tracer',0],['vendetta','zarya',-3.5],['zarya','dva',2.2]]){
+    assert.equal(D.mechAdjust(a,b),v);
+    assert.equal(D.mechanicalEvidence(a,b).adj,v);
+    assert.ok(D.mechAdjust(a,b)===-D.mechAdjust(b,a));
+    assert.equal(D.M(a,b),-D.M(b,a));
+  }
+  assert.equal(D.mechanicalEvidence('dva','tracer').direction,0);
+  env.OW.cfg.slots=5;
+  assert.equal(D.mechAdjust('brigitte','tracer'),2.5);
 });
-test('mechanics only: recommendations display explicit qualitative evidence without creating stats',()=>{
-  const {D,R,setLineup}=make();
-  setLineup({ally:['zarya'],enemy:['dva'],me:0});
-  const row=R.evalHero('zarya',R.recCtx()), p=plain(R.deskSummary(8)).picks.find(p=>p.cn==='zarya');
-  assert.equal(row.statKnown,0);assert.equal(row.counter,0);assert.equal(row.parts.length,0);assert.equal(row.mechanic,0);assert.ok(Math.abs(row.experience-4.125)<1e-9);
-  assert.equal(row.known,1);assert.equal(p.mechanicOnly,false);assert.ok(p.sources.length);assert.equal(p.mechanics[0].kind,'技能交互');
-  assert.equal(D.counterEvidence('zarya','dva'),null);
-  assert.equal(R.matchup().win,50,'mechanical weights never used as calibrated win percentage');
-});
-test('mechanical score cap and future balance patch suspend the pair without fabricating a fallback',()=>{
-  const {D,R,setLineup}=make({patches:{dva:[{p:'test',d:'2027-01-01',m:'5v5',k:'balance',g:[]}]}});
-  assert.equal(D.mechanicalEvidence('zarya','dva').stale,true);assert.equal(D.mechanicalEvidence('zarya','dva').score,0);
-  setLineup({enemy:['genji','genji','genji','genji','genji']});
-  const row=R.evalHero('zarya',R.recCtx());assert.equal(row.mechanic,0);assert.equal(row.experience,10);
-  setLineup({enemy:['dva']});
-  assert.equal(R.evalHero('zarya',R.recCtx()).known,0);
-});
-test('宗师及以上的双站经验与全段位统计分开，保留冲突提示',()=>{
-  const {D,R,OW,setLineup,run}=make({values:[['dva','zarya',4]]});
-  D.useData({...D.DATA,rankStats:{h:{}}},'test');
-  setLineup({enemy:['dva']});
-  assert.equal(R.rankAdvice(R.recList().rows),null);
-  D.setRank(7);
-  const advice=R.rankAdvice(R.recList().rows);
-  assert.match(advice.notice,/全段位/);
-  assert.equal(advice.tips.length,2);
-  assert.ok(advice.tips.find(t=>t.hero==='zarya').conflict);
-  assert.ok(R.deskSummary().rankAdvice);
-  run('ui/render.js');
-  assert.match(OW.ui.recRowsHtml(R.recList()),/CounterPickGG 与 OW Counters/);
-  assert.match(OW.ui.rankPickerHtml(),/宗师数据样本不足/);
-  let handler;
-  OW.ui.bindRankPicker({addEventListener:(_,fn)=>handler=fn});
-  const select=(value,rank='lo')=>handler({target:{dataset:{rank},value}});
-  select('5');
-  assert.equal(D.rankText(),'钻石');
-  assert.doesNotMatch(OW.ui.rankPickerHtml(),/宗师数据样本不足/);
-  select('7','hi');
-  assert.match(OW.ui.rankPickerHtml(),/宗师数据样本不足/);
-  select('');
-  assert.doesNotMatch(OW.ui.rankPickerHtml(),/宗师数据样本不足/);
-  D.setRank(5,6);
-  assert.equal(R.rankAdvice(R.recList().rows),null);
-});
-test('宗师经验排除过期机制、未核对对位和空英雄池',()=>{
-  const {D,R,OW,setLineup}=make({patches:{dva:[{p:'test',d:'2027-01-01',m:'5v5',k:'balance',g:[]}]}});
-  D.useData({...D.DATA,rankStats:{h:{}}},'test');
-  D.setRank(7);
-  setLineup({enemy:['dva','genji']});
-  const tips=R.rankAdvice(R.recList().rows).tips;
-  assert.ok(!tips.some(t=>t.enemy==='dva'));
-  assert.ok(!tips.some(t=>t.hero==='mei' && t.enemy==='genji'));
-  assert.ok(tips.some(t=>t.hero==='zarya' && t.enemy==='genji'));
-  setLineup({enemy:['mercy']});
-  const mercy=R.rankAdvice(R.recList().rows);
-  assert.ok(!mercy.tips.some(t=>t.hero==='winston'));
-  assert.ok(mercy.tips.some(t=>t.hero==='widowmaker'));
-  assert.ok(mercy.singles.some(t=>t.hero==='ashe'));
-  assert.ok(![...mercy.tips,...mercy.singles].some(t=>t.hero==='zarya'));
-  setLineup({enemy:['pharah','roadhog']});
-  const picks=R.rankAdvice(R.recList().rows).tips;
-  assert.ok(picks.some(t=>t.hero==='ana' && t.enemy==='roadhog'));
-  assert.ok(picks.some(t=>t.hero==='ashe' && t.enemy==='pharah'));
-  assert.ok(!picks.some(t=>t.hero==='dva'));
-  OW.cfg.poolOnly=true;
-  const empty=R.deskSummary().rankAdvice;
-  assert.equal(empty.tips.length+empty.singles.length+empty.disagreements.length,0);
+
+test('平衡补丁只暂停对应模式的纠偏，通用补丁两边都暂停，复核当日仍有效',()=>{
+  for(const m of ['5v5','6v6','all']){
+    const {D,OW}=make({patches:{dva:[{d:'2027-01-01',m,k:'balance',g:[]}],
+      zarya:[{d:'2026-12-31',m:'all',k:'balance',g:[]}]}});
+    for(const slots of [5,6]){
+      OW.cfg.slots=slots;
+      const stale=m==='all' || m===slots+'v'+slots;
+      assert.equal(D.mechanicalEvidence('dva','zarya').stale,stale);
+      assert.equal(D.mechAdjust('zarya','dva'),stale?0:2.2);
+    }
+  }
 });

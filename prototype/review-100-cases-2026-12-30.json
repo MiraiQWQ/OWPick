@@ -1,0 +1,2147 @@
+{
+  "schema": 1,
+  "engine": "3896caee53707eac4289f31d829f7314a2bda81d",
+  "dataDate": "2026-12-30",
+  "cases": [
+    {
+      "label": "1 dive vs dive",
+      "map": "havana",
+      "terrain": "long",
+      "rank": 2,
+      "a": [
+        "wrecking-ball",
+        "vendetta",
+        "shion",
+        "jetpack-cat",
+        "ana"
+      ],
+      "e": [
+        "wrecking-ball",
+        "hudson",
+        "anran",
+        "zenyatta",
+        "sombra"
+      ],
+      "me": 0
+    },
+    {
+      "label": "2 dive vs poke",
+      "map": "circuit-royal",
+      "terrain": "long",
+      "rank": 4,
+      "a": [
+        "doomfist",
+        "vendetta",
+        "echo",
+        "juno",
+        "doctrine"
+      ],
+      "e": [
+        "domina",
+        "torbjorn",
+        "sierra",
+        "mercy",
+        "ana"
+      ],
+      "me": 1
+    },
+    {
+      "label": "3 dive vs rush",
+      "map": "watchpoint-gibraltar",
+      "terrain": "vertical",
+      "rank": 6,
+      "a": [
+        "dva",
+        "echo",
+        "hudson",
+        "jetpack-cat",
+        "kiriko"
+      ],
+      "e": [
+        "junker-queen",
+        "torbjorn",
+        "hudson",
+        "baptiste",
+        "moira"
+      ],
+      "me": 3
+    },
+    {
+      "label": "4 dive vs air",
+      "map": "numbani",
+      "terrain": "vertical",
+      "rank": 7,
+      "a": [
+        "hazard",
+        "shion",
+        "genji",
+        "zenyatta",
+        "lucio"
+      ],
+      "e": [
+        "ramattra",
+        "cassidy",
+        "echo",
+        "lifeweaver",
+        "zenyatta"
+      ],
+      "me": 0
+    },
+    {
+      "label": "5 poke vs mixed",
+      "map": "dorado",
+      "terrain": "vertical",
+      "rank": 2,
+      "a": [
+        "ramattra",
+        "ashe",
+        "torbjorn",
+        "wuyang",
+        "ana"
+      ],
+      "e": [
+        "zarya",
+        "soldier-76",
+        "symmetra",
+        "mizuki",
+        "zenyatta"
+      ],
+      "me": 2
+    },
+    {
+      "label": "6 poke vs dive",
+      "map": "lijiang-tower",
+      "terrain": "close",
+      "rank": 4,
+      "a": [
+        "domina",
+        "ashe",
+        "freja",
+        "baptiste",
+        "doctrine"
+      ],
+      "e": [
+        "wrecking-ball",
+        "hudson",
+        "venture",
+        "lifeweaver",
+        "sombra"
+      ],
+      "me": 3
+    },
+    {
+      "label": "7 poke vs poke",
+      "map": "kings-row",
+      "terrain": "close",
+      "rank": 6,
+      "a": [
+        "domina",
+        "torbjorn",
+        "sierra",
+        "doctrine",
+        "mercy"
+      ],
+      "e": [
+        "ramattra",
+        "sierra",
+        "bastion",
+        "illari",
+        "mercy"
+      ],
+      "me": 0
+    },
+    {
+      "label": "8 poke vs rush",
+      "map": "nepal",
+      "terrain": "close",
+      "rank": 7,
+      "a": [
+        "sigma",
+        "ashe",
+        "hanzo",
+        "baptiste",
+        "ana"
+      ],
+      "e": [
+        "mauga",
+        "cassidy",
+        "hudson",
+        "brigitte",
+        "lucio"
+      ],
+      "me": 2
+    },
+    {
+      "label": "9 rush vs air",
+      "map": "ilios",
+      "terrain": "unknown",
+      "rank": 2,
+      "a": [
+        "mauga",
+        "torbjorn",
+        "reaper",
+        "wuyang",
+        "lucio"
+      ],
+      "e": [
+        "dva",
+        "freja",
+        "echo",
+        "mercy",
+        "illari"
+      ],
+      "me": 3
+    },
+    {
+      "label": "10 rush vs mixed",
+      "map": "new-queen-street",
+      "terrain": "unknown",
+      "rank": 4,
+      "a": [
+        "ramattra",
+        "junkrat",
+        "mei",
+        "baptiste",
+        "juno"
+      ],
+      "e": [
+        "zarya",
+        "vendetta",
+        "venture",
+        "illari",
+        "jetpack-cat"
+      ],
+      "me": 0
+    },
+    {
+      "label": "11 rush vs poke",
+      "map": "havana",
+      "terrain": "long",
+      "rank": 6,
+      "a": [
+        "dmon",
+        "junkrat",
+        "hudson",
+        "doctrine",
+        "wuyang"
+      ],
+      "e": [
+        "domina",
+        "bastion",
+        "ashe",
+        "mercy",
+        "ana"
+      ],
+      "me": 1
+    },
+    {
+      "label": "12 rush vs rush",
+      "map": "circuit-royal",
+      "terrain": "long",
+      "rank": 7,
+      "a": [
+        "ramattra",
+        "mei",
+        "cassidy",
+        "juno",
+        "baptiste"
+      ],
+      "e": [
+        "junker-queen",
+        "mei",
+        "torbjorn",
+        "moira",
+        "brigitte"
+      ],
+      "me": 3
+    },
+    {
+      "label": "13 air vs air",
+      "map": "watchpoint-gibraltar",
+      "terrain": "vertical",
+      "rank": 2,
+      "a": [
+        "domina",
+        "pharah",
+        "cassidy",
+        "juno",
+        "jetpack-cat"
+      ],
+      "e": [
+        "ramattra",
+        "freja",
+        "echo",
+        "juno",
+        "lucio"
+      ],
+      "me": 0
+    },
+    {
+      "label": "14 air vs mixed",
+      "map": "numbani",
+      "terrain": "vertical",
+      "rank": 4,
+      "a": [
+        "winston",
+        "echo",
+        "soldier-76",
+        "juno",
+        "mizuki"
+      ],
+      "e": [
+        "dva",
+        "mei",
+        "junkrat",
+        "mercy",
+        "juno"
+      ],
+      "me": 2
+    },
+    {
+      "label": "15 air vs dive",
+      "map": "dorado",
+      "terrain": "vertical",
+      "rank": 6,
+      "a": [
+        "winston",
+        "cassidy",
+        "echo",
+        "juno",
+        "jetpack-cat"
+      ],
+      "e": [
+        "hazard",
+        "tracer",
+        "venture",
+        "sombra",
+        "zenyatta"
+      ],
+      "me": 3
+    },
+    {
+      "label": "16 air vs poke",
+      "map": "lijiang-tower",
+      "terrain": "close",
+      "rank": 7,
+      "a": [
+        "dva",
+        "pharah",
+        "soldier-76",
+        "mercy",
+        "lifeweaver"
+      ],
+      "e": [
+        "orisa",
+        "freja",
+        "torbjorn",
+        "zenyatta",
+        "ana"
+      ],
+      "me": 0
+    },
+    {
+      "label": "17 mixed vs rush",
+      "map": "kings-row",
+      "terrain": "close",
+      "rank": 2,
+      "a": [
+        "sigma",
+        "cassidy",
+        "pharah",
+        "jetpack-cat",
+        "baptiste"
+      ],
+      "e": [
+        "mauga",
+        "cassidy",
+        "hudson",
+        "brigitte",
+        "kiriko"
+      ],
+      "me": 1
+    },
+    {
+      "label": "18 mixed vs air",
+      "map": "nepal",
+      "terrain": "close",
+      "rank": 4,
+      "a": [
+        "wrecking-ball",
+        "soldier-76",
+        "ashe",
+        "mizuki",
+        "ana"
+      ],
+      "e": [
+        "ramattra",
+        "freja",
+        "pharah",
+        "jetpack-cat",
+        "sombra"
+      ],
+      "me": 3
+    },
+    {
+      "label": "19 mixed vs mixed",
+      "map": "ilios",
+      "terrain": "unknown",
+      "rank": 6,
+      "a": [
+        "hazard",
+        "soldier-76",
+        "widowmaker",
+        "brigitte",
+        "moira"
+      ],
+      "e": [
+        "mauga",
+        "mei",
+        "echo",
+        "juno",
+        "brigitte"
+      ],
+      "me": 0
+    },
+    {
+      "label": "20 mixed vs dive",
+      "map": "new-queen-street",
+      "terrain": "unknown",
+      "rank": 7,
+      "a": [
+        "wrecking-ball",
+        "genji",
+        "freja",
+        "kiriko",
+        "mizuki"
+      ],
+      "e": [
+        "wrecking-ball",
+        "genji",
+        "hudson",
+        "zenyatta",
+        "wuyang"
+      ],
+      "me": 2
+    },
+    {
+      "label": "21 dive vs rush",
+      "map": "havana",
+      "terrain": "long",
+      "rank": 2,
+      "a": [
+        "dva",
+        "genji",
+        "shion",
+        "kiriko",
+        "jetpack-cat"
+      ],
+      "e": [
+        "roadhog",
+        "symmetra",
+        "cassidy",
+        "moira",
+        "mizuki"
+      ],
+      "me": 3
+    },
+    {
+      "label": "22 dive vs air",
+      "map": "circuit-royal",
+      "terrain": "long",
+      "rank": 4,
+      "a": [
+        "wrecking-ball",
+        "tracer",
+        "echo",
+        "zenyatta",
+        "jetpack-cat"
+      ],
+      "e": [
+        "ramattra",
+        "ashe",
+        "echo",
+        "kiriko",
+        "mercy"
+      ],
+      "me": 0
+    },
+    {
+      "label": "23 dive vs mixed",
+      "map": "watchpoint-gibraltar",
+      "terrain": "vertical",
+      "rank": 6,
+      "a": [
+        "dva",
+        "shion",
+        "genji",
+        "kiriko",
+        "juno"
+      ],
+      "e": [
+        "roadhog",
+        "sierra",
+        "pharah",
+        "sombra",
+        "mercy"
+      ],
+      "me": 2
+    },
+    {
+      "label": "24 dive vs dive",
+      "map": "numbani",
+      "terrain": "vertical",
+      "rank": 7,
+      "a": [
+        "hazard",
+        "echo",
+        "vendetta",
+        "lucio",
+        "jetpack-cat"
+      ],
+      "e": [
+        "wrecking-ball",
+        "hudson",
+        "tracer",
+        "ana",
+        "juno"
+      ],
+      "me": 4
+    },
+    {
+      "label": "25 poke vs poke",
+      "map": "dorado",
+      "terrain": "vertical",
+      "rank": 2,
+      "a": [
+        "domina",
+        "soldier-76",
+        "ashe",
+        "doctrine",
+        "wuyang"
+      ],
+      "e": [
+        "sigma",
+        "freja",
+        "hanzo",
+        "wuyang",
+        "illari"
+      ],
+      "me": 0
+    },
+    {
+      "label": "26 poke vs rush",
+      "map": "lijiang-tower",
+      "terrain": "close",
+      "rank": 4,
+      "a": [
+        "ramattra",
+        "ashe",
+        "sojourn",
+        "ana",
+        "lifeweaver"
+      ],
+      "e": [
+        "mauga",
+        "symmetra",
+        "hudson",
+        "doctrine",
+        "wuyang"
+      ],
+      "me": 1
+    },
+    {
+      "label": "27 poke vs air",
+      "map": "kings-row",
+      "terrain": "close",
+      "rank": 6,
+      "a": [
+        "ramattra",
+        "hanzo",
+        "widowmaker",
+        "wuyang",
+        "sombra"
+      ],
+      "e": [
+        "domina",
+        "soldier-76",
+        "echo",
+        "lifeweaver",
+        "baptiste"
+      ],
+      "me": 4
+    },
+    {
+      "label": "28 poke vs mixed",
+      "map": "nepal",
+      "terrain": "close",
+      "rank": 7,
+      "a": [
+        "domina",
+        "hanzo",
+        "torbjorn",
+        "baptiste",
+        "mercy"
+      ],
+      "e": [
+        "sigma",
+        "hanzo",
+        "junkrat",
+        "baptiste",
+        "kiriko"
+      ],
+      "me": 0
+    },
+    {
+      "label": "29 rush vs dive",
+      "map": "ilios",
+      "terrain": "unknown",
+      "rank": 2,
+      "a": [
+        "roadhog",
+        "vendetta",
+        "symmetra",
+        "moira",
+        "brigitte"
+      ],
+      "e": [
+        "hazard",
+        "venture",
+        "tracer",
+        "lifeweaver",
+        "jetpack-cat"
+      ],
+      "me": 1
+    },
+    {
+      "label": "30 rush vs poke",
+      "map": "new-queen-street",
+      "terrain": "unknown",
+      "rank": 4,
+      "a": [
+        "orisa",
+        "mei",
+        "hudson",
+        "mizuki",
+        "baptiste"
+      ],
+      "e": [
+        "sigma",
+        "hanzo",
+        "bastion",
+        "ana",
+        "baptiste"
+      ],
+      "me": 3
+    },
+    {
+      "label": "31 rush vs air",
+      "map": "havana",
+      "terrain": "long",
+      "rank": 6,
+      "a": [
+        "mauga",
+        "reaper",
+        "hudson",
+        "brigitte",
+        "moira"
+      ],
+      "e": [
+        "ramattra",
+        "sierra",
+        "echo",
+        "mercy",
+        "ana"
+      ],
+      "me": 0
+    },
+    {
+      "label": "32 rush vs mixed",
+      "map": "circuit-royal",
+      "terrain": "long",
+      "rank": 7,
+      "a": [
+        "roadhog",
+        "torbjorn",
+        "hudson",
+        "baptiste",
+        "mizuki"
+      ],
+      "e": [
+        "orisa",
+        "genji",
+        "mei",
+        "baptiste",
+        "moira"
+      ],
+      "me": 1
+    },
+    {
+      "label": "33 air vs dive",
+      "map": "watchpoint-gibraltar",
+      "terrain": "vertical",
+      "rank": 2,
+      "a": [
+        "winston",
+        "cassidy",
+        "echo",
+        "ana",
+        "juno"
+      ],
+      "e": [
+        "doomfist",
+        "vendetta",
+        "venture",
+        "ana",
+        "jetpack-cat"
+      ],
+      "me": 4
+    },
+    {
+      "label": "34 air vs poke",
+      "map": "numbani",
+      "terrain": "vertical",
+      "rank": 4,
+      "a": [
+        "ramattra",
+        "cassidy",
+        "echo",
+        "jetpack-cat",
+        "mercy"
+      ],
+      "e": [
+        "domina",
+        "hanzo",
+        "sojourn",
+        "wuyang",
+        "ana"
+      ],
+      "me": 0
+    },
+    {
+      "label": "35 air vs rush",
+      "map": "dorado",
+      "terrain": "vertical",
+      "rank": 6,
+      "a": [
+        "domina",
+        "cassidy",
+        "echo",
+        "mercy",
+        "lifeweaver"
+      ],
+      "e": [
+        "zarya",
+        "cassidy",
+        "vendetta",
+        "sombra",
+        "lucio"
+      ],
+      "me": 2
+    },
+    {
+      "label": "36 air vs air",
+      "map": "lijiang-tower",
+      "terrain": "close",
+      "rank": 7,
+      "a": [
+        "dva",
+        "freja",
+        "echo",
+        "ana",
+        "mizuki"
+      ],
+      "e": [
+        "ramattra",
+        "sierra",
+        "echo",
+        "lifeweaver",
+        "juno"
+      ],
+      "me": 3
+    },
+    {
+      "label": "37 mixed vs mixed",
+      "map": "kings-row",
+      "terrain": "close",
+      "rank": 2,
+      "a": [
+        "wrecking-ball",
+        "echo",
+        "tracer",
+        "lucio",
+        "kiriko"
+      ],
+      "e": [
+        "reinhardt",
+        "widowmaker",
+        "sierra",
+        "doctrine",
+        "jetpack-cat"
+      ],
+      "me": 0
+    },
+    {
+      "label": "38 mixed vs dive",
+      "map": "nepal",
+      "terrain": "close",
+      "rank": 4,
+      "a": [
+        "wrecking-ball",
+        "cassidy",
+        "torbjorn",
+        "brigitte",
+        "lucio"
+      ],
+      "e": [
+        "wrecking-ball",
+        "vendetta",
+        "hudson",
+        "sombra",
+        "jetpack-cat"
+      ],
+      "me": 2
+    },
+    {
+      "label": "39 mixed vs poke",
+      "map": "ilios",
+      "terrain": "unknown",
+      "rank": 6,
+      "a": [
+        "domina",
+        "genji",
+        "pharah",
+        "zenyatta",
+        "baptiste"
+      ],
+      "e": [
+        "domina",
+        "soldier-76",
+        "hanzo",
+        "illari",
+        "mercy"
+      ],
+      "me": 3
+    },
+    {
+      "label": "40 mixed vs rush",
+      "map": "new-queen-street",
+      "terrain": "unknown",
+      "rank": 7,
+      "a": [
+        "orisa",
+        "junkrat",
+        "freja",
+        "jetpack-cat",
+        "doctrine"
+      ],
+      "e": [
+        "mauga",
+        "junkrat",
+        "mei",
+        "mizuki",
+        "brigitte"
+      ],
+      "me": 0
+    },
+    {
+      "label": "41 dive vs mixed",
+      "map": "havana",
+      "terrain": "long",
+      "rank": 2,
+      "a": [
+        "dva",
+        "genji",
+        "tracer",
+        "kiriko",
+        "jetpack-cat"
+      ],
+      "e": [
+        "reinhardt",
+        "hudson",
+        "symmetra",
+        "wuyang",
+        "kiriko"
+      ],
+      "me": 1
+    },
+    {
+      "label": "42 dive vs dive",
+      "map": "circuit-royal",
+      "terrain": "long",
+      "rank": 4,
+      "a": [
+        "doomfist",
+        "vendetta",
+        "genji",
+        "sombra",
+        "ana"
+      ],
+      "e": [
+        "winston",
+        "vendetta",
+        "tracer",
+        "lucio",
+        "jetpack-cat"
+      ],
+      "me": 3
+    },
+    {
+      "label": "43 dive vs poke",
+      "map": "watchpoint-gibraltar",
+      "terrain": "vertical",
+      "rank": 6,
+      "a": [
+        "doomfist",
+        "tracer",
+        "hudson",
+        "lifeweaver",
+        "jetpack-cat"
+      ],
+      "e": [
+        "ramattra",
+        "freja",
+        "sojourn",
+        "lifeweaver",
+        "doctrine"
+      ],
+      "me": 0
+    },
+    {
+      "label": "44 dive vs rush",
+      "map": "numbani",
+      "terrain": "vertical",
+      "rank": 7,
+      "a": [
+        "winston",
+        "vendetta",
+        "tracer",
+        "ana",
+        "sombra"
+      ],
+      "e": [
+        "reinhardt",
+        "torbjorn",
+        "symmetra",
+        "wuyang",
+        "juno"
+      ],
+      "me": 1
+    },
+    {
+      "label": "45 poke vs air",
+      "map": "dorado",
+      "terrain": "vertical",
+      "rank": 2,
+      "a": [
+        "domina",
+        "freja",
+        "torbjorn",
+        "zenyatta",
+        "illari"
+      ],
+      "e": [
+        "orisa",
+        "cassidy",
+        "pharah",
+        "lifeweaver",
+        "juno"
+      ],
+      "me": 3
+    },
+    {
+      "label": "46 poke vs mixed",
+      "map": "lijiang-tower",
+      "terrain": "close",
+      "rank": 4,
+      "a": [
+        "domina",
+        "soldier-76",
+        "sierra",
+        "baptiste",
+        "ana"
+      ],
+      "e": [
+        "orisa",
+        "vendetta",
+        "sojourn",
+        "wuyang",
+        "mizuki"
+      ],
+      "me": 0
+    },
+    {
+      "label": "47 poke vs dive",
+      "map": "kings-row",
+      "terrain": "close",
+      "rank": 6,
+      "a": [
+        "sigma",
+        "sojourn",
+        "bastion",
+        "lifeweaver",
+        "baptiste"
+      ],
+      "e": [
+        "dva",
+        "hudson",
+        "genji",
+        "ana",
+        "lucio"
+      ],
+      "me": 2
+    },
+    {
+      "label": "48 poke vs poke",
+      "map": "nepal",
+      "terrain": "close",
+      "rank": 7,
+      "a": [
+        "ramattra",
+        "bastion",
+        "ashe",
+        "baptiste",
+        "lifeweaver"
+      ],
+      "e": [
+        "orisa",
+        "ashe",
+        "bastion",
+        "mercy",
+        "baptiste"
+      ],
+      "me": 4
+    },
+    {
+      "label": "49 rush vs rush",
+      "map": "ilios",
+      "terrain": "unknown",
+      "rank": 2,
+      "a": [
+        "roadhog",
+        "junkrat",
+        "symmetra",
+        "moira",
+        "lucio"
+      ],
+      "e": [
+        "orisa",
+        "reaper",
+        "junkrat",
+        "brigitte",
+        "baptiste"
+      ],
+      "me": 0
+    },
+    {
+      "label": "50 rush vs air",
+      "map": "new-queen-street",
+      "terrain": "unknown",
+      "rank": 4,
+      "a": [
+        "junker-queen",
+        "vendetta",
+        "cassidy",
+        "baptiste",
+        "zenyatta"
+      ],
+      "e": [
+        "ramattra",
+        "freja",
+        "pharah",
+        "jetpack-cat",
+        "lifeweaver"
+      ],
+      "me": 1
+    },
+    {
+      "label": "51 rush vs dive",
+      "map": "havana",
+      "terrain": "long",
+      "rank": 6,
+      "a": [
+        "ramattra",
+        "symmetra",
+        "junkrat",
+        "mizuki",
+        "sombra"
+      ],
+      "e": [
+        "wrecking-ball",
+        "shion",
+        "genji",
+        "lucio",
+        "zenyatta"
+      ],
+      "me": 3
+    },
+    {
+      "label": "52 rush vs poke",
+      "map": "circuit-royal",
+      "terrain": "long",
+      "rank": 7,
+      "a": [
+        "orisa",
+        "bastion",
+        "symmetra",
+        "sombra",
+        "wuyang"
+      ],
+      "e": [
+        "domina",
+        "freja",
+        "bastion",
+        "doctrine",
+        "baptiste"
+      ],
+      "me": 0
+    },
+    {
+      "label": "53 air vs rush",
+      "map": "watchpoint-gibraltar",
+      "terrain": "vertical",
+      "rank": 2,
+      "a": [
+        "ramattra",
+        "soldier-76",
+        "echo",
+        "jetpack-cat",
+        "lucio"
+      ],
+      "e": [
+        "roadhog",
+        "torbjorn",
+        "reaper",
+        "lucio",
+        "mizuki"
+      ],
+      "me": 2
+    },
+    {
+      "label": "54 air vs air",
+      "map": "numbani",
+      "terrain": "vertical",
+      "rank": 4,
+      "a": [
+        "domina",
+        "cassidy",
+        "pharah",
+        "jetpack-cat",
+        "mizuki"
+      ],
+      "e": [
+        "ramattra",
+        "soldier-76",
+        "pharah",
+        "mercy",
+        "jetpack-cat"
+      ],
+      "me": 4
+    },
+    {
+      "label": "55 air vs mixed",
+      "map": "dorado",
+      "terrain": "vertical",
+      "rank": 6,
+      "a": [
+        "domina",
+        "soldier-76",
+        "echo",
+        "jetpack-cat",
+        "doctrine"
+      ],
+      "e": [
+        "sigma",
+        "soldier-76",
+        "symmetra",
+        "sombra",
+        "lifeweaver"
+      ],
+      "me": 0
+    },
+    {
+      "label": "56 air vs dive",
+      "map": "lijiang-tower",
+      "terrain": "close",
+      "rank": 7,
+      "a": [
+        "ramattra",
+        "cassidy",
+        "pharah",
+        "ana",
+        "kiriko"
+      ],
+      "e": [
+        "doomfist",
+        "venture",
+        "anran",
+        "jetpack-cat",
+        "lifeweaver"
+      ],
+      "me": 1
+    },
+    {
+      "label": "57 mixed vs poke",
+      "map": "kings-row",
+      "terrain": "close",
+      "rank": 2,
+      "a": [
+        "doomfist",
+        "torbjorn",
+        "junkrat",
+        "baptiste",
+        "kiriko"
+      ],
+      "e": [
+        "orisa",
+        "emre",
+        "bastion",
+        "lifeweaver",
+        "doctrine"
+      ],
+      "me": 4
+    },
+    {
+      "label": "58 mixed vs rush",
+      "map": "nepal",
+      "terrain": "close",
+      "rank": 4,
+      "a": [
+        "junker-queen",
+        "hanzo",
+        "ashe",
+        "lifeweaver",
+        "illari"
+      ],
+      "e": [
+        "dmon",
+        "mei",
+        "reaper",
+        "brigitte",
+        "moira"
+      ],
+      "me": 0
+    },
+    {
+      "label": "59 mixed vs air",
+      "map": "ilios",
+      "terrain": "unknown",
+      "rank": 6,
+      "a": [
+        "dva",
+        "reaper",
+        "venture",
+        "baptiste",
+        "ana"
+      ],
+      "e": [
+        "winston",
+        "cassidy",
+        "echo",
+        "juno",
+        "lifeweaver"
+      ],
+      "me": 2
+    },
+    {
+      "label": "60 mixed vs mixed",
+      "map": "new-queen-street",
+      "terrain": "unknown",
+      "rank": 7,
+      "a": [
+        "sigma",
+        "soldier-76",
+        "widowmaker",
+        "zenyatta",
+        "doctrine"
+      ],
+      "e": [
+        "reinhardt",
+        "pharah",
+        "mei",
+        "moira",
+        "illari"
+      ],
+      "me": 3
+    },
+    {
+      "label": "61 dive vs poke",
+      "map": "havana",
+      "terrain": "long",
+      "rank": 2,
+      "a": [
+        "dva",
+        "venture",
+        "shion",
+        "juno",
+        "doctrine"
+      ],
+      "e": [
+        "orisa",
+        "torbjorn",
+        "hanzo",
+        "mercy",
+        "ana"
+      ],
+      "me": 0
+    },
+    {
+      "label": "62 dive vs rush",
+      "map": "circuit-royal",
+      "terrain": "long",
+      "rank": 4,
+      "a": [
+        "dva",
+        "anran",
+        "venture",
+        "sombra",
+        "lucio"
+      ],
+      "e": [
+        "orisa",
+        "torbjorn",
+        "cassidy",
+        "doctrine",
+        "lucio"
+      ],
+      "me": 1
+    },
+    {
+      "label": "63 dive vs air",
+      "map": "watchpoint-gibraltar",
+      "terrain": "vertical",
+      "rank": 6,
+      "a": [
+        "doomfist",
+        "tracer",
+        "echo",
+        "jetpack-cat",
+        "sombra"
+      ],
+      "e": [
+        "sigma",
+        "sierra",
+        "pharah",
+        "ana",
+        "lifeweaver"
+      ],
+      "me": 4
+    },
+    {
+      "label": "64 dive vs mixed",
+      "map": "numbani",
+      "terrain": "vertical",
+      "rank": 7,
+      "a": [
+        "doomfist",
+        "vendetta",
+        "shion",
+        "lucio",
+        "jetpack-cat"
+      ],
+      "e": [
+        "dva",
+        "freja",
+        "hanzo",
+        "brigitte",
+        "mizuki"
+      ],
+      "me": 0
+    },
+    {
+      "label": "65 poke vs dive",
+      "map": "dorado",
+      "terrain": "vertical",
+      "rank": 2,
+      "a": [
+        "ramattra",
+        "torbjorn",
+        "ashe",
+        "wuyang",
+        "kiriko"
+      ],
+      "e": [
+        "hazard",
+        "echo",
+        "shion",
+        "ana",
+        "juno"
+      ],
+      "me": 1
+    },
+    {
+      "label": "66 poke vs poke",
+      "map": "lijiang-tower",
+      "terrain": "close",
+      "rank": 4,
+      "a": [
+        "orisa",
+        "bastion",
+        "widowmaker",
+        "mercy",
+        "wuyang"
+      ],
+      "e": [
+        "orisa",
+        "bastion",
+        "torbjorn",
+        "illari",
+        "lifeweaver"
+      ],
+      "me": 4
+    },
+    {
+      "label": "67 poke vs rush",
+      "map": "kings-row",
+      "terrain": "close",
+      "rank": 6,
+      "a": [
+        "sigma",
+        "ashe",
+        "sierra",
+        "illari",
+        "zenyatta"
+      ],
+      "e": [
+        "dmon",
+        "junkrat",
+        "bastion",
+        "wuyang",
+        "lucio"
+      ],
+      "me": 0
+    },
+    {
+      "label": "68 poke vs air",
+      "map": "nepal",
+      "terrain": "close",
+      "rank": 7,
+      "a": [
+        "ramattra",
+        "sojourn",
+        "hanzo",
+        "ana",
+        "doctrine"
+      ],
+      "e": [
+        "dva",
+        "freja",
+        "pharah",
+        "mercy",
+        "juno"
+      ],
+      "me": 2
+    },
+    {
+      "label": "69 rush vs mixed",
+      "map": "ilios",
+      "terrain": "unknown",
+      "rank": 2,
+      "a": [
+        "reinhardt",
+        "vendetta",
+        "hudson",
+        "moira",
+        "lucio"
+      ],
+      "e": [
+        "zarya",
+        "shion",
+        "echo",
+        "lucio",
+        "brigitte"
+      ],
+      "me": 4
+    },
+    {
+      "label": "70 rush vs dive",
+      "map": "new-queen-street",
+      "terrain": "unknown",
+      "rank": 4,
+      "a": [
+        "junker-queen",
+        "cassidy",
+        "torbjorn",
+        "juno",
+        "jetpack-cat"
+      ],
+      "e": [
+        "wrecking-ball",
+        "anran",
+        "vendetta",
+        "jetpack-cat",
+        "juno"
+      ],
+      "me": 0
+    },
+    {
+      "label": "71 rush vs rush",
+      "map": "havana",
+      "terrain": "long",
+      "rank": 6,
+      "a": [
+        "junker-queen",
+        "reaper",
+        "hudson",
+        "moira",
+        "sombra"
+      ],
+      "e": [
+        "ramattra",
+        "bastion",
+        "torbjorn",
+        "moira",
+        "wuyang"
+      ],
+      "me": 1
+    },
+    {
+      "label": "72 rush vs air",
+      "map": "circuit-royal",
+      "terrain": "long",
+      "rank": 7,
+      "a": [
+        "orisa",
+        "cassidy",
+        "reaper",
+        "wuyang",
+        "zenyatta"
+      ],
+      "e": [
+        "dva",
+        "soldier-76",
+        "echo",
+        "ana",
+        "lifeweaver"
+      ],
+      "me": 3
+    },
+    {
+      "label": "73 air vs mixed",
+      "map": "watchpoint-gibraltar",
+      "terrain": "vertical",
+      "rank": 2,
+      "a": [
+        "domina",
+        "echo",
+        "freja",
+        "kiriko",
+        "mercy"
+      ],
+      "e": [
+        "dmon",
+        "venture",
+        "anran",
+        "juno",
+        "jetpack-cat"
+      ],
+      "me": 0
+    },
+    {
+      "label": "74 air vs dive",
+      "map": "numbani",
+      "terrain": "vertical",
+      "rank": 4,
+      "a": [
+        "orisa",
+        "sierra",
+        "pharah",
+        "lifeweaver",
+        "mercy"
+      ],
+      "e": [
+        "wrecking-ball",
+        "shion",
+        "echo",
+        "sombra",
+        "zenyatta"
+      ],
+      "me": 2
+    },
+    {
+      "label": "75 air vs poke",
+      "map": "dorado",
+      "terrain": "vertical",
+      "rank": 6,
+      "a": [
+        "dva",
+        "pharah",
+        "freja",
+        "lifeweaver",
+        "jetpack-cat"
+      ],
+      "e": [
+        "sigma",
+        "hanzo",
+        "bastion",
+        "baptiste",
+        "mizuki"
+      ],
+      "me": 4
+    },
+    {
+      "label": "76 air vs rush",
+      "map": "lijiang-tower",
+      "terrain": "close",
+      "rank": 7,
+      "a": [
+        "winston",
+        "freja",
+        "echo",
+        "lifeweaver",
+        "juno"
+      ],
+      "e": [
+        "dmon",
+        "symmetra",
+        "junkrat",
+        "lucio",
+        "baptiste"
+      ],
+      "me": 0
+    },
+    {
+      "label": "77 mixed vs air",
+      "map": "kings-row",
+      "terrain": "close",
+      "rank": 2,
+      "a": [
+        "doomfist",
+        "tracer",
+        "vendetta",
+        "ana",
+        "zenyatta"
+      ],
+      "e": [
+        "domina",
+        "ashe",
+        "pharah",
+        "lifeweaver",
+        "kiriko"
+      ],
+      "me": 1
+    },
+    {
+      "label": "78 mixed vs mixed",
+      "map": "nepal",
+      "terrain": "close",
+      "rank": 4,
+      "a": [
+        "mauga",
+        "reaper",
+        "shion",
+        "lifeweaver",
+        "brigitte"
+      ],
+      "e": [
+        "sigma",
+        "ashe",
+        "torbjorn",
+        "lucio",
+        "brigitte"
+      ],
+      "me": 4
+    },
+    {
+      "label": "79 mixed vs dive",
+      "map": "ilios",
+      "terrain": "unknown",
+      "rank": 6,
+      "a": [
+        "junker-queen",
+        "hanzo",
+        "hudson",
+        "zenyatta",
+        "kiriko"
+      ],
+      "e": [
+        "wrecking-ball",
+        "hudson",
+        "vendetta",
+        "lifeweaver",
+        "kiriko"
+      ],
+      "me": 0
+    },
+    {
+      "label": "80 mixed vs poke",
+      "map": "new-queen-street",
+      "terrain": "unknown",
+      "rank": 7,
+      "a": [
+        "winston",
+        "soldier-76",
+        "tracer",
+        "ana",
+        "lucio"
+      ],
+      "e": [
+        "ramattra",
+        "hanzo",
+        "torbjorn",
+        "illari",
+        "wuyang"
+      ],
+      "me": 2
+    },
+    {
+      "label": "81 dive vs air",
+      "map": "havana",
+      "terrain": "long",
+      "rank": 2,
+      "a": [
+        "hazard",
+        "wrecking-ball",
+        "echo",
+        "hudson",
+        "jetpack-cat",
+        "kiriko"
+      ],
+      "e": [
+        "dva",
+        "reinhardt",
+        "sierra",
+        "pharah",
+        "juno",
+        "kiriko"
+      ],
+      "me": 4
+    },
+    {
+      "label": "82 dive vs mixed",
+      "map": "circuit-royal",
+      "terrain": "long",
+      "rank": 4,
+      "a": [
+        "winston",
+        "sigma",
+        "vendetta",
+        "hudson",
+        "sombra",
+        "lucio"
+      ],
+      "e": [
+        "domina",
+        "hazard",
+        "widowmaker",
+        "shion",
+        "sombra",
+        "brigitte"
+      ],
+      "me": 0
+    },
+    {
+      "label": "83 dive vs dive",
+      "map": "watchpoint-gibraltar",
+      "terrain": "vertical",
+      "rank": 6,
+      "a": [
+        "winston",
+        "mauga",
+        "genji",
+        "vendetta",
+        "sombra",
+        "lucio"
+      ],
+      "e": [
+        "winston",
+        "ramattra",
+        "shion",
+        "anran",
+        "juno",
+        "jetpack-cat"
+      ],
+      "me": 2
+    },
+    {
+      "label": "84 dive vs poke",
+      "map": "numbani",
+      "terrain": "vertical",
+      "rank": 7,
+      "a": [
+        "doomfist",
+        "ramattra",
+        "anran",
+        "venture",
+        "kiriko",
+        "lucio"
+      ],
+      "e": [
+        "domina",
+        "sigma",
+        "freja",
+        "torbjorn",
+        "doctrine",
+        "mercy"
+      ],
+      "me": 4
+    },
+    {
+      "label": "85 poke vs rush",
+      "map": "dorado",
+      "terrain": "vertical",
+      "rank": 2,
+      "a": [
+        "ramattra",
+        "dva",
+        "hanzo",
+        "sierra",
+        "baptiste",
+        "illari"
+      ],
+      "e": [
+        "orisa",
+        "wrecking-ball",
+        "bastion",
+        "cassidy",
+        "brigitte",
+        "lucio"
+      ],
+      "me": 1
+    },
+    {
+      "label": "86 poke vs air",
+      "map": "lijiang-tower",
+      "terrain": "close",
+      "rank": 4,
+      "a": [
+        "sigma",
+        "hazard",
+        "sierra",
+        "bastion",
+        "ana",
+        "wuyang"
+      ],
+      "e": [
+        "sigma",
+        "hazard",
+        "freja",
+        "echo",
+        "ana",
+        "jetpack-cat"
+      ],
+      "me": 2
+    },
+    {
+      "label": "87 poke vs mixed",
+      "map": "kings-row",
+      "terrain": "close",
+      "rank": 6,
+      "a": [
+        "domina",
+        "hazard",
+        "emre",
+        "hanzo",
+        "lifeweaver",
+        "wuyang"
+      ],
+      "e": [
+        "sigma",
+        "hazard",
+        "symmetra",
+        "ashe",
+        "mercy",
+        "jetpack-cat"
+      ],
+      "me": 5
+    },
+    {
+      "label": "88 poke vs dive",
+      "map": "nepal",
+      "terrain": "close",
+      "rank": 7,
+      "a": [
+        "sigma",
+        "doomfist",
+        "bastion",
+        "sojourn",
+        "baptiste",
+        "wuyang"
+      ],
+      "e": [
+        "wrecking-ball",
+        "sigma",
+        "hudson",
+        "anran",
+        "jetpack-cat",
+        "lifeweaver"
+      ],
+      "me": 1
+    },
+    {
+      "label": "89 rush vs poke",
+      "map": "ilios",
+      "terrain": "unknown",
+      "rank": 2,
+      "a": [
+        "roadhog",
+        "sigma",
+        "bastion",
+        "mei",
+        "juno",
+        "baptiste"
+      ],
+      "e": [
+        "domina",
+        "zarya",
+        "ashe",
+        "torbjorn",
+        "illari",
+        "zenyatta"
+      ],
+      "me": 2
+    },
+    {
+      "label": "90 rush vs rush",
+      "map": "new-queen-street",
+      "terrain": "unknown",
+      "rank": 4,
+      "a": [
+        "junker-queen",
+        "winston",
+        "vendetta",
+        "torbjorn",
+        "moira",
+        "juno"
+      ],
+      "e": [
+        "roadhog",
+        "dmon",
+        "bastion",
+        "mei",
+        "baptiste",
+        "wuyang"
+      ],
+      "me": 4
+    },
+    {
+      "label": "91 rush vs mixed",
+      "map": "havana",
+      "terrain": "long",
+      "rank": 6,
+      "a": [
+        "junker-queen",
+        "domina",
+        "vendetta",
+        "symmetra",
+        "brigitte",
+        "sombra"
+      ],
+      "e": [
+        "dmon",
+        "winston",
+        "sojourn",
+        "genji",
+        "illari",
+        "jetpack-cat"
+      ],
+      "me": 0
+    },
+    {
+      "label": "92 rush vs dive",
+      "map": "circuit-royal",
+      "terrain": "long",
+      "rank": 7,
+      "a": [
+        "junker-queen",
+        "orisa",
+        "hudson",
+        "cassidy",
+        "brigitte",
+        "ana"
+      ],
+      "e": [
+        "hazard",
+        "domina",
+        "venture",
+        "vendetta",
+        "lucio",
+        "kiriko"
+      ],
+      "me": 3
+    },
+    {
+      "label": "93 air vs poke",
+      "map": "watchpoint-gibraltar",
+      "terrain": "vertical",
+      "rank": 2,
+      "a": [
+        "winston",
+        "sigma",
+        "soldier-76",
+        "pharah",
+        "mercy",
+        "juno"
+      ],
+      "e": [
+        "orisa",
+        "zarya",
+        "sierra",
+        "soldier-76",
+        "baptiste",
+        "ana"
+      ],
+      "me": 5
+    },
+    {
+      "label": "94 air vs rush",
+      "map": "numbani",
+      "terrain": "vertical",
+      "rank": 4,
+      "a": [
+        "winston",
+        "wrecking-ball",
+        "sierra",
+        "pharah",
+        "kiriko",
+        "juno"
+      ],
+      "e": [
+        "reinhardt",
+        "dva",
+        "junkrat",
+        "vendetta",
+        "juno",
+        "baptiste"
+      ],
+      "me": 0
+    },
+    {
+      "label": "95 air vs air",
+      "map": "dorado",
+      "terrain": "vertical",
+      "rank": 6,
+      "a": [
+        "ramattra",
+        "junker-queen",
+        "echo",
+        "freja",
+        "juno",
+        "jetpack-cat"
+      ],
+      "e": [
+        "orisa",
+        "sigma",
+        "freja",
+        "echo",
+        "kiriko",
+        "jetpack-cat"
+      ],
+      "me": 3
+    },
+    {
+      "label": "96 air vs mixed",
+      "map": "lijiang-tower",
+      "terrain": "close",
+      "rank": 7,
+      "a": [
+        "domina",
+        "hazard",
+        "echo",
+        "freja",
+        "jetpack-cat",
+        "mercy"
+      ],
+      "e": [
+        "wrecking-ball",
+        "ramattra",
+        "ashe",
+        "genji",
+        "kiriko",
+        "illari"
+      ],
+      "me": 4
+    },
+    {
+      "label": "97 mixed vs dive",
+      "map": "kings-row",
+      "terrain": "close",
+      "rank": 2,
+      "a": [
+        "zarya",
+        "hazard",
+        "soldier-76",
+        "symmetra",
+        "lucio",
+        "zenyatta"
+      ],
+      "e": [
+        "dva",
+        "zarya",
+        "anran",
+        "genji",
+        "zenyatta",
+        "kiriko"
+      ],
+      "me": 1
+    },
+    {
+      "label": "98 mixed vs poke",
+      "map": "nepal",
+      "terrain": "close",
+      "rank": 4,
+      "a": [
+        "hazard",
+        "winston",
+        "emre",
+        "widowmaker",
+        "mizuki",
+        "mercy"
+      ],
+      "e": [
+        "orisa",
+        "wrecking-ball",
+        "emre",
+        "hanzo",
+        "wuyang",
+        "illari"
+      ],
+      "me": 2
+    },
+    {
+      "label": "99 mixed vs rush",
+      "map": "ilios",
+      "terrain": "unknown",
+      "rank": 6,
+      "a": [
+        "hazard",
+        "sigma",
+        "pharah",
+        "ashe",
+        "zenyatta",
+        "kiriko"
+      ],
+      "e": [
+        "dmon",
+        "winston",
+        "symmetra",
+        "hudson",
+        "baptiste",
+        "wuyang"
+      ],
+      "me": 5
+    },
+    {
+      "label": "100 mixed vs air",
+      "map": "new-queen-street",
+      "terrain": "unknown",
+      "rank": 7,
+      "a": [
+        "zarya",
+        "wrecking-ball",
+        "echo",
+        "torbjorn",
+        "zenyatta",
+        "sombra"
+      ],
+      "e": [
+        "sigma",
+        "wrecking-ball",
+        "pharah",
+        "soldier-76",
+        "mercy",
+        "ana"
+      ],
+      "me": 0
+    }
+  ]
+}
