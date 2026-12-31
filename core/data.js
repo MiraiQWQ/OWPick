@@ -146,6 +146,26 @@ function peerMedian(table,mode,a,b){
   peerCache.set(key,value);
   return value;
 }
+// 只读取同一模式的原始互杀占比，不用 100 减去另一页的取整值。
+function duelStats(a,b,table=is6() && tget(MAT6,a,b)!=null ? META6 : META5){
+  if(!table?.observed) return null;
+  const row=tget(table,a,b);
+  return pct(row?.[0])!=null && row[2]>0 ? {share:row[0],players:row[2]} : null;
+}
+// 同一对手、同一模式，按英雄等权平均，排除自己和镜像。
+function relativeDuel(a,b){
+  const table=is6() && tget(MAT6,a,b)!=null ? META6 : META5;
+  const stat=duelStats(a,b,table);
+  if(!stat) return null;
+  let sum=0,count=0;
+  for(const h of HEROES){
+    if(h.id===a || h.id===b || h.role!==H[a].role) continue;
+    const peer=duelStats(h.id,b,table);
+    if(peer){sum+=peer.share;count++;}
+  }
+  const average=count ? sum/count : null;
+  return {...stat,average,delta:count ? stat.share-average : null};
+}
 function counterEvidence(a, b){
   const raw = M(a,b); if(raw == null) return null;
   const mode6 = is6() && tget(MAT6,a,b) != null;
@@ -669,7 +689,7 @@ function footText(){
 OW.data = {
   get DATA(){ return DATA; }, HEROES, H, IDX, useData, initData, badge, badgeText, get status(){ return dataStatus; },
   OLD_DAYS, dataTime, dataDay, dataAge, datasetInfo, compareFreshness, nextRun, fetchFirst, localFresh, loadRemoteIfStale,
-  makeTable, tget, is6, has6, M, counterEvidence, recM, mechanicalEvidence, MECHANIC_CAP, MECHANIC_REVIEW, S, hasSyn, hasStats, heroStat, statMode, statSrc,
+  makeTable, tget, is6, has6, M, duelStats, relativeDuel, counterEvidence, recM, mechanicalEvidence, MECHANIC_CAP, MECHANIC_REVIEW, S, hasSyn, hasStats, heroStat, statMode, statSrc,
   RANK_CN, TIER_CUT, tierOf, hasRank, rankRange, rankText, rankActive, rankCounterWeight, rankAdjustmentText, setRank, rankStat,
   COMPS, STYLE_CN, STYLE_SHORT, SUB_STYLE, heroStyle, teamStyle, BEATS, beatenBy, styleEdge, DUOS, duoType, duo,
   addRosterHero, loadRemoteData, checkRoster,

@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
+const desktopRequire = require('node:module').createRequire(path.resolve(__dirname,'../desktop/main.js'));
 const source = fs.readFileSync(path.join(__dirname,'../desktop/main.js'),'utf8');
 const display = {id:1, size:{width:1920,height:1080}, scaleFactor:1,
   bounds:{x:0,y:0,width:1920,height:1080}, workArea:{x:0,y:0,width:1920,height:1040}};
@@ -24,6 +25,7 @@ function boot(previous = {}, grab = async()=>[{display_id:'1',thumbnail:{isEmpty
       this.webContents.setWindowOpenHandler=()=>{};
       wins.push(this);
     }
+    isFocused(){return false}
     show(){this.visible=true} focus(){} setAlwaysOnTop(){} setIgnoreMouseEvents(){} setOpacity(){} setMovable(){} setFocusable(){}
     setContentProtection(v){this.protected=v}
     loadFile(file,opts){this.file=file;this.query=opts?.query}
@@ -39,13 +41,36 @@ function boot(previous = {}, grab = async()=>[{display_id:'1',thumbnail:{isEmpty
   const fakeFs={readFileSync:()=>JSON.stringify(previous),mkdirSync(){},writeFileSync:(_p,v)=>saved=JSON.parse(v)};
   const context=vm.createContext({
     console,process:{argv:[],env:{},platform:'linux'}, __dirname:path.join(__dirname,'../desktop'),
-    require:k=>k==='electron'?electron:k==='fs'?fakeFs:require(k),
+    require:k=>k==='electron'?electron:k==='fs'?fakeFs:desktopRequire(k),
     setTimeout:(fn,ms)=>{if(ms===120)queueMicrotask(fn);return 1},clearTimeout:()=>{},
     Buffer,
   });
   const run=vm.runInContext('(function(){'+source+'\ncreateMain(); createOverlay(); return expr=>eval(expr);})()',context);
   return {wins,ipc,handlers,run,saved:()=>saved};
 }
+test('游戏内直查与轮换始终携带综合推荐，旧版关闭设置继续生效',()=>{
+  const b=boot(), overlay=b.wins[1];
+  const summary={mode:6,enemies:['a','b'],picks:[{name:'综合首选'}],counters:[null,{enemy:'甲'},null,null,null,{enemy:'乙'}]};
+  b.ipc.emit('owpick:summary',{}, {summary});
+  function lookup(n){
+    b.run('showCounter('+n+')');
+    const data=overlay.sent.at(-1)[1];
+    assert.equal(data.kind,'result');
+    assert.equal(data.summary.picks[0].name,'综合首选');
+    return data.slot;
+  }
+  assert.equal(lookup(6),6);
+  assert.equal(lookup(6),6);
+  b.handlers['desk:setSettings']({}, {counterMode:'cycle'});
+  assert.equal(b.saved().counterMode,'cycle');
+  assert.equal(lookup(1),2);
+  assert.equal(lookup(3),2);
+  assert.equal(lookup(1),6);
+  assert.equal(lookup(1),2);
+  b.handlers['desk:setSettings']({}, {counterMode:'off'});
+  assert.equal(lookup(1),undefined);
+  assert.equal(boot({counterKeys:false}).run('settings.counterMode'),'off');
+});
 test('录屏许可默认关闭，设置能立即切换并保存，旧版设置安全迁移',()=>{
   const b=boot();
   assert.equal(b.wins[1].protected,true);

@@ -31,6 +31,7 @@
     },
     "files": [
       "main.js",
+      "counter-keys.js",
       "preload.js",
       "overlay-preload.js",
       "overlay.html",

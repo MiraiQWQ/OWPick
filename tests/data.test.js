@@ -217,13 +217,9 @@ test('用真实数据加载核心：initData 成功，推荐 / 形势 / 悬浮�
   const res = OW.recommend.recList();
   assert.equal(res.enemies.length, 5);
   // 上游改动或平衡补丁后确实可能没有达到阈值的推荐；不强制凑数。
-  for(const row of res.rows) assert.ok(row.targets.length>0 && row.matchupScore>=1);
+  assert.ok(res.rows.length<=3);
   for(const r of res.rows) assert.ok(Number.isFinite(r.score), r.h.id + ' 推荐分不是数字');
-  const m = OW.recommend.matchup();
-  assert.ok(m && m.win >= 10 && m.win <= 90);
-  const s = OW.recommend.deskSummary(3);
-  assert.ok(s.picks.length <= 3);
-  assert.ok(s.swap, '标了自己、有敌人时应该有换人建议');
+  assert.ok(OW.recommend.deskSummary().lines.includes(res.verdict));
   const plan = OW.recommend.perkPlan(dps[0]);
   if(plan) eq(plan.map(t => t.tier), ['minor', 'major']);
 });

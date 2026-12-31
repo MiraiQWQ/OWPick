@@ -43,6 +43,21 @@ with sync_playwright() as p:
         assert page.locator('#rankBox select[data-rank=lo]').input_value()=='5'
         page.locator('#modeSeg button[data-n="6"]').click()
         assert '6v6' in page.locator('#rankBox').inner_text()
+        page.evaluate("OW.session.setHero('enemy',5,'pharah')")
+        dialog=page.locator('#counterDialog')
+        page.locator('#enemySlots .lookup').click()
+        assert '法老之鹰' in dialog.inner_text()
+        page.keyboard.press('Escape')
+        dialog.wait_for(state='hidden')
+        page.keyboard.press('6')
+        assert dialog.is_visible()
+        page.keyboard.press('Escape')
+        dialog.wait_for(state='hidden')
+        page.locator('#enemySlots .pick').last.click()
+        page.keyboard.press('6')
+        assert not dialog.is_visible() and page.locator('.ow-pop.open').is_visible()
+        page.keyboard.press('Escape')
+        page.evaluate("OW.session.setHero('enemy',5,'')")
         page.locator('#modeSeg button[data-n="5"]').click()
         link=page.locator('#btnFeedback')
         assert link.get_attribute('href')=='https://github.com/MiraiQWQ/OWPick/issues'
@@ -89,13 +104,12 @@ with sync_playwright() as p:
               }
               OWPick.state.me=1; OWPick.state.meManual=true; OWPick.state.clock=120; OWPick.renderAll();
             }""")
-            assert page.locator('#swapCard').is_visible()
-            assert page.locator('#swapVerdict .verdict').count()==1
-            assert page.locator('#recList .quick-row').count()>0
-            assert page.locator('#recList .quick-row').count()<=3
-            assert not page.locator('#recDetails').evaluate('(el)=>el.open')
-            assert page.locator('#recFull .rec').count()>0
-            assert page.locator('#matchHeadline').inner_text().startswith('粗估')
+            assert page.locator('#recList .verdict').is_visible()
+            assert '谁克我' in page.locator('#recList').inner_text()
+            assert '我克谁' in page.locator('#recList').inner_text()
+            assert not page.locator('#roleSeg').is_visible()
+            assert page.locator('#recList .hero-pick').count()==page.evaluate('OW.recommend.recList().rows.length')
+            assert all(g.locator('.chips').count()==2 for g in page.locator('#recList .hero-pick').all())
             assert page.locator('#recList').bounding_box()['y']<600
             assert page.locator('#btnPaste').is_visible()
             # Clipboard button path: simulate OS clipboard values in Chromium.
@@ -131,15 +145,9 @@ with sync_playwright() as p:
             # Wait for any paste status to clear before taking the clean screenshot.
             page.wait_for_timeout(3500)
             page.screenshot(path=str(OUT/'desktop-clean-match.png'))
-            page.locator('#recDetails summary').click()
-            assert page.locator('#recFull .rec').first.is_visible()
-            page.locator('#recDetails summary').click()
-            page.locator('#matchCard summary').click()
-            assert page.locator('#matchBody .mhead').is_visible()
-            page.locator('#matchCard summary').click()
-            page.locator('#swapDetails summary').click()
-            assert page.locator('#swapBody .swap').first.is_visible()
-            page.locator('#swapDetails summary').click()
+            page.locator('#recList [data-hero]').first.click()
+            assert page.locator('#heroCard').is_visible()
+            page.evaluate('OW.ui.card.close()')
             page.set_viewport_size({'width':1000,'height':750})
             left=page.locator('.lineup-col').bounding_box()
             right=page.locator('.recommend-col').bounding_box()
@@ -148,7 +156,61 @@ with sync_playwright() as p:
             page.screenshot(path=str(OUT/'desktop-clean-1000.png'))
             page.set_viewport_size({'width':1280,'height':900})
         page.screenshot(path=str(OUT/(label+'-game.png')))
+        if label=='desktop':
+            page.evaluate('''()=>{
+                const s=OW.session.state,h=OW.history;
+                s.me=0;
+                for(const [team,ids] of Object.entries({ally:['tracer','ashe','winston','lucio','ana'],enemy:['roadhog','pharah','junkrat','ana','kiriko']}))
+                    ids.forEach((hero,i)=>Object.assign(s[team][i],{hero,manual:true,thumbUrl:'data:image/test'}));
+                h.histNewShot(true); h.noteMe();
+                s.enemy[4].hero='mercy'; h.noteMe();
+                h.histNewShot(false); s.ally[0].hero='echo'; h.noteMe();
+            }''')
+            assert 'data:image' not in page.evaluate("localStorage.getItem('owpick.history')")
+            page.reload(wait_until='domcontentloaded')
+            page.locator('[data-page="history"]').first.click()
+            review=page.locator('[data-review]').first
+            review.click()
+            moments=page.locator('.match-moment')
+            assert moments.count()==2
+            assert '猎空' in moments.first.inner_text() and '天使' in moments.first.inner_text()
+            assert '回声' in moments.last.locator('tbody tr').first.inner_text()
+            page.locator('#gameTable').screenshot(path=str(OUT/'history-example.png'))
+            review.click()
+            assert moments.count()==0
         assert not errors,errors
         print(label,'PASS: rank synchronization/persistence; pool; 5v5/6v6; direct GitHub Issues link; no renderer errors')
         ctx.close()
+    overlay=browser.new_page()
+    overlay.add_init_script("window.ov={onData:f=>window.display=f,onToast(){},onAdjust(){},size(){}}")
+    for stream in [0,1]:
+        overlay.goto(f'http://127.0.0.1:8765/desktop/overlay.html?stream={stream}')
+        overlay.evaluate("""display({kind:'result',summary:{
+            mode:5,level:'consider',hero:'猎空',verdict:'可以考虑换人',
+            warning:'缺对 天使 数据',lines:['缺对 天使 数据','可以考虑换人'],
+            picks:[{name:'回声',score:'+3',good:'暂无',bad:'暂无',note:'暂无单一硬克，但对敌方整体更占优'},
+                   {name:'卡西迪',score:'+1',good:'飞天猫',bad:'暂无',target:'飞天猫',
+                    note:'仅针对 飞天猫',missing:'缺对 安娜 数据'}]}})""")
+        body=overlay.locator('#body').inner_text()
+        for phrase in ['仅针对 飞天猫','缺对 天使 数据','缺对 安娜 数据','整体更占优','可以考虑换人']:
+            assert phrase in body,body
+        overlay.evaluate("""()=>{
+            window.result={kind:'result',slot:6,hotkey:'Tab+I',summary:{
+                mode:6,lines:['综合推荐'],verdict:'综合推荐',
+                picks:[{name:'回声',score:'+3',good:'路霸',bad:'暂无'}],
+                counters:[null,{enemy:'天使',rows:[]},null,null,null,
+                    {enemy:'法老之鹰',rows:[{name:'卡西迪',score:'+6.0',delta:'10.0'}]}]}};
+            display(result);
+        }""")
+        body=overlay.locator('#body').inner_text()
+        assert body.index('综合推荐') < body.index('回声') < body.index('敌方 6')
+        assert '返回综合推荐' not in body
+        for phrase in ['敌方 6','法老之鹰 的克星','卡西迪','+6.0','10.0 个百分点']:
+            assert phrase in body,body
+        overlay.evaluate("display({...result,slot:1})")
+        assert '尚未识别' in overlay.locator('#body').inner_text()
+        overlay.evaluate("display({...result,slot:2,cycle:true})")
+        body=overlay.locator('#body').inner_text()
+        assert body.index('回声') < body.index('暂无达标克星') < body.index('Tab+1 轮换敌人')
+    print('overlay PASS: regular and stream, single-enemy lookup')
     browser.close()

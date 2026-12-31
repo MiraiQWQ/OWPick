@@ -160,7 +160,7 @@ label.pref .small{display:block;line-height:1.4}
   <div class="cols">
     <div class="col left">
       <section class="card" id="recCard">
-        <h2>推荐英雄 <span class="sub" id="recSub"></span></h2>
+        <h2>英雄对位 <span class="sub" id="recSub"></span></h2>
         <div class="rectools">
           <div class="seg" id="roleSeg">
             <button data-role="all">全部</button><button data-role="tank">坦克</button><button data-role="damage">输出</button><button data-role="support">支援</button>
@@ -172,23 +172,18 @@ label.pref .small{display:block;line-height:1.4}
           <summary>推荐偏好 <span class="small muted" id="prefsSum"></span></summary>
           <div class="prefgrid" id="prefGrid"></div>
         </details>
-        <div class="small muted" id="mapHint"></div>
         <div id="recList"></div>
-        <details id="legacyRecDetails" hidden class="prefs"><summary>旧版详细数据依据（参考）</summary><div id="legacyRecList"></div></details>
-      </section>
-      <section class="card" id="ansCard">
-        <h2>逐个应对 <span class="sub" id="ansSub">对每个敌人的明确克制选择</span></h2>
-        <div id="ansList"></div>
       </section>
     </div>
     <div class="col right">
-      <section class="card" id="matchCard" hidden>
-        <h2>这局形势 <span class="sub" id="matchSub"></span></h2>
-        <div id="matchBody"></div>
-      </section>
       <section class="card team-enemy" id="enemyCard">
         <h2>敌方阵容 <span class="sub" id="enemyNeed"></span></h2>
         <div class="slots" id="enemySlots"></div>
+        <dialog id="counterDialog" aria-labelledby="counterTitle">
+          <form method="dialog"><button>关闭 Esc</button></form>
+          <h3 id="counterTitle"></h3>
+          <div id="counterResults"></div>
+        </dialog>
       </section>
       <section class="card team-ally" id="allyCard">
         <h2>我方阵容 <span class="sub" id="allyNeed"></span></h2>
@@ -200,10 +195,6 @@ label.pref .small{display:block;line-height:1.4}
         <button id="btnLearnAll" title="把当前每个格子的头像都存为对应英雄的模板">全部记为模板</button>
         <button id="btnClear" class="danger">清空阵容</button>
       </div>
-      <section class="card" id="swapCard" hidden>
-        <h2>换人建议 <span class="sub" id="swapSub"></span></h2>
-        <div id="swapBody"></div>
-      </section>
       <p class="small muted" id="footNote"></p>
     </div>
   </div>
@@ -284,7 +275,7 @@ label.pref .small{display:block;line-height:1.4}
 <div class="modal" id="poolModal">
   <div class="box narrow">
     <h2>我的</h2><section class="profile-card"><h3>我的段位</h3><div id="profileRankBox"></div><p class="small muted">与顶栏同步，设置保存在此浏览器。</p><h3>推荐偏好</h3><div class="prefgrid" id="profilePrefGrid"></div></section><h3>英雄池与使用记录</h3>
-    <span class="small muted">网页会从你的记分板截图里记下自己用的英雄：一个英雄<b>至少 3 局</b>里用过一阵子，就自动进英雄池（标「自动」），常玩的推荐时加分。开局随便选、很快换掉的英雄只算一点点。也可以手动点选：点一下加入，再点一下移出；自动进来的英雄点一下就「排除」，以后不再自动加入。</span>
+    <span class="small muted">网页会从你的记分板截图里记下自己用的英雄：一个英雄<b>至少 3 局</b>里用过一阵子，就自动进英雄池（标「自动」）。开局随便选、很快换掉的英雄只算一点点。也可以手动点选：点一下加入，再点一下移出；自动进来的英雄点一下就「排除」，以后不再自动加入。</span>
     <div class="small muted" id="histStat"></div>
     <div id="poolList"></div>
     <div class="row"><span class="small muted" id="poolCount"></span><span class="spacer"></span><button id="histClear" class="danger" title="删掉截图里记下的所有对局">清空游戏记录</button><button id="poolClear" title="清掉手动加入和排除的英雄">清空手动选择</button><button class="primary" id="poolClose">完成</button></div>
@@ -331,15 +322,10 @@ label.pref .small{display:block;line-height:1.4}
 <script src="duos.js"></script>
 <script src="core/util.js"></script>
 <script src="core/data.js"></script>
-<script src="core/review.js"></script>
 <script src="core/vision.js"></script>
 <script src="core/mapocr.js"></script>
 <script src="core/history.js"></script>
 <script src="core/recommend.js"></script>
-<script src="core/capability/hero-capabilities.js"></script>
-<script src="core/capability/viability.js"></script><script src="core/capability/team-capability-engine.js"></script>
-<script src="core/capability/legacy-evidence-adapter.js"></script>
-<script src="ui/direction-render.js"></script>
 <script src="core/session.js"></script>
 <script src="ui/render.js"></script>
 <script src="ui/picker.js"></script>
@@ -366,55 +352,16 @@ function renderTeams(){
 function renderMapBar(){
   const m = D.curMap();
   $('#btnMap').textContent = '地图：' + (m ? m.cn : '未选');
-  $('#mapHint').innerHTML = D.mapHint();
 }
 function renderPrefs(){
   $('#prefGrid').innerHTML = ui.prefsHtml();
   $('#profilePrefGrid').innerHTML = ui.prefsHtml();
   $('#prefsSum').textContent = ui.prefsSummary();
 }
-/* 3.0.0-alpha 的新引擎默认为启用，仅在实验分支内。
- * 开局、未识别自己、6v6 跨职责及错误情况回到原有逻辑；旧分数保留供展开参考。
- */
-const alphaStyle=document.createElement('style'); alphaStyle.textContent=OWPickDirectionPreview.css;document.head.appendChild(alphaStyle);
-function alphaResult(){
- try{return OWPickCapabilityBridge.evaluateCached(OW);}
- catch(e){console.error('alpha capability engine',e);return {status:'error',text:'实验引擎异常，已回退旧版推荐'};}
-}
-const alphaActive=r=>r && ['ok','empty'].includes(r.status);
-const alphaTitle=r=>r.status==='empty'?'严格英雄池内暂无候选':r.decision==='consider'?'有可尝试的战术方向':r.decision==='review'?'先按战况选择条件方向':r.decision==='unknown'?'信息不足，暂不建议强换':'暂不建议强制换人';
 function renderRecs(){
-  const res = R.recList();
-  document.querySelectorAll('#roleSeg button').forEach(b=>b.classList.toggle('on', b.dataset.role===(R.prePickRole() || cfg.role)));
+  ui.renderMatchups(R.recList());
   const np = Hs.poolIds().length;
   $('#btnPool').textContent = np ? `我的（${np}）` : '我的';
-  // 这局形势
-  const mv = ui.matchView();
-  $('#matchCard').hidden = !mv.show; $('#matchSub').textContent = mv.sub; $('#matchBody').innerHTML = mv.html;
-  // 换人建议
-  const sp = R.swapPlan(res.ctx);
-  $('#swapCard').hidden = !sp;
-  if(sp){ $('#swapSub').textContent = sp.sub; $('#swapBody').innerHTML = ui.swapHtml(sp); }
-  if(!res.enemies.length && !res.ctx.opening){
-    $('#recList').innerHTML = res.ctx.waitingForEnemy ? '<p class="muted">敌方英雄识别待确认，请重新截图或手动选择敌人。</p>' : '<p class="muted">先粘贴截图，或手动选出敌方英雄。</p>';
-    $('#ansList').innerHTML = ''; $('#recSub').textContent = ''; $('#ansSub').textContent = '对每个敌人的明确克制选择';
-  }else{
-    $('#recSub').textContent = R.recSubText(res);
-    $('#recList').innerHTML = ui.recRowsHtml(res, 8);
-    const t = R.threats(res.ctx.opening ? res.ctx.seen : res.enemies, res.cands); // 开局：对面已经认出的先列着，仅供参考
-    $('#ansSub').textContent = ui.threatsSub(t);
-    $('#ansList').innerHTML = t.list.length ? ui.threatsHtml(t) : '<p class="muted small">对面还没选人，认出敌方英雄后这里列出对每个敌人的明确克制选择。</p>';
-  }
-  const alpha=alphaResult();
-  $('#legacyRecDetails').hidden=!alphaActive(alpha);
-  if(alphaActive(alpha)){
-    $('#legacyRecList').innerHTML=$('#recList').innerHTML;
-    $('#recList').innerHTML=OWPickDirectionPreview.render(alpha);
-    $('#recSub').textContent='全队方向 · '+(alpha.terrain?.note||'')+' · ▲ 优势 ▼ 劣势';
-    $('#swapCard').hidden=false;$('#swapSub').textContent='3.0.0-alpha 战术建议';
-    const v=document.createElement('div');v.className='verdict '+(alpha.decision==='consider'?'go':'stay');v.textContent=alphaTitle(alpha)+'：'+(alpha.text||'');
-    $('#swapBody').replaceChildren(v);
-  }else if(alpha?.status==='error')$('#recSub').textContent+=' · '+alpha.text;
   ui.card.refreshPerks();
 }
 function renderGuide(){
@@ -790,6 +737,7 @@ function setMode(n){
 document.querySelectorAll('#modeSeg button').forEach(b=>b.onclick=()=>setMode(+b.dataset.n));
 /* 键盘：Esc 关闭弹层；校准时 Ctrl+Z 撤销、Enter 保存 */
 document.addEventListener('keydown', e=>{
+  if(ui.counterKey(e)) return;
   const calOpen = $('#calModal').classList.contains('open');
   if(e.key==='Escape'){
     if(ui.picker.isOpen) ui.picker.close();
@@ -822,8 +770,8 @@ document.addEventListener('keydown', e=>{
 /* 测试用（成员名不要改，测试脚本靠它） */
 window.OWPick = {hist:Hs.hist, famStats:Hs.famStats, gameShares:Hs.gameShares, histNewShot:Hs.histNewShot, noteMe:Hs.noteMe, deskSummary:R.deskSummary,
   poolIds:Hs.poolIds, famBonus:Hs.famBonus, state:Ss.state, cfg, get templates(){ return V.templates; }, setSource:Ss.setSource, recognizeAll:Ss.recognizeAll,
-  renderAll:()=>{ Ss.commit(); renderAll(); }, learn:V.learn, saveTemplates:V.saveTemplates, M:D.M, S:D.S, detectMe:boxes=>V.detectMe(boxes), evalHero:R.evalHero, recCtx:R.recCtx,
-  matchup:R.matchup, detectSwaps:Ss.detectSwaps, heroStat:D.heroStat, teamStyle:D.teamStyle, swapLog:Ss.swapLog};
+  renderAll:()=>{ Ss.commit(); renderAll(); }, learn:V.learn, saveTemplates:V.saveTemplates, M:D.M, S:D.S, detectMe:boxes=>V.detectMe(boxes),
+   detectSwaps:Ss.detectSwaps, heroStat:D.heroStat, teamStyle:D.teamStyle, swapLog:Ss.swapLog};
 </script>
 </body>
 </html>

@@ -1,10 +1,10 @@
 /* OWPick 共用核心 · 我的英雄记录 → 熟练度、自动英雄池
-   每张新截图认出“我”那一行时，记一笔 [时间, 我的英雄]。同一局的截图归在一起（对面一下变了很多人、
+   每张新截图认出“我”那一行时，记一笔 [时间, 我的英雄, 对局详情]。同一局的截图归在一起（对面一下变了很多人、
    隔了 20 分钟以上、5v5/6v6 变了、点了“清空阵容”，就算新的一局）。
    一局里按时间分份额：相邻两张是同一个英雄，中间这段时间算它的；换了英雄，中间这段两边各一半；每张截图另算 1 分钟。
    开局随便选、很快换掉的英雄只分到一点点。熟练度 = 各局份额加起来，越早的局打折越多（每 30 局减半）。
    至少 3 局里份额 ≥ 25%、而且熟练度 ≥ 1.5 的英雄自动进英雄池；记录不满 5 局时先不自动加。
-   存在 localStorage owpick.history：{games:[{n: 每队人数, shots:[[时间, 英雄]...], map?: 地图 id}]} */
+   存在 localStorage owpick.history：{games:[{n: 每队人数, shots:[[时间, 英雄, 详情?]...], map?: 地图 id}]} */
 'use strict';
 (function(){
 const OW = window.OW;
@@ -17,10 +17,10 @@ const FAM_W = 4, FAM_MANUAL = 0.6; // 最常玩的 +4 分；手动加入、还�
 const hist = (()=>{ const h = store.get(HIST_KEY, null); return h && Array.isArray(h.games) ? h : {games:[]}; })();
 let curShot = null;     // 这次截图对应的记录 {g, t, h}：识别完、之后手动改正“我”那格时都更新它
 let histBreak = false;  // 点了“清空阵容”：下一张截图算新的一局
-let famCache = null;
+let famCache = null, saveFailed = false;
 function saveHist(){
   hist.games = hist.games.filter(g=>g.shots.length || g === curShot?.g).slice(-HIST_MAX);
-  famCache = null; store.set(HIST_KEY, hist);
+  famCache = null; saveFailed = !store.set(HIST_KEY, hist);
 }
 /** 新截图识别完后调用：开一条新记录（这时还不知道是谁，等 noteMe 填） */
 function histNewShot(newMatch){
@@ -32,7 +32,7 @@ function histNewShot(newMatch){
     else g.n = cfg.slots;
   }
   histBreak = false;
-  curShot = {g, t, h:''};
+  curShot = {g, t:Math.max(t,last+1), h:''};
 }
 /** 把“我”那格现在的英雄写进这次截图的记录（识别有把握、阵亡沿用、或者手动选的才算） */
 function noteMe(){
@@ -40,10 +40,22 @@ function noteMe(){
   const state = OW.session.state;
   const s = state.me >= 0 ? state.ally[state.me] : null;
   const h = s && H[s.hero] && (s.manual || s.sure || s.kept) ? s.hero : '';
-  if(h === curShot.h) return;
+  if(!h && !curShot.h) return;
   const sh = curShot.g.shots, k = sh.findIndex(x=>x[0] === curShot.t);
-  if(k >= 0){ if(h) sh[k][1] = h; else sh.splice(k, 1); }
-  else if(h) sh.push([curShot.t, h]);
+  if(!h){
+    if(k>=0) sh.splice(k,1);
+  }else{
+    // 只保存英雄编号及当时的结果，避免带入截图、头像或后续版本的评分。
+    const ids=team=>team.map(s=>H[s.hero]?s.hero:'');
+    const ally=ids(state.ally), enemy=ids(state.enemy);
+    const prev=sh[k]?.[2];
+    if(prev && prev.me===state.me && String(prev.ally)===String(ally) && String(prev.enemy)===String(enemy)) return;
+    const {current,rows,verdict}=OW.recommend.recList();
+    const entry=r=>[r.h.id,OW.recommend.signed(r.score),r.good.map(p=>p.id),r.bad.map(p=>p.id),r.target?.id || ''];
+    const shot=[curShot.t,h,{ally,enemy,me:state.me,verdict,results:[current,...rows].map(entry)}];
+    if(k>=0) sh[k]=shot;
+    else sh.push(shot);
+  }
   if(h && cfg.map) curShot.g.map = cfg.map;
   curShot.h = h; saveHist();
 }
@@ -129,6 +141,7 @@ function deleteGame(i){
 }
 
 OW.history = {
+  get saveFailed(){return saveFailed;},
   HIST_KEY, HIST_MAX, HIST_GAP, HIST_HALF, AUTO_GAMES, AUTO_FAM, HIST_MIN, SHARE_MIN, FAM_W, FAM_MANUAL,
   hist, saveHist, histNewShot, noteMe, breakGame, gameShares, famStats,
   manualIn, excluded, autoIn, inPool, poolIds, poolOn, famProf, famBonus, togglePool, clearManual, clearHist, gameList, deleteGame,

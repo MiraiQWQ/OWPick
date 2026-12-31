@@ -79,8 +79,8 @@ test('确认新局：同槽阵亡头像不沿用上局英雄，角落猜测只�
   assert.equal(slot.guessed,true);
   assert.equal(slot.sure,false);
   assert.equal(t.Ss.needsCheck(slot),true);
-  assert.equal(t.OW.recommend.recCtx().enemies.includes('mercy'),false);
-  assert.equal(t.OW.recommend.recCtx().enemies.includes('tracer'),true);
+  assert.equal(t.OW.recommend.recList().enemies.includes('mercy'),false);
+  assert.equal(t.OW.recommend.recList().enemies.includes('tracer'),true);
 });
 
 test('同局阵亡仍可暂沿用本局头像；新局没有可用猜测时清空',async()=>{
@@ -254,17 +254,16 @@ test('桌面截图回调只用最新已解码截图的 shotId 完成悬浮窗，
 });
 
 
-test('比赛时间 OCR 不等待缓慢地图识别，超过 15 秒立即停止开局推荐',async()=>{
+test('比赛时间 OCR 不等待缓慢地图识别，未认出敌人时不推荐',async()=>{
   const waiting=deferred();
   const t=fixture({cfg:{openOn:true},recognize:()=>waiting.promise});
   t.OW.mapocr.readClock=async()=>16;
   await t.shot({ally:OLD.ally,enemy:Array(5).fill('')});
   await until(()=>t.Ss.state.clock===16);
-  assert.equal(t.OW.recommend.recList().ctx.opening,null);
-  assert.equal(t.OW.recommend.recList().ctx.waitingForEnemy,true);
+  assert.equal(t.OW.recommend.recList().enemies.length,0);
   waiting.resolve('CONTROL | ILIOS');
   await until(()=>t.OW.cfg.map==='ilios');
-  assert.equal(t.OW.recommend.deskSummary(3).picks.length,0);
+  assert.equal(t.OW.recommend.recList().rows.length,0);
 });
 
 test('未选英雄的高亮行读取职责，不把这一局记成已玩某英雄；换截图清除旧职责',async()=>{

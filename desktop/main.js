@@ -34,8 +34,12 @@ const HOME = `${SCHEME}://app/desktop/app.html`;
    captureOverlay 允许直播与录屏捕获悬浮窗（默认关）
    autoStart 开机自动启动（默认关）   gameStart 启动游戏时自动启动（默认开，Windows 安装版） */
 const SET_FILE = path.join(app.getPath('userData'), 'desktop-settings.json');
-const DEFAULTS = {pos:'left', spots:{}, scale:1, opacity:1, secs:20, detail:'full', captureOverlay:false, hotkey:'Tab+I', toggleKey:'Tab+K', autoStart:false, gameStart:true, welcomed:false};
+const {counterKeys,nextSlot} = require('./counter-keys');
+const DEFAULTS = {pos:'left', spots:{}, scale:1, opacity:1, secs:20, detail:'full', captureOverlay:false, hotkey:'Tab+I', toggleKey:'Tab+K', counterMode:'direct', autoStart:false, gameStart:true, welcomed:false};
 const settings = Object.assign({}, DEFAULTS, readJson(SET_FILE));
+// 旧版只有开关，尊重已关闭的设置。
+if(settings.counterKeys===false) settings.counterMode='off';
+delete settings.counterKeys;
 function readJson(f){ try{ return JSON.parse(fs.readFileSync(f, 'utf8')); }catch{ return {}; } }
 function saveSettings(){ try{ fs.mkdirSync(path.dirname(SET_FILE), {recursive:true}); fs.writeFileSync(SET_FILE, JSON.stringify(settings, null, 1)); }catch{} }
 const HOTKEYS = ['Tab+I', 'Tab+K', 'F7', 'F8', 'F9', 'F10', 'F11'];
@@ -53,6 +57,7 @@ protocol.registerSchemesAsPrivileged([{scheme:SCHEME, privileges:{standard:true,
 
 let main = null, overlay = null, streamWindow = null, tray = null, quitting = false;
 let streamReady = false, streamLast = null;
+let pendingCounter = 0;
 let hideTimer = null, overlayDisplay = null, waiting = false, lastSummary = null, adjusting = false, lastOverlay = null;
 
 function createMain(){
@@ -141,12 +146,27 @@ function showOverlay(data, fromCapture=false){
   const secs = data.kind === 'result' ? settings.secs : data.kind === 'busy' ? 15 : 5;
   if(secs > 0) hideTimer = setTimeout(hideOverlay, secs * 1000);
 }
-function hideOverlay(){ clearTimeout(hideTimer); waiting = false; if(overlay && overlay.isVisible() && !adjusting) overlay.hide(); }
+function hideOverlay(){ pendingCounter = 0; clearTimeout(hideTimer); waiting = false; if(overlay && overlay.isVisible() && !adjusting) overlay.hide(); }
 /** 再看一眼上次的推荐（没有就显示一句提示） */
 function showLast(){
   overlayDisplay = overlayDisplay || screen.getPrimaryDisplay();
   if(lastSummary) showOverlay({kind:'result', summary:lastSummary});
   else showOverlay({kind:'info', text:`还没有推荐：游戏里按住 Tab 再按 ${hotkeyText.replace('Tab+', '')}`});
+}
+function showCounter(key){
+  const cycle=settings.counterMode==='cycle';
+  if(settings.counterMode==='off' || (cycle && key!==1) || !overlay || adjusting || main?.isFocused()) return;
+  if(capturing || waiting){ pendingCounter=key; return; }
+  if(key>(lastSummary?.mode || 6)) return;
+  overlayDisplay = overlayDisplay || screen.getPrimaryDisplay();
+  if(!lastSummary?.enemies.length){
+    showOverlay({kind:'info', text:'请先打开记分板，按 '+hotkeyText+' 识别敌方阵容'});
+    return;
+  }
+  const current=overlay.isVisible() ? (lastOverlay?.slot || 0) : 0;
+  const {counters}=lastSummary;
+  const slot=cycle ? nextSlot(counters,current) : key;
+  showOverlay({kind:'result',summary:lastSummary,slot,cycle});
 }
 /** 显示 / 隐藏快捷键 */
 function toggleOverlay(){ if(adjusting || capturing) return; if(overlay.isVisible()) hideOverlay(); else showLast(); }
@@ -217,6 +237,7 @@ let capturing = false, lastFire = 0;
 async function capture(){
   const now = Date.now();
   if(capturing || adjusting || now - lastFire < 800) return;
+  pendingCounter = 0;
   capturing = true; lastFire = now;
   let hiddenStream = null;
   try{
@@ -249,6 +270,7 @@ async function capture(){
     main.webContents.send('owpick:shot', s.thumbnail.toPNG());
   }catch(e){
     overlayDisplay = overlayDisplay || screen.getPrimaryDisplay();
+    pendingCounter = 0; waiting = false;
     const error = {kind:'error', text:'截图失败：' + e.message};
     showOverlay(error, true); sendStream(error);
   }finally{
@@ -277,8 +299,11 @@ function startHotkey(){
   try{
     const { uIOhook, UiohookKey } = require('uiohook-napi');
     hook = {uIOhook, UiohookKey};
+    const counters = counterKeys(UiohookKey);
     let tab = false;
     uIOhook.on('keydown', e=>{
+      const slot=counters.down(e);
+      if(slot){ showCounter(slot); return; }
       if(e.keycode === UiohookKey.Tab){ tab = true; return; }
       if(e.altKey || e.ctrlKey || e.metaKey) return;
       for(const [spec, fn] of [[settings.hotkey, capture], [settings.toggleKey, toggleOverlay]]){
@@ -286,7 +311,7 @@ function startHotkey(){
         if(k && e.keycode === UiohookKey[k.key] && (!k.tab || tab)){ fn(); return; }
       }
     });
-    uIOhook.on('keyup', e=>{ if(e.keycode === UiohookKey.Tab) tab = false; });
+    uIOhook.on('keyup', e=>{ counters.up(e.keycode); if(e.keycode === UiohookKey.Tab) tab = false; });
     uIOhook.start();
     hookOk = true;
     console.log('hotkey ready:', settings.hotkey, settings.toggleKey);
@@ -402,7 +427,12 @@ ipcMain.on('owpick:summary', (_e, msg)=>{
   lastSummary = s; sendStream({kind:'result', summary:s});
   if(adjusting){ sendOverlay({kind:'result', summary:s}); return; }
   // 刚截过图在等结果，或者悬浮窗正开着（主界面里改正了识别结果），就更新悬浮窗
-  if((waiting && shot) || (overlay && overlay.isVisible() && !waiting)){ waiting = false; showOverlay({kind:'result', summary:s}); }
+  if((waiting && shot) || (overlay && overlay.isVisible() && !waiting)){
+    const slot=pendingCounter;
+    waiting=false; pendingCounter=0;
+    showOverlay({kind:'result', summary:s});
+    if(slot) showCounter(slot);
+  }
   tray && trayMenu();
 });
 ipcMain.on('owpick:toast', (_e, msg)=>{
@@ -410,7 +440,7 @@ ipcMain.on('owpick:toast', (_e, msg)=>{
   if(streamWindow && streamReady && !streamWindow.isDestroyed()) streamWindow.webContents.send('overlay:toast', String(msg));
 });
 ipcMain.on('owpick:noboard', ()=>{
-  waiting = false;
+  pendingCounter = 0; waiting = false;
   const error = {kind:'error', text:`没找到记分板：按住 Tab 不放，再按 ${hotkeyText.replace('Tab+', '')}`};
   showOverlay(error); sendStream(error);
 });
@@ -554,6 +584,11 @@ ipcMain.handle('desk:setSettings', (_e, patch)=>{
   if(typeof patch.captureOverlay === 'boolean') settings.captureOverlay = patch.captureOverlay;
   if('hotkey' in patch && HOTKEYS.includes(patch.hotkey) && patch.hotkey !== settings.toggleKey) settings.hotkey = patch.hotkey;
   if('toggleKey' in patch && (patch.toggleKey === '' || HOTKEYS.includes(patch.toggleKey)) && patch.toggleKey !== settings.hotkey) settings.toggleKey = patch.toggleKey;
+  if(['direct','cycle','off'].includes(patch.counterMode) && patch.counterMode!==settings.counterMode){
+    settings.counterMode=patch.counterMode;
+    pendingCounter=0;
+    if(overlay?.isVisible() && lastOverlay?.slot) showLast();
+  }
   if(typeof patch.autoStart === 'boolean'){ settings.autoStart = patch.autoStart; applyAutoStart(); }
   if(typeof patch.gameStart === 'boolean') settings.gameStart = patch.gameStart;
   if(patch.resetSpot){ settings.spots = {}; if(settings.pos === 'custom') settings.pos = 'left'; }

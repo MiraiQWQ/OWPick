@@ -1,0 +1,52 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {counterKeys,nextSlot}=require('../desktop/counter-keys');
+const {load,plain}=require('./load');
+
+test('轮换保留空结果，跳过空位并从最后一人回到第一人',()=>{
+  const slots=[null,{rows:[]},null,null,null,{rows:[{}]}];
+  assert.equal(nextSlot(slots,0),2);
+  assert.equal(nextSlot(slots,2),6);
+  assert.equal(nextSlot(slots,6),2);
+  assert.equal(nextSlot([null,{}],2),2);
+  assert.equal(nextSlot([null,null],0),0);
+});
+
+const keys={Tab:15,1:2,2:3,3:4,4:5,5:6,6:7};
+test('主键盘 1–6 需先按 Tab，忽略长按、其他组合键及小键盘',()=>{
+  const input=counterKeys(keys);
+  const down=(keycode,extra)=>input.down({keycode,...extra});
+  assert.equal(down(keys[1]),undefined);
+  down(keys.Tab);
+  assert.equal(down(keys[1]),undefined);
+  input.up(keys[1]);
+  for(let slot=1;slot<=6;slot++){
+    assert.equal(down(keys[slot]),slot);
+    assert.equal(down(keys[slot]),undefined);
+    input.up(keys[slot]);
+  }
+  for(const modifier of ['altKey','ctrlKey','metaKey','shiftKey']){
+    assert.equal(down(keys[2],{[modifier]:true}),undefined);
+    input.up(keys[2]);
+  }
+  assert.equal(down(79),undefined);
+  input.up(keys.Tab);
+  assert.equal(down(keys[6]),undefined);
+});
+
+test('悬浮窗按记分板行号查克星，空位不挤占后续行号',()=>{
+  const {OW,setLineup}=load({data:true,cfg:{slots:6,role:'damage'}});
+  OW.data.initData();
+  setLineup({ally:['tracer','ashe'],me:0,enemy:['','mercy','','','','pharah']});
+  const {counters}=OW.recommend.deskSummary();
+  assert.equal(counters.length,6);
+  assert.equal(counters[0],null);
+  assert.equal(counters[1].enemy,'天使');
+  assert.equal(counters[5].enemy,'法老之鹰');
+  const expected=OW.recommend.countersFor('pharah');
+  assert.ok(expected.length);
+  assert.deepEqual(plain(counters[5].rows),plain(expected.map(({h,p})=>({
+    name:h.cn,score:OW.recommend.signed(p.value),delta:p.mine.delta.toFixed(1)
+  }))));
+});

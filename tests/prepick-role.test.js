@@ -9,39 +9,14 @@ function fixture(cfg={}){
   s.boardRoles=roles.slice();s.roleOverride=null;
   return {...e,s,R:e.OW.recommend};
 }
-test('no heroes selected: own scoreboard role alone activates opening and filters both UIs',()=>{
-  for(const [i,role] of roles.entries()){
-    const {s,R,OW}=fixture({role:'support',excl:false});
-    s.me=i;
-    const res=R.recList(), overlay=R.deskSummary(55);
-    assert.equal(R.myHero(),'');
-    assert.ok(res.ctx.opening);assert.equal(R.prePickRole(),role);
-    assert.ok(res.rows.length);assert.ok(res.rows.every(r=>r.h.role===role));
-    assert.deepEqual(plain(res.rows.map(r=>r.h.cn)),plain(overlay.picks.map(p=>p.cn)));
-    assert.equal(overlay.prePickRole,role);assert.match(R.recSubText(res),/已识别职责/);
-    assert.equal(R.swapPlan(res.ctx),null);
-  }
-});
-test('manual override, pool restriction, and already-picked teammates still work',()=>{
-  const {s,R,OW}=fixture({poolOnly:true,pool:['ana','ashe','brigitte']});
-  s.roleOverride='support';s.ally[3].hero='ana';
-  assert.equal(R.prePickRole(),'support');
-  assert.deepEqual(plain(R.recList().cands.map(h=>h.id)),['brigitte']);
-  assert.equal(R.deskSummary().picks[0].role,'support');
-  assert.match(R.recSubText(R.recList()),/手动指定/);
-  s.roleOverride='all';assert.equal(R.prePickRole(),'');
-  s.roleOverride=null;s.ally[s.me].hero='ashe';
-  assert.equal(R.prePickRole(),'');assert.equal(R.recList().personal.roles[0],'damage');
-});
-test('unknown role, 6v6, clock and enemy transitions do not invent a role',()=>{
-  const {s,R,OW}=fixture();
-  s.boardRoles=[];s.me=-1;
-  assert.equal(R.prePickRole(),'');assert.ok(R.recList().ctx.opening);
-  s.roleOverride='tank';assert.equal(R.prePickRole(),'tank');
-  OW.cfg.slots=6;assert.equal(R.prePickRole(),'');
-  OW.cfg.slots=5;s.roleOverride=null;s.boardRoles=roles;s.me=2;
-  s.clock=16;assert.equal(R.recList().ctx.opening,null);
-  s.clock=1;s.enemy[0].hero='mercy';assert.equal(R.recList().ctx.opening,null);
+test('知道职责但没识别敌人时等待，不做开局推荐',()=>{
+  const {s,R}=fixture();
+  assert.equal(R.prePickRole(),'damage');
+  assert.equal(R.recList().rows.length,0);
+  s.enemy[0].hero='ana';
+  assert.ok(R.recList().rows.every(r=>r.h.role==='damage'));
+  s.roleOverride='tank';
+  assert.equal(R.recList().role,'tank');
 });
 function glyph(shape,scale=1){
   const w=24*scale,h=28*scale,row=40*scale,data=new Uint8ClampedArray(w*h*4);
@@ -52,6 +27,7 @@ function glyph(shape,scale=1){
   }
   return {data,w,h,row};
 }
+
 test('role glyph geometry scales; blank and solid/ambiguous blocks are rejected',()=>{
   const e=load({core:['util']});e.run('core/vision.js');const V=e.OW.vision;
   const shapes={

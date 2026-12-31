@@ -98,6 +98,11 @@ label.pref .small{display:block;line-height:1.4}
 .tools{display:flex;flex-wrap:wrap;gap:8px;margin:-6px 0 18px}
 .tools button{font-size:13px;padding:6px 14px}
 /* 英雄池 / 对局记录 */
+.match-moment{padding:12px;border-left:3px solid var(--accent);background:rgba(0,0,0,.15);line-height:1.8}
+.match-moment+.match-moment{margin-top:12px}
+.match-moment>b{color:var(--accent)}
+.match-moment table{width:100%;table-layout:fixed;border-collapse:collapse;margin-top:6px}
+.match-moment table th:nth-child(2){width:14%}
 #poolGrid .pgrid{grid-template-columns:repeat(auto-fill,minmax(118px,1fr))}
 #poolGrid .pgrid button{padding:7px 10px;font-size:14px}
 table.games{width:100%;border-collapse:collapse}
@@ -155,6 +160,11 @@ table.games button{font-size:12px;padding:4px 12px}
         <section class="card team-enemy">
           <h2>敌方阵容 <span class="sub" id="enemyNeed"></span></h2>
           <div class="slots" id="enemySlots"></div>
+        <dialog id="counterDialog" aria-labelledby="counterTitle">
+          <form method="dialog"><button>关闭 Esc</button></form>
+          <h3 id="counterTitle"></h3>
+          <div id="counterResults"></div>
+        </dialog>
         </section>
         <section class="card team-ally">
           <h2>我方阵容 <span class="sub" id="allyNeed"></span></h2>
@@ -168,10 +178,6 @@ table.games button{font-size:12px;padding:4px 12px}
           <button id="btnSwap" title="识别时我方和敌方弄反了，就点这个">交换阵容</button>
           <button id="btnClear" class="danger">清空</button>
         </div>
-        <details class="fold" id="matchCard">
-          <summary>本局形势 <span id="matchHeadline" class="small muted">等待阵容</span></summary>
-          <div><p class="small muted" id="matchSub"></p><div id="matchBody"><p class="muted small">认出双方英雄后，这里会粗略估一下胜率。</p></div></div>
-        </details>
         <details class="fold" id="shotCard">
           <summary>最近截图 <span class="small muted" id="shotSub">暂无截图</span></summary>
           <div id="shotEmpty">还没有截图。游戏要用「无边框窗口」模式，独占全屏时悬浮窗盖不到游戏上。</div>
@@ -180,19 +186,10 @@ table.games button{font-size:12px;padding:4px 12px}
             <div id="shotInfo"><div class="when" id="shotWhen"></div><div class="small muted" id="shotNote"></div><div class="row"><button id="btnPreview" title="把这次推荐再显示到悬浮窗">再看悬浮窗</button></div></div>
           </div>
         </details>
-        <details class="fold" id="ansCard">
-          <summary>逐个应对 <span class="small muted" id="ansSub"></span></summary>
-          <div id="ansList"></div>
-        </details>
       </div>
       <div class="recommend-col">
-        <section class="card" id="swapCard" hidden>
-          <h2>换人建议</h2>
-          <div id="swapVerdict"></div><div id="swapWarnings"></div>
-          <details class="fold" id="swapDetails"><summary>换人对比 <span class="small muted" id="swapSub"></span></summary><div id="swapBody"></div></details>
-        </section>
         <section class="card" id="recCard">
-          <h2>推荐英雄 <span class="sub" id="recCount"></span></h2>
+          <h2>英雄对位 <span class="sub" id="recCount"></span></h2>
           <div class="rectools">
             <div class="seg" id="roleSeg">
               <button data-role="all">全部</button><button data-role="tank">坦克</button><button data-role="damage">输出</button><button data-role="support">支援</button>
@@ -200,7 +197,6 @@ table.games button{font-size:12px;padding:4px 12px}
           </div>
           <div id="recSub"></div>
           <div id="recList"></div>
-          <details class="fold" id="recDetails" hidden><summary>更多英雄与完整依据</summary><div class="small muted" id="mapHint"></div><div id="recFull"></div></details>
         </section>
       </div>
     </div>
@@ -212,11 +208,10 @@ table.games button{font-size:12px;padding:4px 12px}
     <div class="phead"><h2>我的</h2><span class="sub" id="poolCount"></span></div>
     <section class="card profile-card"><h2>我的段位</h2><div id="profileRankBox"></div><p class="small muted">与本局顶栏同步，设置保存在本机。</p><h2>推荐偏好</h2><div class="prefgrid" id="profilePrefGrid"></div></section>
     <section class="card"><h2>英雄池与使用记录</h2>
-      <p class="small muted" style="margin-top:0">每次截图认出「我」那一行，就记下你用的英雄：一个英雄<b>至少 3 局</b>里用过一阵子，就自动进英雄池（标「自动」），常玩的推荐时加分。也可以手动点：点一下加入，再点一下移出；自动进来的点一下就「排除」，以后不再自动加入。</p>
+      <p class="small muted" style="margin-top:0">每次截图认出「我」那一行，就记下你用的英雄：一个英雄<b>至少 3 局</b>里用过一阵子，就自动进英雄池（标「自动」）。也可以手动点：点一下加入，再点一下移出；自动进来的点一下就「排除」，以后不再自动加入。</p>
       <div class="small muted" id="histStat" style="margin-bottom:10px;line-height:1.6"></div>
       <div class="row" style="margin-bottom:12px">
         <label class="small"><input type="checkbox" data-pref="poolOnly"> 推荐只看我的英雄池</label>
-        <label class="small"><input type="checkbox" data-pref="famOn"> 按熟练度加分</label>
         <span class="spacer"></span>
         <button id="poolClear">清空手动选择</button>
         <button id="histClear" class="danger">清空全部对局记录</button>
@@ -229,7 +224,7 @@ table.games button{font-size:12px;padding:4px 12px}
   <section class="page" id="page-history">
     <div class="phead"><h2>对局记录</h2><span class="sub" id="histSub"></span></div>
     <section class="card">
-      <p class="small muted" style="margin-top:0">同一局的截图算在一起（对面一下换了很多人、隔了 20 分钟以上、换了 5v5 / 6v6、点了「清空阵容」，就算新的一局）。份额按截图之间的时间分：开局随便选、很快换掉的英雄只算一点点。删掉某一局，英雄池和熟练度跟着重新算。</p>
+      <p class="small muted" style="margin-top:0">展开详情可按时间对照阵容和当时的建议，只保存数据，不保存截图。同一局的截图算在一起（对面一下换了很多人、隔了 20 分钟以上、换了 5v5 / 6v6、点了「清空阵容」，就算新的一局）。份额按截图之间的时间分：开局随便选、很快换掉的英雄只算一点点。删掉某一局，英雄池和熟练度跟着重新算。</p>
       <div id="gameTable"></div>
     </section>
   </section>
@@ -247,10 +242,15 @@ table.games button{font-size:12px;padding:4px 12px}
   <section class="page" id="page-settings">
     <div class="phead"><h2>设置</h2><span class="sub">改了马上生效</span></div>
     <div class="sgrid">
-      <section class="card">
-        <h2>快捷键</h2>
+      <section class="card"><h2>快捷键</h2>
         <div class="set"><div class="lbl">截图识别<small>打开记分板时按</small></div><div class="ctl"><select id="setHotkey"></select></div></div>
         <div class="set"><div class="lbl">显示 / 隐藏悬浮窗<small>再看一眼上次的推荐</small></div><div class="ctl"><select id="setToggle"></select></div></div>
+        <div class="set"><div class="lbl">游戏内查克星<small>克星显示在综合推荐下方。轮换跳过空位，末尾回到第一人。游戏仍会收到数字键。</small></div>
+          <div class="ctl"><select id="setCounterMode" aria-label="游戏内查克星">
+            <option value="direct">Tab+1–6 直查</option>
+            <option value="cycle">Tab+1 轮换</option>
+            <option value="off">关闭</option>
+          </select></div></div>
         <p class="note" id="hookNote">「Tab+字母」= 按住 Tab 不放再按这个字母。程序只「听」按键，不拦截，游戏照样收到。</p>
       </section>
       <section class="card">
@@ -295,7 +295,7 @@ table.games button{font-size:12px;padding:4px 12px}
         <ol>
           <li>游戏设置 → 视频 → 显示模式选<b>「无边框窗口」</b>。独占「全屏」时，任何窗口都盖不到游戏上，悬浮窗就看不见。</li>
           <li>进对局后，按住 <kbd>Tab</kbd> 打开记分板，不松手再按 <kbd class="keyP">I</kbd>。</li>
-          <li>一两秒后游戏画面<span id="helpSide">左边</span>出现悬浮窗：该选谁、要不要换、重点针对谁、这局胜率粗估。</li>
+          <li>一两秒后游戏画面<span id="helpSide">左边</span>出现悬浮窗：该选谁、要不要换、重点针对谁。</li>
           <li>悬浮窗说有头像没认准，或者想看完整理由：点托盘图标打开主界面「本局」页，点格子改正。改正过的头像会记住，下次就认得了。</li>
           <li>关掉主界面只是藏到托盘，后台照样能截图识别。右键托盘图标可以退出。</li>
         </ol>
@@ -312,7 +312,7 @@ table.games button{font-size:12px;padding:4px 12px}
       </section>
       <section class="card">
         <h2>推荐是怎么算的</h2>
-        <p>推荐分 = 对每个敌人的对位统计指数（证据冲突和小样本降权、对面坦克权重更高）之和+ 本图胜率 + 和队友的搭配 + 版本强度 + 阵容风格 + 你的熟练度。统计占优不等于直接克制，团战关联单列。每一项都可以在「我的 → 推荐偏好」里关掉。</p>
+        <p>只看已识别敌人的 Counterwatch 对位分，所有人权重相同。互杀占比比其他同职责英雄面对同一对手时的平均值高至少 5 个百分点，且对位分至少 +3，才标为克制。按高出均值的幅度排序。按最佳替代英雄的平均对位分提升判断。低于 2 分继续使用，达到 2 分可考虑换人，达到 4 分建议换人。当前平均分大于 0，或当前英雄、首选中任一缺分时，最多提示可以考虑换人。识别至少两名敌人时，允许缺一项对位分，只平均已知项。综合推荐按平均分排序，已选英雄时要求提升至少 2 分。前两名未克制的敌人中，若有其他候选对其对位分至少 +6、互杀占比高出同职责均值至少 10 个百分点，第三格展示单项分最高的针对选择。已选英雄时，针对选择的平均分不得低于当前英雄，标为「仅针对 XX」，不影响留换判断。否则第三格仍按综合排名推荐。</p>
         <p class="note" id="helpFoot"></p>
       </section>
     </div>
@@ -326,15 +326,10 @@ table.games button{font-size:12px;padding:4px 12px}
 <script src="../duos.js"></script>
 <script src="../core/util.js"></script>
 <script src="../core/data.js"></script>
-<script src="../core/review.js"></script>
 <script src="../core/vision.js"></script>
 <script src="../core/mapocr.js"></script>
 <script src="../core/history.js"></script>
 <script src="../core/recommend.js"></script>
-<script src="../core/capability/hero-capabilities.js"></script>
-<script src="../core/capability/viability.js"></script><script src="../core/capability/team-capability-engine.js"></script>
-<script src="../core/capability/legacy-evidence-adapter.js"></script>
-<script src="../ui/direction-render.js"></script>
 <script src="../core/session.js"></script>
 <script src="../ui/render.js"></script>
 <script src="../ui/picker.js"></script>
@@ -391,7 +386,11 @@ function renderNav(){
   $('#emptyKey').textContent = tab ? k : key;
   document.querySelectorAll('.keyP').forEach(e=>e.textContent = key);
   $('.keyhint').innerHTML = (tab ? `游戏里按住 <b>Tab</b> 再按 <b>${esc(key)}</b>` : `游戏里打开记分板，按 <b>${esc(key)}</b>`)
-    + '：截图识别，推荐显示在游戏画面上。' + (deskSet.toggleText ? `<br>按 <b>${esc(deskSet.toggleText)}</b> 显示 / 隐藏悬浮窗。` : '');
+    + '：截图识别，推荐显示在游戏画面上。'
+    + (deskSet.hookOk && deskSet.counterMode!=='off' ? (deskSet.counterMode==='cycle'
+      ? '<br>按住 <b>Tab</b>，每按一次 <b>1</b> 查看下一位敌人的克星。'
+      : '<br>按 <b>Tab+1–6</b> 在综合推荐下方查看对应敌人的克星。') : '')
+    + (deskSet.toggleText ? `<br>按 <b>${esc(deskSet.toggleText)}</b> 显示 / 隐藏悬浮窗。` : '');
 }
 
 /* ---------- 本局 ---------- */
@@ -406,7 +405,6 @@ function renderShot(){
 function renderMapBar(){
   const m = D.curMap();
   $('#btnMap').textContent = '地图：' + (m ? m.cn : '未选');
-  $('#mapHint').innerHTML = D.mapHint();
 }
 function renderPrefs(){
   $('#profilePrefGrid').innerHTML = ui.prefsHtml();
@@ -420,85 +418,8 @@ function renderTeams(){
   document.querySelectorAll('#modeSeg button').forEach(b=>b.classList.toggle('on', +b.dataset.n===cfg.slots));
   renderRank();   // 6v6 时提示没有分段位数据
 }
-/** 桌面首屏摘要使用同一份推荐结果；不重新打分，不把适配和风险备选称为克制。 */
-function quickRecs(res){
-  if(!res.rows.length && !res.fitRows?.length && !res.riskRows?.length) return ui.recRowsHtml(res, 3);
-  const names = ids=>ids.map(id=>H[id]?.cn || id).join('、');
-  function row(r, rank, kind){
-    const reasons=[];
-    if(r.versionOpening) reasons.push('版本强势 · 整体胜率 '+r.st.wr.toFixed(1)+'%（非克制）');
-    else if(r.mapOpening) reasons.push((r.confirmed?'双重支持':'仅统计')+' · 本图胜率 +'+r.mb.toFixed(1)+' 个百分点');
-    else if(r.targets?.length) reasons.push('明确针对 '+r.targets.slice(0,3).map(id=>(H[id]?.cn||id)+'（'+r.strengths[id]+'）').join('、'));
-    else if(kind==='fit') reasons.push('阵容适配，非明确克制');
-    else if(kind==='risk') reasons.push('条件性风险备选，非换人首选');
-    else reasons.push('参考阵容搭配及对位统计');
-    if(r.negative?.length) reasons.push('不利对位：'+names(r.negative.slice(0,2)));
-    if(!res.ctx.opening && r.confidence) reasons.push('证据 '+r.confidence+(r.confidence==='低'?' · 谨慎参考':''));
-    if(r.risks?.length) reasons.push('有战术风险，展开查看');
-    return '<div class="quick-row"><span class="rank">'+rank+'</span><div><span class="hname" data-hero="'+esc(r.h.id)+'">'+esc(r.h.cn)+'</span>'+ui.tierTag(r.h.id)+(r.h.id===res.mine?'<span class="tag cur">你在用</span>':'')+'</div><span class="score '+(r.score>=0?'pos':'neg')+'">'+OW.util.fmt(r.score)+'</span><div class="quick-reason muted">'+esc(reasons.join(' · '))+'</div></div>';
-  }
-  if(res.rows.length) return res.rows.slice(0,3).map((r,i)=>row(r,i+1,'clear')).join('');
-  if(res.fitRows?.length) return '<div class="quick-group">暂无明确克制 · 阵容适配</div>'+res.fitRows.slice(0,3).map(r=>row(r,'·','fit')).join('');
-  return '<div class="quick-group">暂无低风险首选 · 风险备选</div>'+res.riskRows.slice(0,3).map(r=>row(r,'!','risk')).join('');
-}
-/* 3.0.0-alpha 的新引擎默认为启用，仅在实验分支内。
- * 开局、未识别自己、6v6 跨职责及错误情况回到原有逻辑；旧分数保留供展开参考。
- */
-const alphaStyle=document.createElement('style'); alphaStyle.textContent=OWPickDirectionPreview.css;document.head.appendChild(alphaStyle);
-function alphaResult(){
- try{return OWPickCapabilityBridge.evaluateCached(OW);}
- catch(e){console.error('alpha capability engine',e);return {status:'error',text:'实验引擎异常，已回退旧版推荐'};}
-}
-const alphaActive=r=>r && ['ok','empty'].includes(r.status);
-const alphaTitle=r=>r.status==='empty'?'严格英雄池内暂无候选':r.decision==='consider'?'有可尝试的战术方向':r.decision==='review'?'先按战况选择条件方向':r.decision==='unknown'?'信息不足，暂不建议强换':'暂不建议强制换人';
 function renderRecs(){
-  const res = R.recList();
-  document.querySelectorAll('#roleSeg button').forEach(b=>b.classList.toggle('on', b.dataset.role===(R.prePickRole() || cfg.role)));
-  const mv = ui.matchView();
-  $('#matchSub').textContent = mv.sub;
-  $('#matchBody').innerHTML = mv.show ? mv.html : '<p class="muted small">认出双方英雄后，这里会粗略估一下胜率。</p>';
-  $('#matchHeadline').textContent = mv.win==null ? (mv.show?'查看换人动态':'等待阵容') : '粗估 '+mv.win+'% / '+(100-mv.win)+'%';
-  const sp = R.swapPlan(res.ctx);
-  $('#swapCard').hidden = !sp;
-  if(sp){
-    $('#swapSub').textContent = sp.sub;
-    // 摘出原有结论与紧随其后的证据警示。详细对比不改动。
-    const tmp=document.createElement('div'); tmp.innerHTML=ui.swapHtml(sp);
-    const verdict=tmp.querySelector('.verdict'), warn=verdict?.nextElementSibling;
-    $('#swapVerdict').replaceChildren(...(verdict?[verdict]:[]));
-    $('#swapWarnings').replaceChildren(...(warn?.classList.contains('warn')?[warn]:[]));
-    $('#swapBody').replaceChildren(...tmp.childNodes);
-  }
-  if(!res.enemies.length && !res.ctx.opening){
-    $('#recList').innerHTML = res.ctx.waitingForEnemy ? `<p class="muted">敌方英雄识别待确认，请按 ${esc(deskSet.hotkeyText)} 重新截图或手动选择敌人。</p>` : `<p class="muted">游戏里按 ${esc(deskSet.hotkeyText)} 截图，或者在左边手动选出敌方英雄。</p>`;
-    $('#ansList').innerHTML = '<p class="muted small">认出敌方英雄后，这里列出对每个敌人的明确克制选择。</p>'; $('#recSub').textContent = ''; $('#ansSub').textContent = ''; $('#recCount').textContent=''; $('#recDetails').hidden=true; $('#recFull').innerHTML='';
-  }else{
-    $('#recSub').textContent = R.recSubText(res);
-    $('#recCount').textContent = res.rows.length>3?'首选 3 名':'';
-    $('#recList').innerHTML = quickRecs(res);
-    $('#recDetails').hidden = false;
-    $('#recFull').innerHTML = ui.recRowsHtml(res, 8);
-    const t = R.threats(res.ctx.opening ? res.ctx.seen : res.enemies, res.cands); // 开局：对面已经认出的先列着，仅供参考
-    $('#ansSub').textContent = ui.threatsSub(t);
-    $('#ansList').innerHTML = t.list.length ? ui.threatsHtml(t) : '<p class="muted small">对面还没选人，认出敌方英雄后这里列出对每个敌人的明确克制选择。</p>';
-  }
-  const alpha=alphaResult();
-  if(alphaActive(alpha)){
-    $('#recSub').textContent='全队多方向推荐 · '+(alpha.terrain?.note||'')+' · ▲ 优势 ▼ 劣势';
-    $('#recCount').textContent=alpha.directions?.length?alpha.directions.length+' 个方向':'';
-    $('#recList').innerHTML=OWPickDirectionPreview.render(alpha);
-    $('#recDetails').hidden=false;
-    $('#recDetails summary').textContent='旧版完整数据与英雄依据（参考）';
-    $('#swapCard').hidden=false;
-    const v=document.createElement('div'); v.className='verdict '+(alpha.decision==='consider'?'go':'stay');v.textContent=alphaTitle(alpha);
-    $('#swapVerdict').replaceChildren(v);
-    $('#swapWarnings').textContent=alpha.text||'';
-    $('#swapSub').textContent='旧版换人对比分数仅供参考';
-    if(sp)$('#swapBody').innerHTML=ui.swapHtml(sp);else $('#swapBody').textContent='暂无旧版对比';
-  }else{
-    $('#recDetails summary').textContent='更多英雄与完整依据';
-    if(alpha?.status==='error')$('#recSub').textContent+=' · '+alpha.text;
-  }
+  ui.renderMatchups(R.recList());
   ui.card.refreshPerks();
 }
 function renderGame(){
@@ -509,10 +430,7 @@ function renderGame(){
 function push(shot=false){
   if(!desk) return;
   try{
-    const legacy=R.deskSummary(3);
-    const alpha=alphaResult(),tactical=OWPickCapabilityBridge.summary(alpha);
-    if(tactical)legacy.tactical=tactical;
-    desk.summary(legacy,shot);
+    desk.summary(R.deskSummary(),shot);
   }catch(e){ console.error(e); }
 }
 
@@ -534,20 +452,45 @@ $('#histClear').onclick = ()=>{
 };
 
 /* ---------- 对局记录 ---------- */
+function historyDetails(i){
+  const name=id=>esc(H[id]?.cn || id || '待确认');
+  const targets=ids=>ids.map(name).join('、') || '暂无';
+  return Hs.hist.games[i].shots.map(([time,hero,d])=>{
+    const stamp=esc(new Date(time).toLocaleTimeString('zh-CN',{hour12:false}));
+    if(!d) return `<p>${stamp}　${name(hero)}　<span class="muted">旧记录没有阵容详情</span></p>`;
+    const team=(ids,me)=>ids.map((id,j)=>j===me?'<b>'+name(id)+'（我）</b>':name(id)).join('、');
+    return `<article class="match-moment"><b>${stamp}　${esc(d.verdict)}</b>
+      <div>我方　${team(d.ally,d.me)}</div><div>敌方　${team(d.enemy)}</div>
+      <table><thead><tr><th>英雄</th><th>平均分</th><th>克制</th><th>被克制</th></tr></thead><tbody>
+      ${d.results.map(([id,score,good,bad,target],j)=>`<tr><td>${target?'针对 '+name(target):j?'推荐 '+j:'当前'}　${name(id)}</td><td>${esc(score)}</td><td>${targets(good)}</td><td>${targets(bad)}</td></tr>`).join('')}
+      </tbody></table></article>`;
+  }).join('');
+}
 function renderHistory(){
   const list = Hs.gameList(), maps = Object.fromEntries(D.mapList().map(m=>[m.id, m.cn]));
   $('#histSub').textContent = list.length ? `共 ${list.length} 局（最多保留 ${Hs.HIST_MAX} 局）` : '';
+  if(Hs.saveFailed) $('#histSub').textContent+='　保存失败，最新记录仅在本次运行中可见';
   if(!list.length){ $('#gameTable').innerHTML = `<p class="muted">还没有记录：游戏里按 ${esc(deskSet.hotkeyText)} 截图，认出「我」那一行（或者在本局页手动标「我」）后就会开始记。</p>`; return; }
   const day = t => new Date(t).toLocaleDateString('zh-CN', {month:'numeric', day:'numeric', weekday:'short'});
   const hm = t => new Date(t).toLocaleTimeString('zh-CN', {hour:'2-digit', minute:'2-digit'});
-  $('#gameTable').innerHTML = '<table class="games"><thead><tr><th>时间</th><th>模式</th><th>地图</th><th>你用的英雄（份额）</th><th>截图</th><th></th></tr></thead><tbody>'
+  $('#gameTable').innerHTML = '<table class="games"><thead><tr><th>时间</th><th>模式</th><th>地图</th><th>你用的英雄（份额）</th><th>对局详情</th><th></th></tr></thead><tbody>'
     + list.map(g=>`<tr><td><b>${esc(day(g.start))}</b> <span class="muted">${esc(hm(g.start))}${g.end - g.start > 60e3 ? ' – ' + esc(hm(g.end)) : ''}</span></td>
       <td>${g.n}v${g.n}</td><td>${g.map && maps[g.map] ? esc(maps[g.map]) : '<span class="muted">—</span>'}</td>
       <td>${g.shares.map(([h, v])=>(H[h] ? ui.chip(h, v >= Hs.SHARE_MIN ? 'good' : '') : esc(h)) + `<span class="small muted"> ${Math.round(v*100)}%</span>`).join(' ')}</td>
-      <td class="muted">${g.shots} 张</td><td><button class="danger" data-del="${g.i}">删除</button></td></tr>`).join('')
+      <td><button data-review="${g.i}" aria-expanded="false">查看 ${g.shots} 次</button></td><td><button class="danger" data-del="${g.i}">删除</button></td></tr>`).join('')
     + '</tbody></table>';
 }
 $('#gameTable').addEventListener('click', e=>{
+  const review=e.target.closest('button[data-review]');
+  if(review){
+    const row=review.closest('tr');
+    const open=review.getAttribute('aria-expanded')==='true';
+    if(open) row.nextElementSibling.remove();
+    else row.insertAdjacentHTML('afterend','<tr><td colspan="6">'+historyDetails(+review.dataset.review)+'</td></tr>');
+    review.setAttribute('aria-expanded',String(!open));
+    review.textContent=open?'查看 '+Hs.hist.games[+review.dataset.review].shots.length+' 次':'收起详情';
+    return;
+  }
   const b = e.target.closest('button[data-del]'); if(!b) return;
   if(confirm('删掉这一局的记录吗？删掉后无法恢复。')){ Hs.deleteGame(+b.dataset.del); toast('已删掉这一局'); }
 });
@@ -558,6 +501,8 @@ function renderSettings(){
   const s = deskSet, keys = s.hotkeys && s.hotkeys.length ? s.hotkeys : ['Tab+I'];
   $('#setHotkey').innerHTML = keys.filter(k=>k !== s.toggleKey).map(k=>`<option value="${k}"${k===s.hotkey?' selected':''}>${esc(keyLabel(k))}</option>`).join('');
   $('#setToggle').innerHTML = ['', ...keys].filter(k=>k !== s.hotkey).map(k=>`<option value="${k}"${k===s.toggleKey?' selected':''}>${esc(keyLabel(k))}</option>`).join('');
+  $('#setCounterMode').value = s.counterMode || 'direct';
+  $('#setCounterMode').disabled = s.hookOk === false;
   $('#hookNote').className = 'note' + (s.hookOk === false ? ' warn' : '');
   $('#hookNote').textContent = s.hookOk === false
     ? `这台电脑上没法“听”Tab 组合键，现在用的是 ${s.hotkeyText}${s.toggleText ? ' / ' + s.toggleText : ''}（只能用 F 键）。`
@@ -588,6 +533,7 @@ async function setDesk(patch){
   renderSettings(); renderNav();
 }
 $('#setHotkey').onchange = e=>setDesk({hotkey:e.target.value});
+$('#setCounterMode').onchange = e=>setDesk({counterMode:e.target.value});
 $('#setToggle').onchange = e=>setDesk({toggleKey:e.target.value});
 document.querySelectorAll('#setPos button').forEach(b=>b.onclick = ()=>{
   if(b.dataset.v === 'custom' && !(deskSet.spots && Object.keys(deskSet.spots).length)){ desk && desk.adjust(); return; }
@@ -723,6 +669,7 @@ $('#btnSwap').onclick = ()=>{ ui.picker.close(); Ss.swapTeams(); toast('已交�
 $('#btnClear').onclick = ()=>Ss.clearLineup();
 document.querySelectorAll('#modeSeg button').forEach(b=>b.onclick=()=>{ const n = +b.dataset.n; if(n === cfg.slots) return; ui.picker.close(); Ss.setMode(n); toast(`已切换到 ${n}v${n}`); });
 document.addEventListener('keydown', e=>{
+  if(ui.counterKey(e)) return;
   if(e.key !== 'Escape') return;
   if($('#thumb').classList.contains('big')) $('#thumb').classList.remove('big');
   else if(ui.picker.isOpen) ui.picker.close();
@@ -803,8 +750,8 @@ if(desk){
 /* 测试用（成员名和网页版一样） */
 window.OWPick = {hist:Hs.hist, famStats:Hs.famStats, gameShares:Hs.gameShares, histNewShot:Hs.histNewShot, noteMe:Hs.noteMe, deskSummary:R.deskSummary,
   poolIds:Hs.poolIds, famBonus:Hs.famBonus, state:Ss.state, cfg, get templates(){ return V.templates; }, setSource:Ss.setSource, recognizeAll:Ss.recognizeAll,
-  renderAll:()=>{ Ss.commit(); renderPage(); }, learn:V.learn, saveTemplates:V.saveTemplates, M:D.M, S:D.S, detectMe:boxes=>V.detectMe(boxes), evalHero:R.evalHero, recCtx:R.recCtx,
-  matchup:R.matchup, detectSwaps:Ss.detectSwaps, heroStat:D.heroStat, teamStyle:D.teamStyle, swapLog:Ss.swapLog, showPage};
+  renderAll:()=>{ Ss.commit(); renderPage(); }, learn:V.learn, saveTemplates:V.saveTemplates, M:D.M, S:D.S, detectMe:boxes=>V.detectMe(boxes),
+   detectSwaps:Ss.detectSwaps, heroStat:D.heroStat, teamStyle:D.teamStyle, swapLog:Ss.swapLog, showPage};
 </script>
 </body>
 </html>
