@@ -87,6 +87,7 @@ body.adjust #adjust{display:block}
 .quick b{white-space:nowrap;min-width:88px;color:var(--accent)}
 .quick .risk{color:var(--bad);font-weight:700}
 .quick .targets{overflow-wrap:anywhere}
+.mtip{margin-top:3px;font-size:12px;color:#ffd28a;overflow-wrap:anywhere}
 #toast:empty{margin:0}
 </style>
 </head>
@@ -118,7 +119,7 @@ function render(d){
   head.append(el('span', 'brand'));
   head.firstChild.append('OW', el('b', null, 'Pick'));
   const s = d.summary;
-  head.append(el('span', 'meta', s ? [s.mode + 'v' + s.mode, s.map].filter(Boolean).join(' · ') : '游戏里按住 ' + keyName(d.hotkey || 'Tab+I')));
+  head.append(el('span', 'meta', s ? [s.mode + 'v' + s.mode, s.map, s.source].filter(Boolean).join(' · ') : '游戏里按住 ' + keyName(d.hotkey || 'Tab+I')));
   if(s && s.win != null){
     const w = el('span', 'win ' + (s.win >= 56 ? 'pos' : s.win <= 44 ? 'neg' : ''), '我方 ' + s.win + '%');
     w.title = '粗略估计';
@@ -140,15 +141,17 @@ function render(d){
     row.append(verdict);
     body.append(row);
     if(s.warning) body.append(el('div','why',s.warning));
+    for(const t of s.tips || []) body.append(el('div','mtip',t));
     for(const pick of s.picks || []){
       const item=el('div','quick');
       const targets=el('div','targets');
-      if(!pick.target && pick.good!=='暂无') targets.append('克制 '+pick.good);
+      if(!pick.target && pick.good!=='暂无') targets.append('好打 '+pick.good);
       if(pick.note) targets.append(el('div','',pick.note));
+      if(pick.tip) targets.append(el('div','mtip',pick.tip));
       if(pick.missing) targets.append(el('div','',pick.missing));
       if(pick.bad!=='暂无'){
         if(targets.textContent) targets.append('　');
-        targets.append(el('span','risk','被克制 '+pick.bad));
+        targets.append(el('span','risk','难打 '+pick.bad));
       }
       item.append(el('b','',pick.name+' '+pick.score),targets);
       body.append(item);
@@ -165,13 +168,15 @@ function render(d){
     }
     body.append(row);
   }
+  for(const t of s.tips || []) body.append(el('div','mtip',t));
   for(const pick of s.picks || []){
-    const title=el('div','sec',pick.name+' · 平均 '+pick.score+(pick.target?' · '+pick.note:''));
+    const title=el('div','sec',pick.name+' · 综合 '+pick.score+(pick.target?' · '+pick.note:''));
     title.style.color='var(--accent)';
-    const info=el('div','',pick.good==='暂无' && pick.note ? pick.note : '克制：'+pick.good);
+    const info=el('div','',pick.good==='暂无' && pick.note ? pick.note : '好打：'+pick.good);
     if(!pick.target && pick.good!=='暂无' && pick.note) info.append(el('div','',pick.note));
+    if(pick.tip) info.append(el('div','mtip',pick.tip));
     if(pick.missing) info.append(el('div','',pick.missing));
-    const risk=el('div','','被克制：'+pick.bad);
+    const risk=el('div','','难打：'+pick.bad);
     if(pick.bad!=='暂无') risk.style.color='var(--warn)';
     body.append(title,info,risk);
   }
@@ -184,14 +189,16 @@ function appendCounters(body,d){
   const panel=el('section','counters');
   panel.append(el('div','decision','敌方 '+d.slot+' · '+(c ? c.enemy+' 的克星' : '尚未识别')));
   if(!c) panel.append(el('div','msg','请按 '+d.hotkey+' 更新记分板'));
-  else if(!c.rows.length) panel.append(el('div','msg','当前可选英雄中暂无达标克星'));
+  else if(!c.rows.length) panel.append(el('div','msg',c.message || '数据不足'));
   else {
-    panel.append(el('div','sec','英雄　 /　 对位分　 /　 互杀占比高出同职责均值'));
+    panel.append(el('div','sec','英雄　 /　 综合分　 /　 韩服胜率'));
     for(const r of c.rows){
       const row=el('div','quick');
-      row.append(el('b','',r.name),el('span','',r.score),el('span','',r.delta+' 个百分点'));
+      row.append(el('b','',r.name),el('span','',r.score));
+      if(r.wr) row.append(el('span','',r.wr));
       panel.append(row);
     }
+    if(c.message) panel.append(el('div','why',c.message));
   }
   if(d.cycle) panel.append(el('div','sec','Tab+1 轮换敌人'));
   body.append(panel);

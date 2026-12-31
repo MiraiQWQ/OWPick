@@ -300,7 +300,7 @@
     const stats=!ev ? '暂无对位统计' : ev.kind==='mixed' ? '仅有团战关联' :
       Math.abs(ev.score)<neutralBelow ? '统计差异很小' : '统计偏向'+(ev.score>0?'本方':'对手');
     const hint=conditions.get([a,b].sort().join('|'))||'';
-    const why=rule ? '机制'+(rule.direction>0?'偏向本方':'偏向对手')+' · '+rule.reason : hint;
+    const why=rule ? '机制'+(rule.direction>0?'偏向本方':rule.direction<0?'偏向对手':'互克/提示')+' · '+rule.reason : hint;
     if(state==='split') return {state,score:0,label:'两站分歧',reason:[stats,why].filter(Boolean).join('，')};
     const direction=state==='good'||state==='singleGood'?1:-1;
     const key=direction>0?a+'|'+b:b+'|'+a;
@@ -324,7 +324,7 @@
     const limit=primary ? .25 : ev?.duel!=null ? .8 : Infinity;
     const statBase=ev && (primary || Math.abs(ev.score)>=neutralBelow)
       ? Math.max(-limit,Math.min(limit,ev.score)) : 0;
-    const statWeight=D.rankCounterWeight(), stat=statBase*statWeight;
+    const statWeight=1, stat=statBase; // 旧版复核工具不再按段位修正。
     // 半分边界按绝对值取整，否则正反两侧可能相差 0.01。
     const value=primary+stat;
     const score=ev || primary ? (Math.sign(value)*Math.round(Math.abs(value)*100)/100 || 0) : null;

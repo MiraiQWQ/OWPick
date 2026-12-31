@@ -35,18 +35,25 @@ test('主键盘 1–6 需先按 Tab，忽略长按、其他组合键及小键盘
   assert.equal(down(keys[6]),undefined);
 });
 
-test('悬浮窗按记分板行号查克星，空位不挤占后续行号',()=>{
-  const {OW,setLineup}=load({data:true,cfg:{slots:6,role:'damage'}});
+test('悬浮窗按记分板行号查克星，空位不挤占后续行号；6v6 显示数据不足',()=>{
+  const {OW,setLineup}=load({data:true,cfg:{slots:5,role:'damage'}});
   OW.data.initData();
-  setLineup({ally:['tracer','ashe'],me:0,enemy:['','mercy','','','','pharah']});
+  setLineup({ally:['tracer','ashe'],me:0,enemy:['','mercy','','','pharah']});
   const {counters}=OW.recommend.deskSummary();
-  assert.equal(counters.length,6);
+  assert.equal(counters.length,5);
   assert.equal(counters[0],null);
   assert.equal(counters[1].enemy,'天使');
-  assert.equal(counters[5].enemy,'法老之鹰');
+  assert.equal(counters[4].enemy,'法老之鹰');
   const expected=OW.recommend.countersFor('pharah');
   assert.ok(expected.length);
-  assert.deepEqual(plain(counters[5].rows),plain(expected.map(({h,p})=>({
-    name:h.cn,score:OW.recommend.signed(p.value),delta:p.mine.delta.toFixed(1)
+  assert.deepEqual(plain(counters[4].rows),plain(expected.map(({h,p})=>({
+    name:h.cn,score:OW.recommend.scoreText(p.value),wr:p.wr.toFixed(1)+'%'
   }))));
+  OW.cfg.slots=6;
+  setLineup({ally:['tracer','ashe'],me:0,enemy:['','mercy','','','','pharah'],n:6});
+  const six=OW.recommend.deskSummary().counters;
+  assert.equal(six.length,6);
+  assert.equal(six[5].enemy,'法老之鹰');
+  assert.deepEqual(plain(six[5].rows),[]);
+  assert.equal(six[5].message,'数据不足');
 });

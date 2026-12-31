@@ -1057,6 +1057,9 @@ def main():
         "maps": maps,
         "synergy": synergy,
     }
+    # Nexon is refreshed separately. Never substitute the legacy matrix.
+    if old.get("nexon"):
+        data["nexon"] = old["nexon"]
     with open(os.path.join(HERE, "data.json"), "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
     with open(os.path.join(HERE, "data.js"), "w", encoding="utf-8") as f:

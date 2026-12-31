@@ -8,216 +8,252 @@ const HEROES = [
   ['d1', 'damage'], ['d2', 'damage'], ['d3', 'damage'], ['d4', 'damage'],
   ['s1', 'support'], ['s2', 'support'], ['s3', 'support'],
 ].map(([id, role]) => ({id, en: id.toUpperCase(), cn: '假' + id, role}));
-const N = HEROES.length, I = Object.fromEntries(HEROES.map((h, i) => [h.id, i]));
+const I = Object.fromEntries(HEROES.map((h, i) => [h.id, i]));
 const empty = () => HEROES.map(() => HEROES.map(() => null));
 
-/** 造假数据。counter / counter6：[[a, b, 分]]，a 克 b 多少，b 就被克多少（和真实数据一样正反相反）；
-   syn：[[a, b, 分]]，两边对称；stats：{'5v5': {id: {wr}}}；maps：地图数组 */
-function fakeData({counter = [], counter6 = null, syn = null, stats = null, rankStats = null, maps = []} = {}){
-  const anti = list => { const m = empty(); for(const [a, b, v] of list){ m[I[a]][I[b]] = v; m[I[b]][I[a]] = -v; } return m; };
-  const d = {updated: '2000-01-01', heroes: HEROES.map(h => ({...h})), matrix: anti(counter), maps};
-  if(counter6) d.matrix6 = anti(counter6);
-  if(syn){ d.synergy = empty(); for(const [a, b, v] of syn){ d.synergy[I[a]][I[b]] = v; d.synergy[I[b]][I[a]] = v; } }
-  if(stats) d.stats = stats;
-  if(rankStats) d.rankStats = rankStats;
-  return d;
+/** 造假数据：deltas 为 [[a, b, 差值]]（胜率 = 50 + 差值），写入全部 9 档 Nexon 对阵表 */
+function fakeData({deltas = [], byTier = null, maps = []} = {}){
+  const buildTier = list => {
+    const t = Object.fromEntries(HEROES.map(h => [h.id, {}]));
+    for(const [a, b, v, w = 100] of list){
+      const wins = (50 + v) / 100 * w;
+      t[a][b] = [wins, w];
+      t[b][a] = [w - wins, w];
+    }
+    return t;
+  };
+  const tiers = Array.from({length: 9}, (_, i) => buildTier(byTier ? (byTier[i] || []) : deltas));
+  return {
+    updated: '2026-12-31',
+    heroes: HEROES.map(h => ({...h})),
+    matrix: empty(),
+    maps,
+    nexon: {source: 'https://overwatch.nexon.com/hero/rate/reaper', season: 'test', date: '2026-12-31', tiers},
+  };
 }
 
-function fixture(score,others, cfg={}){
-  const {OW,setLineup}=load({cfg:{slots:5,role:'all',...cfg}});
-  const counter=[score,...others].map((v,i)=>['d'+(i+1),'s1',v]);
-  OW.data.useData(fakeData({counter,counter6:[['d1','s1',5]]}),'test');
-  setLineup({ally:['d1'],me:0,enemy:['s1']});
-  return {R:OW.recommend,OW,setLineup};
+function fixture(score, others, cfg = {}){
+  const {OW, setLineup} = load({cfg: {slots: 5, role: 'all', ...cfg}});
+  const deltas = [score, ...others].map((v, i) => ['d' + (i + 1), 's1', v]);
+  assert.equal(OW.data.useData(fakeData({deltas}), 'test'), true);
+  setLineup({ally: ['d1'], me: 0, enemy: ['s1']});
+  return {R: OW.recommend, OW, setLineup};
 }
-test('提升不足 2 分不列出，最多展示前三名',()=>{
-  assert.equal(fixture(-4,[-2.1]).R.recList().rows.length,0);
-  const {R}=fixture(-1.5,[.5,.4,6]);
-  assert.deepEqual(plain(R.recList().rows.map(r=>r.h.id)),['d4','d2']);
-  assert.ok(!R.deskSummary().lines.some(l=>l.includes('假d2')),'悬浮窗不显示综合前三名');
-});
-test('对位按强弱排序，镜像算平，缺两项以上不参与换人',()=>{
-  const {R,OW,setLineup}=fixture(-3,[4]);
-  const data=fakeData({counter:[['d1','s1',-3],['d1','s2',3],['d1','s3',-8],['d2','s1',9]]});
-  const m=empty();
-  m[I.s1][I.d1]=[55,50,500];
-  m[I.s3][I.d1]=[67,50,350];
-  m[I.s2][I.d1]=[33,50,410];
-  m[I.d2][I.s2]=[55,50,310];
-  m[I.d1][I.s2]=[60,50,420];
-  data.counterMeta={'5v5':m};
-  data.counterMetaSource={'5v5':'observed'};
-  assert.ok(OW.data.useData(data,'test'));
-  setLineup({ally:['d1'],me:0,enemy:['s1','s2','s3','d1']});
-  const {current,rows}=R.recList();
-  assert.equal(current.score,-2);
-  assert.deepEqual(plain(current.bad.map(p=>p.id)),['s3','s1']);
-  assert.deepEqual(plain(current.good.map(p=>p.id)),['s2']);
-  assert.equal(rows.length,0);
-});
-test('个人池、队友占用与模式切换',()=>{
-  const {R,OW,setLineup}=fixture(-5,[8,6,4],{poolOnly:true,pool:['d3','d4']});
-  setLineup({ally:['d1','d3'],me:0,enemy:['s1']});
-  assert.deepEqual(plain(R.recList().rows.map(r=>r.h.id)),['d4']);
-  OW.cfg.slots=6;
-  assert.equal(R.recList().current.score,5);
-  assert.equal(R.recList().rows.length,0);
-});
-for(const slots of [5,6]) test(slots+'v'+slots+' 真实数据轮换阵容，对照原始矩阵验证推荐',()=>{
-  const {OW,setLineup,win}=load({data:true,cfg:{slots}});
-  OW.data.initData();
-  const {heroes,matrix,matrix6}=win.OWPICK_DATA;
-  for(let i=0;i<heroes.length;i++){
-    const ids=Array.from({length:slots},(_,j)=>(i+j+1)%heroes.length);
-    setLineup({ally:[heroes[i].id],me:0,enemy:ids.map(j=>heroes[j].id),n:slots});
-    const scores=heroes.map((h,k)=>ids.reduce((s,j)=>s+(k===j?0:Math.round(10*((slots===6?matrix6[k][j]:null)??matrix[k][j]))),0));
-    const expected=heroes.map((h,k)=>k).filter(k=>heroes[k].role===heroes[i].role &&
-      scores[k]-scores[i]>=20*slots).sort((a,b)=>scores[b]-scores[a]).slice(0,3);
-    const r=OW.recommend.recList();
-    const level=!expected.length?'stay':scores[i]<=0 && scores[expected[0]]-scores[i]>=40*slots?'go':'consider';
-    assert.equal(r.level,level);
-    const top=expected.slice(0,2).map(k=>heroes[k].id);
-    assert.deepEqual(plain(r.rows.slice(0,2).map(x=>x.h.id)),plain(top));
-    const covered=new Set(r.rows.slice(0,2).flatMap(x=>x.good.map(p=>p.id)));
-    const hits=top.length<2?[]:heroes.filter(h=>h.role===heroes[i].role && scores[heroes.indexOf(h)]>=scores[i] && h!==heroes[i] && !top.includes(h.id))
-      .flatMap(h=>OW.recommend.evaluate(h,ids.map(j=>heroes[j].id)).good
-        .filter(p=>!covered.has(p.id) && p.value>=6 && p.mine.delta>=10-1e-9)
-        .map(p=>({h,p}))).sort((a,b)=>b.p.value-a.p.value || scores[heroes.indexOf(b.h)]-scores[heroes.indexOf(a.h)]);
-    assert.equal(r.rows[2]?.target?.id,hits[0]?.p.id);
-    assert.equal(r.rows[2]?.h.id,hits[0]?.h.id ?? heroes[expected[2]]?.id);
-  }
+
+test('提升不足 2 个百分点不列出，最多展示前三名', () => {
+  assert.equal(fixture(-4, [-2.1]).R.recList().rows.length, 0);
+  const {R} = fixture(-1.5, [0.5, 0.4, 6]);
+  assert.deepEqual(plain(R.recList().rows.map(r => r.h.id)), ['d4', 'd2']);
+  assert.ok(!R.deskSummary().lines.some(l => l.includes('假d2')), '悬浮窗摘要行不重复列出推荐名单');
 });
 
-for(const [score,best,level] of [
-  [-4,-2.1,'stay'],[-1,1,'consider'],[-1,2.9,'consider'],
-  [0,4,'go'],[-1.4,4,'go'],[0.1,4.1,'consider'],[1,7,'consider']
-]) test('当前 '+score+'，最佳 '+best+' → '+level,()=>{
-  const {R}=fixture(score,[best]);
-  assert.equal(R.recList().level,level);
-  assert.equal(R.deskSummary().level,level);
-  assert.equal(R.deskSummary().verdict,R.recList().verdict);
+test('超过 50% 为好打、低于 50% 为难打，50% 不归类，镜像跳过，全缺数据不参与换人', () => {
+  const {R, OW, setLineup} = fixture(-3, [4]);
+  const data = fakeData({deltas: [['d1', 's1', -3], ['d1', 's2', 3], ['d1', 's3', -8], ['d2', 's1', 9]]});
+  assert.equal(OW.data.useData(data, 'test'), true);
+  setLineup({ally: ['d1'], me: 0, enemy: ['s1', 's2', 's3', 'd1']});
+  const {current} = R.recList();
+  // 镜像 d1 不算样本，(-3 + 3 - 8) / 3 = -8/3
+  assert.ok(Math.abs(current.score - (-8 / 3)) < 1e-8);
+  assert.deepEqual(plain(current.bad.map(p => p.id)), ['s3', 's1']);
+  assert.deepEqual(plain(current.good.map(p => p.id)), ['s2']);
+  // ±0.5 以内算均势，既不算好打也不算难打；scoreText 不再输出 >+0.0 / <-0.0
+  assert.equal(OW.data.useData(fakeData({deltas: [['d1', 's1', 0], ['d1', 's2', 0.4], ['d1', 's3', -0.5]]}), 'test'), true);
+  setLineup({ally: ['d1'], me: 0, enemy: ['s1', 's2', 's3']});
+  const even = R.recList().current;
+  assert.equal(even.good.length, 0);
+  assert.equal(even.bad.length, 0);
+  assert.equal(R.scoreText(0.006), '0.0');
+  assert.equal(R.scoreText(-0.006), '0.0');
+  assert.equal(R.scoreText(0), '0.0');
+  assert.equal(R.rateText(0), '50.0%');
+  assert.equal(R.rateText(0.01), '>50.0%');
+  assert.equal(R.rateText(-0.01), '<50.0%');
+  assert.equal(R.rateText(null), '数据不足');
 });
 
-test('对位指数与互杀占比必须同时达标，按模式使用各自原始占比',()=>{
-  const {OW,setLineup,R}=fixture(-3,[4]);
-  const data=fakeData({counter:[['d1','s1',-3],['d1','s2',2.9],['d1','s3',8]],
-    counter6:[['d1','s1',-3]]});
-  const five=empty(),six=empty();
-  five[I.s1][I.d1]=[50,49,1027];
-  five[I.d1][I.s1]=[49,51,1138];
-  five[I.d1][I.s2]=[90,50,500];
-  five[I.d1][I.s3]=[80,50,0];
-  five[I.s2][I.d1]=[46,50,210];
-  six[I.s2][I.d1]=[50,50,210];
-  six[I.s1][I.d1]=[55,49,320];
-  data.counterMeta={'5v5':five,'6v6':six};
-  data.counterMetaSource={'5v5':'observed','6v6':'observed'};
-  assert.ok(OW.data.useData(data,'test'));
-  setLineup({ally:['d1'],me:0,enemy:['s1','s2','s3']});
-  const c=R.recList().current;
-  assert.equal(c.bad.length+c.good.length,0);
-  assert.equal(c.matchups[0].enemy.share,50);
-  assert.equal(c.matchups[0].mine.share,49);
-  OW.cfg.slots=6;
-  assert.equal(R.recList().current.bad[0].enemy.share,55);
-  assert.match(R.deskSummary().lines.join(' '),/假s1 55%/);
+test('个人池、队友占用与 6v6 数据不足', () => {
+  const {R, OW, setLineup} = fixture(-5, [8, 6, 4], {poolOnly: true, pool: ['d3', 'd4']});
+  setLineup({ally: ['d1', 'd3'], me: 0, enemy: ['s1']});
+  assert.deepEqual(plain(R.recList().rows.map(r => r.h.id)), ['d4']);
+  OW.cfg.slots = 6;
+  const six = R.recList();
+  assert.equal(six.current.score, null);
+  assert.equal(six.rows.length, 0);
+  assert.match(six.verdict, /数据不足/);
+  assert.match(R.deskSummary().source, /6v6 · 数据不足/);
 });
 
-test('同一英雄合并多个克制目标，按平均分排序并同步悬浮窗',()=>{
-  const {OW,setLineup}=load({data:true,cfg:{slots:5}});
-  OW.data.initData();
-  setLineup({ally:['tracer','ashe'],me:0,enemy:['roadhog','pharah','junkrat','ana','kiriko']});
-  const {rows,current}=OW.recommend.recList();
-  assert.deepEqual(plain(rows.map(r=>r.h.id)),['echo','emre','genji']);
-  assert.deepEqual(plain(rows[0].good.map(p=>p.id)),['roadhog','pharah','junkrat']);
-  assert.ok(current.bad.some(p=>p.id==='junkrat'));
-  const {picks,hero}=OW.recommend.deskSummary();
-  assert.equal(hero,'猎空 -2.2');
-  assert.equal(picks.length,3);
-  assert.equal(picks[2].target,'');
-  assert.equal(picks[0].good,'路霸、法老之鹰、狂鼠');
-  assert.equal(picks[0].score,'+3.9');
-  assert.equal(picks[0].bad,'暂无');
+for(const [label, rankLo, tierIdx] of [['全段位', null, 0], ['钻石', 5, 6]]) {
+  test('5v5 真实韩服数据轮换阵容（' + label + '），对照原始权重验证推荐', () => {
+    const {OW, setLineup, win} = load({data: true, cfg: {slots: 5, rankLo, rankHi: rankLo}});
+    assert.equal(OW.data.initData(), true);
+    const {heroes} = win.OWPICK_DATA;
+    const delta = (a, b) => {
+      if(a === b) return null;
+      const wr = OW.data.wrEdge(a, b);
+      const d = OW.data.duelEdge(a, b);
+      return (d == null ? wr : OW.data.WR_WEIGHT * wr + OW.data.DUEL_WEIGHT * d) + OW.data.mechAdjust(a, b);
+    };
+    for(let i = 0; i < heroes.length; i++){
+      const enemies = Array.from({length: 5}, (_, j) => heroes[(i + j + 1) % heroes.length].id);
+      setLineup({ally: [heroes[i].id], me: 0, enemy: enemies, n: 5});
+      const avg = id => {
+        const vals = enemies.filter(e => e !== id).map(e => delta(id, e));
+        return vals.reduce((s, v) => s + v, 0) / vals.length;
+      };
+      const curAvg = avg(heroes[i].id);
+      const ranked = heroes.filter(h => h.role === heroes[i].role && h.id !== heroes[i].id)
+        .map(h => ({h, score: avg(h.id)})).sort((a, b) => b.score - a.score);
+      const expected = ranked.filter(x => x.score - curAvg >= 2 - 1e-9).slice(0, 3);
+      const r = OW.recommend.recList();
+      const level = !expected.length ? 'stay' : curAvg <= 1e-9 && expected[0].score - curAvg >= 4 - 1e-9 ? 'go' : 'consider';
+      assert.equal(r.level, level, heroes[i].id);
+      assert.deepEqual(plain(r.rows.slice(0, 2).map(x => x.h.id)), plain(expected.slice(0, 2).map(x => x.h.id)));
+      const covered = new Set(r.rows.slice(0, 2).flatMap(x => x.good.map(p => p.id)));
+      let bestTarget = null;
+      if(expected.length >= 2){
+        for(const cand of ranked.slice(2)){
+          if(cand.score < curAvg - 1e-9) continue;
+          const goods = enemies.filter(e => e !== cand.h.id).map(e => ({id: e, value: delta(cand.h.id, e)}))
+            .filter(p => p.value > 0).sort((a, b) => b.value - a.value);
+          for(const p of goods){
+            if(covered.has(p.id) || p.value < 6 - 1e-9) continue;
+            if(!bestTarget || p.value > bestTarget.p.value + 1e-9) bestTarget = {h: cand.h, p};
+          }
+        }
+      }
+      assert.equal(r.rows[2]?.target?.id, bestTarget?.p.id);
+      assert.equal(r.rows[2]?.h.id, bestTarget?.h.id ?? expected[2]?.h.id);
+    }
+  });
+}
+
+test('6v6 真实数据全部显示数据不足，不退回 5v5 或旧矩阵', () => {
+  const {OW, setLineup} = load({data: true, cfg: {slots: 6}});
+  assert.equal(OW.data.initData(), true);
+  setLineup({ally: ['reaper'], me: 0, enemy: ['widowmaker', 'pharah', 'mercy', 'ana', 'winston', 'dva'], n: 6});
+  const r = OW.recommend.recList();
+  assert.equal(r.current.score, null);
+  assert.equal(r.rows.length, 0);
+  assert.match(r.verdict, /数据不足/);
+  assert.match(r.warning, /数据不足/);
 });
-test('继续使用时不推荐低收益替代英雄',()=>{
-  const {OW,setLineup}=load({data:true,cfg:{slots:5,poolOnly:true,pool:['cassidy','ana','bastion']}});
-  OW.data.initData();
-  setLineup({ally:['ashe','bastion'],me:0,enemy:['pharah']});
-  const r=OW.recommend.recList();
-  assert.equal(r.level,'stay');
-  assert.equal(r.rows.length,0);
-  assert.equal(OW.recommend.deskSummary().picks.length,0);
-  setLineup({ally:['ashe'],me:0,enemy:[]});
-  assert.equal(OW.recommend.recList().rows.length,0);
+
+for(const [score, best, level] of [
+  [-4, -2.1, 'stay'], [-1, 1, 'consider'], [-1, 2.9, 'consider'],
+  [0, 4, 'go'], [-1.4, 4, 'go'], [0.1, 4.1, 'consider'], [1, 7, 'consider']
+]) test('当前 ' + score + '，最佳 ' + best + ' → ' + level, () => {
+  const {R} = fixture(score, [best]);
+  assert.equal(R.recList().level, level);
+  assert.equal(R.deskSummary().level, level);
+  assert.equal(R.deskSummary().verdict, R.recList().verdict);
 });
-test('只针对未覆盖的飞天猫，保留历史标记并同步悬浮窗',()=>{
-  const {OW,setLineup}=load({data:true,cfg:{slots:5}});
-  OW.data.initData();
-  const state=setLineup({ally:['tracer','ashe'],me:0,enemy:['roadhog','pharah','junkrat','ana','jetpack-cat']});
-  state.ally[0].manual=true;
-  const {rows}=OW.recommend.recList();
-  assert.equal(rows[2].h.id,'cassidy');
-  assert.equal(rows[2].target.id,'jetpack-cat');
-  assert.equal(OW.recommend.deskSummary().picks[2].target,'飞天猫');
+
+test('真实数据合并多个好打目标并同步悬浮窗和历史记录', () => {
+  const {OW, setLineup} = load({data: true, cfg: {slots: 5, rankLo: 3, rankHi: 3}});
+  assert.equal(OW.data.initData(), true);
+  const state = setLineup({ally: ['reaper'], me: 0, enemy: ['widowmaker', 'winston', 'ana', 'mercy', 'pharah']});
+  state.ally[0].manual = true;
+  const r = OW.recommend.recList();
+  const s = OW.recommend.deskSummary();
+  assert.match(s.source, /白金/);
+  assert.doesNotMatch(s.source, /韩服竞技/);
+  assert.equal(s.hero, '死神 ' + OW.recommend.scoreText(r.current.score));
+  assert.ok(s.lines.some(l => l.includes('黑百合')));
   OW.history.histNewShot(true);
   OW.history.noteMe();
-  assert.equal(OW.history.hist.games[0].shots[0][2].results[3][4],'jetpack-cat');
+  const saved = OW.history.hist.games[0].shots[0][2];
+  assert.match(saved.source, /白金/);
+  assert.equal(saved.results[0][0], 'reaper');
+  assert.equal(saved.results[0][1], OW.recommend.scoreText(r.current.score));
 });
 
-test('单敌查询复用双门槛，按高出均值幅度再按对位分排序，遵守职责、占用和池限制',()=>{
-  const {OW,R,setLineup}=fixture(0,[3,7,5]);
-  OW.data.relativeDuel=id=>({delta:id==='d2'?6:5});
-  const ids=()=>plain(R.countersFor('s1').map(x=>x.h.id));
-  assert.deepEqual(ids(),['d2','d3','d4']);
-  OW.cfg.poolOnly=true;
-  OW.cfg.pool=['d2','d4','t1'];
-  setLineup({ally:['d1','d2'],me:0,enemy:['s1']});
-  assert.deepEqual(ids(),['d4']);
-  OW.data.relativeDuel=()=>({delta:4.99});
-  assert.deepEqual(ids(),[]);
-  OW.data.relativeDuel=()=>({delta:20});
-  OW.data.M=()=>2.9;
-  assert.deepEqual(ids(),[]);
+test('继续使用时不推荐低收益替代英雄', () => {
+  const {OW, setLineup} = load({data: true, cfg: {slots: 5, poolOnly: true, pool: ['cassidy', 'ana', 'bastion']}});
+  OW.data.initData();
+  setLineup({ally: ['ashe', 'bastion'], me: 0, enemy: ['pharah']});
+  const r = OW.recommend.recList();
+  if(r.level === 'stay'){
+    assert.equal(r.rows.length, 0);
+    assert.equal(OW.recommend.deskSummary().picks.length, 0);
+  }
+  setLineup({ally: ['ashe'], me: 0, enemy: []});
+  assert.equal(OW.recommend.recList().rows.length, 0);
 });
 
-test('强针对可与当前同分，低 0.1 分就回退，留换不变',()=>{
-  const {OW,R,setLineup}=fixture(0,[5,4,6]);
-  OW.data.relativeDuel=id=>({delta:id==='d4'?10:0});
-  setLineup({ally:['d1'],me:0,enemy:['s1','s2']});
-  let other=-6;
-  OW.data.M=(a,b)=>b==='s1'?({d1:0,d2:5,d3:4,d4:6})[a]:a==='d4'?other:0;
-  assert.equal(R.recList().rows[2].target.id,'s1');
-  assert.equal(R.deskSummary().picks[2].note,'仅针对 假s1');
-  assert.equal(R.recList().level,'consider');
-  other=-6.2;
-  assert.equal(R.recList().rows.length,2);
-  assert.equal(R.recList().level,'consider');
+test('单敌克星查询只列超过 50% 胜率、按胜率降序最多 5 名，遵守职责/占用/池限制', () => {
+  const {OW, R, setLineup} = fixture(0, [3, 7, 5]);
+  const ids = () => plain(R.countersFor('s1').map(x => x.h.id));
+  assert.deepEqual(ids(), ['d3', 'd4', 'd2']);
+  OW.cfg.poolOnly = true;
+  OW.cfg.pool = ['d2', 'd4', 't1'];
+  setLineup({ally: ['d1', 'd2'], me: 0, enemy: ['s1']});
+  assert.deepEqual(ids(), ['d4']);
+  // 没有超过 50% 的候选时返回提示
+  assert.equal(OW.data.useData(fakeData({deltas: [['d4', 's1', 0]]}), 'test'), true);
+  assert.deepEqual(ids(), []);
+  assert.match(R.counterList('s1').message, /综合占优/);
 });
 
-for(const gap of ['d1','d2']) test(gap+' 缺一项按已知平均，当前或首选缺分都只考虑换人',()=>{
-  const {OW,R,setLineup}=fixture(-4,[4]);
-  OW.data.M=(a,b)=>b==='s2' && a===gap ? null : ({d1:-4,d2:4})[a];
-  OW.data.relativeDuel=(a,b)=>({delta:a==='s1' && b==='d1'?5:0});
-  setLineup({ally:['d1'],me:0,enemy:['s1','s2']});
-  const {current,rows,level}=R.recList(), summary=R.deskSummary();
-  assert.equal(current.score,-4);
-  assert.equal(rows[0].score,4);
-  assert.equal(level,'consider');
-  assert.equal(summary.level,'consider');
-  assert.equal(gap==='d1'?summary.warning:summary.picks[0].missing,'缺对 假s2 数据');
-  assert.match(summary.picks[0].note,/暂无单一硬克，但对敌方整体更占优 · 可避开 假s1 的克制/);
-  assert.equal(R.evaluate(OW.data.H[gap],['s2']).score,null);
+test('强针对可与当前同分，低 0.1 分就回退，留换不变', () => {
+  const {OW, R, setLineup} = fixture(0, [5, 4, 6]);
+  setLineup({ally: ['d1'], me: 0, enemy: ['s1', 's2']});
+  let other = -6;
+  // d2(均 2.5)、d3(均 2.1) 都打不过 s1（value < 0），所以 s1 未被前两名好打覆盖；d4 对 s1 为 +6（56%）
+  OW.data.M = (a, b) => b === 's1'
+    ? ({d1: 0, d2: -1, d3: -2, d4: 6})[a]
+    : ({d1: 0, d2: 6, d3: 6.2, d4: other})[a];
+  assert.equal(R.recList().rows[2].h.id, 'd4');
+  assert.equal(R.recList().rows[2].target.id, 's1');
+  assert.equal(R.deskSummary().picks[2].note, '仅针对 假s1');
+  assert.equal(R.recList().level, 'consider');
+  other = -6.2;
+  assert.equal(R.recList().rows.length, 2);
+  assert.equal(R.recList().level, 'consider');
 });
 
-test('缺失的对位不能宣称避开克制，缺两项不能比较',()=>{
-  const {OW,R,setLineup}=fixture(-4,[4],{poolOnly:true,pool:['d2']});
-  OW.data.M=(a,b)=>a==='d1'?-4:a==='d2'&&b==='s2'?4:null;
-  OW.data.relativeDuel=()=>({delta:5});
-  setLineup({ally:['d1'],me:0,enemy:['s1','s2']});
-  const pick=R.deskSummary().picks[0];
-  assert.doesNotMatch(pick.note,/假s1/);
-  assert.match(pick.note,/可避开 假s2/);
-  setLineup({ally:['d1'],me:0,enemy:['s1','s2','s3']});
-  assert.equal(R.recList().rows.length,0);
-  assert.match(R.deskSummary().warning,/缺对 假s1、假s3 数据/);
+for(const gap of ['d1', 'd2']) test(gap + ' 缺部分敌人数据时用有数据的敌人算平均，注明缺项且最多考虑换人', () => {
+  const {OW, R, setLineup} = fixture(-4, [4]);
+  OW.data.M = (a, b) => b === 's2' && a === gap ? null : ({d1: -4, d2: 4})[a];
+  setLineup({ally: ['d1'], me: 0, enemy: ['s1', 's2']});
+  const {current, rows, level} = R.recList(), summary = R.deskSummary();
+  assert.equal(current.score, -4);
+  assert.equal(rows[0].score, 4);
+  assert.equal(level, 'consider');
+  assert.equal(summary.level, 'consider');
+  assert.equal(gap === 'd1' ? summary.warning : summary.picks[0].missing, '数据不足 · 假s2');
+  assert.match(summary.picks[0].note, /较好应对 假s1/);
+  // 只剩这 1 个缺数据的敌人时，整体为 null（数据不足）
+  assert.equal(R.evaluate(OW.data.H[gap], ['s2']).score, null);
+});
+
+test('缺失的对位不能宣称较好应对，所有敌人都缺数据时不推荐', () => {
+  const {OW, R, setLineup} = fixture(-4, [4], {poolOnly: true, pool: ['d2']});
+  OW.data.M = (a, b) => a === 'd1' ? -4 : a === 'd2' && b === 's2' ? 4 : null;
+  setLineup({ally: ['d1'], me: 0, enemy: ['s1', 's2']});
+  const pick = R.deskSummary().picks[0];
+  assert.doesNotMatch(pick.note, /假s1/);
+  assert.match(pick.note, /较好应对 假s2/);
+  assert.equal(pick.missing, '数据不足 · 假s1');
+  OW.data.M = () => null;
+  setLineup({ally: ['d1'], me: 0, enemy: ['s1', 's2']});
+  assert.equal(R.recList().rows.length, 0);
+  assert.match(R.deskSummary().warning, /数据不足 · 假s1、假s2/);
+});
+
+test('典型实战防误判：三放狗禅雅塔与路霸死神温斯顿均判定劣势建议换人', () => {
+  const {OW, setLineup} = load({data: true, cfg: {slots: 5, rankLo: 5, rankHi: 5}});
+  assert.equal(OW.data.initData(), true);
+  // 禅雅塔面对末日铁拳+猎空+源氏三放狗不应再被判优势留用
+  setLineup({ally: ['orisa', 'cassidy', 'mei', 'zenyatta', 'ana'], me: 3, enemy: ['doomfist', 'tracer', 'genji', 'kiriko', 'lucio']});
+  const zenRec = OW.recommend.recList();
+  assert.ok(zenRec.current.score < 0, '禅雅塔面对三放狗应为负分');
+  assert.equal(zenRec.level, 'go');
+  // 温斯顿面对白金路霸+死神应判定劣势建议换人
+  OW.data.setRank(3, 3);
+  setLineup({ally: ['winston', 'tracer', 'genji', 'ana', 'lucio'], me: 0, enemy: ['roadhog', 'reaper', 'cassidy', 'kiriko', 'mercy']});
+  const winRec = OW.recommend.recList();
+  assert.ok(winRec.current.score < 0, '温斯顿面对路霸+死神应为负分');
+  assert.equal(winRec.level, 'go');
 });

@@ -3,113 +3,72 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark">
-<title>OWPick 3.0.0-alpha.1 阵容克制</title>
+<meta name="color-scheme" content="light">
+<title>OWPick 3.0.0 阵容克制</title>
 <link rel="stylesheet" href="../ui/theme.css">
 <style>
-/* ---------- 桌面版主界面布局：左边导航 + 右边内容 ---------- */
+/* ---------- 桌面版 · OW1 顶部极简导航 + 三栏对阵舞台 ---------- */
 html,body{height:100%}
-body{display:flex;overflow:hidden}
-nav{flex:none;width:200px;display:flex;flex-direction:column;gap:4px;padding:16px 12px;background:linear-gradient(180deg,rgba(6,14,28,.96),rgba(16,32,56,.9));border-right:2px solid var(--accent)}
-nav h1{font:italic 800 30px/1 var(--fh);margin:4px 8px 4px;letter-spacing:1px;text-shadow:0 2px 0 rgba(0,0,0,.4)}
+body{display:flex;flex-direction:column;overflow:hidden}
+nav{flex:none;display:flex;align-items:center;gap:6px;padding:10px 22px;background:rgba(255,255,255,.92);backdrop-filter:blur(14px);
+  border-bottom:2px solid var(--accent);box-shadow:0 2px 14px rgba(24,40,68,.06);z-index:6}
+nav .brand{display:flex;align-items:baseline;gap:8px;margin-right:14px}
+nav h1{font:italic 800 26px/1 var(--fh);margin:0;letter-spacing:.8px;color:var(--text)}
 nav h1 span{color:var(--accent)}
-nav .ver{margin:0 8px 14px;font-size:11px;color:var(--muted)}
-nav .upd{display:block;cursor:pointer;margin:-6px 8px 14px;padding:7px 9px;border-radius:4px;background:rgba(249,158,26,.18);border:1px solid rgba(249,158,26,.55);color:var(--accent);font-size:12px;font-weight:700;text-decoration:none;line-height:1.4}
-nav .upd:hover{background:rgba(249,158,26,.3)}
-nav .upd small{display:block;font-weight:400;color:var(--muted)}
+nav .ver{font:600 11px/1 var(--fh);color:var(--muted)}
+nav .upd{display:inline-flex;align-items:center;gap:6px;cursor:pointer;padding:5px 10px;border-radius:3px;background:var(--warn-bg);border:1px solid rgba(250,156,30,.5);color:var(--warn);font-size:12px;font-weight:700;text-decoration:none}
+nav .upd:hover{background:rgba(250,156,30,.24)}
+nav .upd small{font-weight:400;color:var(--muted)}
 nav .upd[hidden]{display:none}
-nav button,nav a#btnFeedback{display:flex;align-items:center;gap:10px;text-align:left;width:100%;padding:10px 16px;font-size:15px;background:transparent;clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%)}
-nav button .ic,nav a#btnFeedback .ic{width:18px;text-align:center;font-style:normal;opacity:.8}
-nav a#btnFeedback{box-sizing:border-box;color:inherit;text-decoration:none}
-nav button.on{background:var(--accent);color:#1a1205;font-weight:800}
-nav button .cnt{margin-left:auto;font:italic 700 12px var(--fh);opacity:.75}
+nav button,nav a.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:7px 12px;font-size:14px;background:transparent;color:var(--text);border-radius:3px;white-space:nowrap}
+nav button:hover,nav a.btn:hover{background:var(--accent);color:#1b1306}
+nav .ic{display:none}
+nav button.on{background:var(--accent);color:#1b1306;font-weight:700}
+nav button .cnt{font:700 11px var(--fh);opacity:.72;background:rgba(28,45,71,.09);padding:1px 5px;border-radius:2px}
+nav button .cnt:empty{display:none}
 nav .grow{flex:1}
-nav .keyhint{margin:0 6px;padding:10px;font-size:12px;color:var(--muted);background:rgba(0,0,0,.25);border-left:3px solid var(--accent)}
-nav .keyhint b{color:var(--text)}
-nav .status{margin:8px 6px 0;font-size:11px;color:var(--muted);line-height:1.5}
-main{flex:1;min-width:0;overflow:auto;padding:20px 22px}
-.page{display:none;max-width:1500px;margin:0 auto}
+nav .status{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--muted)}
+main{flex:1;min-width:0;overflow:auto;padding:18px 24px 28px}
+.page{display:none;max-width:1420px;margin:0 auto}
 .page.on{display:block}
 .phead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 16px}
-.phead h2{font:italic 800 26px/1 var(--fh);margin:0;letter-spacing:.5px}
+.phead h2{font:italic 800 24px/1 var(--fh);margin:0;letter-spacing:.4px}
 .phead .sub{color:var(--muted);font-size:13px}
-/* 本局 */
-/* 首屏只保留阵容、换人结论与前三推荐；截图和分析按需展开 */
-.cols{display:grid;grid-template-columns:minmax(300px,.87fr) minmax(0,1.13fr);gap:16px;align-items:start}
-.cols>div{min-width:0}
-#page-game .card{padding:12px 14px;margin-bottom:11px}
-#page-game .card h2{font-size:17px;margin:0 0 8px}
-#page-game .slots{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-#page-game .slot{padding:6px 4px 4px;gap:3px;min-width:0}
-#page-game .slot .thumb{width:46px;height:46px;font-size:17px}
-#page-game .slot .pick{padding:3px 4px;font-size:13px;min-height:26px}
-#page-game .slot .conf{font-size:10px;min-height:0;line-height:1.25;overflow-wrap:anywhere}
-#page-game .slot .conf:empty{display:none}
-#page-game .slot .me{right:5px;top:3px;width:20px;height:19px;line-height:19px}
-#page-game .slot .info{left:3px;top:3px;width:19px;height:19px;line-height:19px}
-#page-game .slot .pick.empty{color:var(--muted)}
-#page-game .tools{margin:0 0 10px;gap:6px}
-#page-game .tools button{padding:6px 10px;font-size:12px}
-#page-game details.fold{border-top:1px solid var(--line);margin:8px 0 0;padding-top:8px}
-#page-game details.fold>summary{cursor:pointer;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-weight:700;color:var(--muted);list-style:none}
-#page-game details.fold>summary::-webkit-details-marker{display:none}
-#page-game details.fold>summary::before{content:"▸";color:var(--accent)}
-#page-game details.fold[open]>summary::before{content:"▾"}
-#page-game details.fold>div{margin-top:8px}
-#page-game #shotCard,#page-game #matchCard,#page-game #ansCard{background:transparent;border:1px solid var(--line);clip-path:none;border-radius:3px;padding:10px 12px;margin:0 0 8px;backdrop-filter:none}
-#shotCard .shot{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap}
-#shotCard .shot[hidden],#shotEmpty[hidden],#swapCard[hidden],#recDetails[hidden]{display:none}
-#thumb{display:block;max-width:100%;width:100%;cursor:zoom-in;box-shadow:0 0 0 1px var(--line);background:#000}
-#thumb.big{position:fixed;inset:20px;width:auto;max-width:calc(100vw - 40px);max-height:calc(100vh - 40px);margin:auto;z-index:30;cursor:zoom-out;box-shadow:0 0 0 9999px rgba(2,6,14,.8)}
-#shotInfo{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
-#shotInfo .when{font:italic 700 14px var(--fh)}
+/* 截图折叠区 */
+#shotCard{margin:12px auto 0;max-width:780px;background:rgba(255,255,255,.82);border:1px solid var(--line);border-radius:4px;padding:8px 14px}
+#shotCard>summary{cursor:pointer;display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px;color:var(--muted);list-style:none}
+#shotCard>summary::-webkit-details-marker{display:none}
+#shotCard>summary::before{content:"▸";color:var(--accent)}
+#shotCard[open]>summary::before{content:"▾"}
+#shotCard>div{margin-top:10px}
+#shotCard .shot{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
+#shotCard .shot[hidden],#shotEmpty[hidden]{display:none}
+#thumb{display:block;max-width:360px;width:100%;cursor:zoom-in;border-radius:3px;box-shadow:0 0 0 1px var(--line);background:#0f172a}
+#thumb.big{position:fixed;inset:20px;width:auto;max-width:calc(100vw - 40px);max-height:calc(100vh - 40px);margin:auto;z-index:30;cursor:zoom-out;box-shadow:0 0 0 9999px rgba(15,23,42,.72)}
+#shotInfo{flex:1;min-width:180px;display:flex;flex-direction:column;gap:6px}
+#shotInfo .when{font:700 13px var(--fh)}
 #shotEmpty{color:var(--muted);font-size:12px;padding:4px 0}
-#matchHeadline{margin-left:auto;font-weight:400;font-size:12px}
-#page-game #matchCard .mhead{font-size:14px}
-#recList .quick-row{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:11px 4px;border-bottom:1px solid var(--line)}
-#recList .quick-row:last-child{border-bottom:0}
-#recList .quick-row:first-child{background:linear-gradient(90deg,rgba(249,158,26,.14),transparent 75%)}
-#recList .quick-row:first-child .rank{color:var(--accent)}
-#recList .quick-row .rank{font-size:22px}
-#recList .quick-reason{grid-column:2/4;line-height:1.45;font-size:12px;overflow-wrap:anywhere}
-#recList .quick-group{font-size:12px;color:var(--warn);padding:5px 0}
-#recList .quick-empty{padding:14px 4px;color:var(--muted)}
-#swapCard .verdict{margin:0}
-#swapCard #swapWarnings{margin-top:6px}
-#gameCaptureHint{margin:0 0 8px;color:var(--muted);font-size:12px}
-#page-game #recCard{border-top-width:3px}
-#page-game #recCard .rectools{margin-bottom:6px}
-#page-game #recCard #recSub{font-size:12px;color:var(--muted);margin:4px 0 8px;line-height:1.45}
-#page-game #footNote{font-size:11px;margin-top:8px}
-.rectools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
-details.prefs{margin:0 0 10px;border:1px solid var(--line);background:rgba(0,0,0,.18)}
-details.prefs>summary{cursor:pointer;padding:7px 12px;font:italic 700 14px var(--fh);list-style:none;display:flex;align-items:center;gap:8px}
-details.prefs>summary::-webkit-details-marker{display:none}
-details.prefs>summary::before{content:"▸";color:var(--accent);transition:transform .15s}
-details.prefs[open]>summary::before{transform:rotate(90deg)}
-details.prefs>summary .small{font:400 12px system-ui,"Microsoft YaHei",sans-serif}
-.prefgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:4px 14px;padding:4px 12px 12px}
+.keyhint{text-align:center;font-size:12px;color:var(--muted);margin:12px 0 4px}
+.keyhint b{color:var(--text)}
+#footNote{text-align:center;font-size:11px;margin:4px 0 0}
+/* 英雄池 / 对局记录 */
+.prefgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:4px 14px;padding:4px 0 6px}
 label.pref{display:flex;gap:8px;align-items:flex-start;padding:5px 0;cursor:pointer}
 label.pref input{margin-top:4px;flex:none}
 label.pref b{display:block;font-weight:600}
 label.pref .small{display:block;line-height:1.4}
-#recCard{border-top-width:3px}
-#mapHint{margin:-2px 0 8px}
-.tools{display:flex;flex-wrap:wrap;gap:8px;margin:-6px 0 18px}
-.tools button{font-size:13px;padding:6px 14px}
-/* 英雄池 / 对局记录 */
-.match-moment{padding:12px;border-left:3px solid var(--accent);background:rgba(0,0,0,.15);line-height:1.8}
+.match-moment{padding:12px 14px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:4px;background:#f8fafc;line-height:1.75}
 .match-moment+.match-moment{margin-top:12px}
-.match-moment>b{color:var(--accent)}
+.match-moment>b{color:var(--accent2)}
 .match-moment table{width:100%;table-layout:fixed;border-collapse:collapse;margin-top:6px}
-.match-moment table th:nth-child(2){width:14%}
+.match-moment table th:nth-child(2){width:16%}
 #poolGrid .pgrid{grid-template-columns:repeat(auto-fill,minmax(118px,1fr))}
 #poolGrid .pgrid button{padding:7px 10px;font-size:14px}
 table.games{width:100%;border-collapse:collapse}
 table.games th,table.games td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
-table.games th{font:italic 700 13px var(--fh);color:var(--muted);letter-spacing:.3px}
-table.games tr:hover td{background:rgba(255,255,255,.03)}
-table.games .chip{display:inline-block;margin:1px 2px}
+table.games th{font:700 13px var(--fh);color:var(--muted);letter-spacing:.2px}
+table.games tr:hover td{background:#f7f9fc}
+table.games .chip{display:inline-flex;margin:1px 2px}
 table.games button{font-size:12px;padding:4px 12px}
 /* 设置 */
 .sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:0 18px;align-items:start}
@@ -119,10 +78,10 @@ table.games button{font-size:12px;padding:4px 12px}
 .set>.lbl small{display:block;font-weight:400;color:var(--muted);font-size:12px}
 .set .ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .set .ctl button{font-size:13px;padding:6px 14px}
-#lnkUpd{color:var(--accent);font-weight:700;font-size:13px}
+#lnkUpd{color:var(--accent2);font-weight:700;font-size:13px}
 #lnkUpd[hidden],#btnInstallUpd[hidden],#btnCheckUpd[hidden]{display:none}
 .set input[type=range]{width:180px}
-.set .val{font:italic 700 13px var(--fh);min-width:44px}
+.set .val{font:700 13px var(--fh);min-width:44px}
 .set input[type=url]{flex:1;min-width:200px}
 .note{font-size:12px;color:var(--muted)}
 .note.warn{color:var(--warn)}
@@ -130,15 +89,15 @@ table.games button{font-size:12px;padding:4px 12px}
 .help ol,.help ul{margin:6px 0;padding-left:22px}
 .help li{margin:6px 0}
 .help p{margin:6px 0}
-@media (max-width:1000px){nav{width:170px}main{padding:14px}.cols{grid-template-columns:minmax(260px,.9fr) minmax(0,1.1fr);gap:10px}}
-@media (max-width:850px){.cols{grid-template-columns:1fr}}
+@media (max-width:1050px){nav{padding:8px 14px;flex-wrap:wrap}nav .status{display:none}main{padding:14px 16px}}
 </style>
 </head>
 <body>
 <nav>
-  <h1>OW<span>Pick</span> <small style="font-size:12px;font-weight:500;letter-spacing:0">v3.0.0-alpha.1</small></h1>
-  <div class="ver" id="ver">桌面版</div>
-  <a class="upd" id="navUpd" target="_blank" rel="noopener" hidden></a>
+  <div class="brand">
+    <h1>OW<span>Pick</span></h1>
+    <span class="ver" id="ver">桌面版 v3.0.0</span>
+  </div>
   <button data-page="game" class="on"><i class="ic">◆</i>本局</button>
   <button data-page="pool"><i class="ic">★</i>我的<span class="cnt" id="navPool"></span></button>
   <button data-page="history"><i class="ic">≡</i>对局记录<span class="cnt" id="navHist"></span></button>
@@ -147,50 +106,28 @@ table.games button{font-size:12px;padding:4px 12px}
   <a class="btn" id="btnFeedback" href="https://github.com/MiraiQWQ/OWPick/issues" target="_blank" rel="noopener noreferrer" title="打开 GitHub Issues（发帖需登录，内容公开）"><i class="ic">✉</i>意见反馈</a>
   <button data-page="help"><i class="ic">?</i>帮助</button>
   <span class="grow"></span>
-  <div class="keyhint">游戏里按住 <b>Tab</b> 再按 <b id="navKey">I</b>：截图识别，推荐显示在游戏画面上。<span id="navToggle"></span></div>
-  <div class="status"><span id="dataBadge">数据加载中…</span><br><span id="tplBadge"></span></div>
+  <a class="upd" id="navUpd" target="_blank" rel="noopener" hidden></a>
+  <div class="status"><span class="badge" id="dataBadge">数据加载中…</span><span id="tplBadge" hidden></span></div>
 </nav>
 
 <main>
-  <!-- 本局 -->
+  <!-- 本局：OW1 左我方 · 中对位推荐 · 右敌方 -->
   <section class="page on" id="page-game">
-    <div class="game-toolbar desktop-game-toolbar" aria-label="本局设置"><div class="seg" id="modeSeg" title="一般会从截图自动判断"><button data-n="5">5v5</button><button data-n="6">6v6</button></div><span id="rankBox"></span><button id="btnMap" title="地图认错或没认出来时手动选">地图：未选</button></div>
-    <div class="cols">
-      <div class="lineup-col">
-        <section class="card team-enemy">
-          <h2>敌方阵容 <span class="sub" id="enemyNeed"></span></h2>
-          <div class="slots" id="enemySlots"></div>
-        <dialog id="counterDialog" aria-labelledby="counterTitle">
-          <form method="dialog"><button>关闭 Esc</button></form>
-          <h3 id="counterTitle"></h3>
-          <div id="counterResults"></div>
-        </dialog>
-        </section>
-        <section class="card team-ally">
+    <div class="game-toolbar desktop-game-toolbar" aria-label="本局设置"><div class="seg" id="modeSeg" title="一般会从截图自动判断"><button data-n="5">5v5</button><button data-n="6">6v6</button></div><span id="rankBox"></span><button id="btnMap" title="地图认错或没认出来时手动选">地图：未选</button><span class="spacer"></span><button id="btnCapture" class="primary" title="截鼠标所在的屏幕">截图识别</button><button id="btnPaste" title="从剪贴板粘贴记分板截图（Ctrl+V）" aria-label="粘贴截图">粘贴</button></div>
+
+    <div class="arena">
+      <div class="arena-col">
+        <section class="team-pane team-ally" id="allyCard">
           <h2>我方阵容 <span class="sub" id="allyNeed"></span></h2>
           <div class="slots" id="allySlots"></div>
         </section>
-        <p id="gameCaptureHint">游戏中打开记分板，按 <kbd id="emptyKey">I</kbd> 识别阵容；也可粘贴截图或手动选择英雄。</p>
-        <div class="tools">
-          <button id="btnCapture" class="primary" title="截鼠标所在的屏幕">截图识别</button>
-          <button id="btnPaste" title="从剪贴板粘贴记分板截图（Ctrl+V）" aria-label="粘贴截图">粘贴</button>
-          <button id="btnRerun">重新识别</button>
-          <button id="btnSwap" title="识别时我方和敌方弄反了，就点这个">交换阵容</button>
-          <button id="btnClear" class="danger">清空</button>
-        </div>
-        <details class="fold" id="shotCard">
-          <summary>最近截图 <span class="small muted" id="shotSub">暂无截图</span></summary>
-          <div id="shotEmpty">还没有截图。游戏要用「无边框窗口」模式，独占全屏时悬浮窗盖不到游戏上。</div>
-          <div class="shot" id="shotBox" hidden>
-            <canvas id="thumb" title="点击放大 / 缩小"></canvas>
-            <div id="shotInfo"><div class="when" id="shotWhen"></div><div class="small muted" id="shotNote"></div><div class="row"><button id="btnPreview" title="把这次推荐再显示到悬浮窗">再看悬浮窗</button></div></div>
-          </div>
-        </details>
       </div>
-      <div class="recommend-col">
-        <section class="card" id="recCard">
-          <h2>英雄对位 <span class="sub" id="recCount"></span></h2>
-          <div class="rectools">
+
+      <div class="arena-col arena-center">
+        <section class="stage-card" id="recCard">
+          <div class="stage-head">
+            <h2>英雄对位 <span class="sub" id="recCount"></span></h2>
+            <span class="spacer"></span>
             <div class="seg" id="roleSeg">
               <button data-role="all">全部</button><button data-role="tank">坦克</button><button data-role="damage">输出</button><button data-role="support">支援</button>
             </div>
@@ -199,7 +136,36 @@ table.games button{font-size:12px;padding:4px 12px}
           <div id="recList"></div>
         </section>
       </div>
+
+      <div class="arena-col">
+        <section class="team-pane team-enemy" id="enemyCard">
+          <h2>敌方阵容 <span class="sub" id="enemyNeed"></span></h2>
+          <div class="slots" id="enemySlots"></div>
+          <dialog id="counterDialog" aria-labelledby="counterTitle">
+            <form method="dialog"><button>关闭 Esc</button></form>
+            <h3 id="counterTitle"></h3>
+            <div id="counterResults"></div>
+          </dialog>
+        </section>
+      </div>
     </div>
+
+    <div class="arena-foot">
+      <button id="btnRerun">重新识别</button>
+      <button id="btnSwap" title="识别时我方和敌方弄反了，就点这个">交换阵容</button>
+      <button id="btnClear" class="danger">清空</button>
+    </div>
+
+    <details class="fold" id="shotCard">
+      <summary>最近截图 <span class="small muted" id="shotSub">暂无截图</span></summary>
+      <div id="shotEmpty">还没有截图。游戏要用「无边框窗口」模式，独占全屏时悬浮窗盖不到游戏上。</div>
+      <div class="shot" id="shotBox" hidden>
+        <canvas id="thumb" title="点击放大 / 缩小"></canvas>
+        <div id="shotInfo"><div class="when" id="shotWhen"></div><div class="small muted" id="shotNote"></div><div class="row"><button id="btnPreview" title="把这次推荐再显示到悬浮窗">再看悬浮窗</button></div></div>
+      </div>
+    </details>
+
+    <div class="keyhint">游戏里按住 <b>Tab</b> 再按 <b id="navKey">I</b> 截图识别（<kbd id="emptyKey">I</kbd>）<span id="navToggle"></span></div>
     <p class="small muted" id="footNote"></p>
   </section>
 
@@ -280,7 +246,7 @@ table.games button{font-size:12px;padding:4px 12px}
         <div class="set"><div class="lbl">版本<small>每次打开和之后每小时自动检查，有新版只提示，点「下载并更新」才下载</small></div><div class="ctl"><span class="note" id="verInfo"></span><button id="btnInstallUpd" class="primary" hidden>下载并更新</button><button id="btnCheckUpd">检查更新</button><a id="lnkUpd" target="_blank" rel="noopener" hidden>打开下载页 →</a></div></div>
         <div class="set"><div class="lbl">开机自动启动<small>开机后 OWPick 本体就在托盘待命（默认关闭）</small></div><div class="ctl"><label><input type="checkbox" id="setAutoStart"> 开机自动启动</label></div></div>
         <div class="set"><div class="lbl">开游戏自动启动<small>登录 Windows 后仅运行轻量检测器，打开守望先锋时启动 OWPick（默认开启）</small></div><div class="ctl"><label><input type="checkbox" id="setGameStart"> 开启</label><span id="gameStartStatus" class="note"></span></div></div>
-        <div class="set"><div class="lbl">克制数据</div><div class="ctl"><span class="note" id="dataInfo" style="flex-basis:100%"></span><input type="url" id="dataUrl" placeholder="https://…/data.json"><button id="btnFetchData">立即更新</button><span class="note" id="dataStatus"></span></div></div>
+        <div class="set"><div class="lbl">英雄与对阵数据</div><div class="ctl"><span class="note" id="dataInfo" style="flex-basis:100%"></span><input type="url" id="dataUrl" placeholder="https://…/data.json"><button id="btnFetchData">立即更新</button><span class="note" id="dataStatus"></span></div></div>
         <div class="set"><div class="lbl">新英雄名单</div><div class="ctl"><label><input type="checkbox" id="autoRoster"> 联网检查新英雄（OverFast API）</label></div></div>
       </section>
     </div>
@@ -312,7 +278,7 @@ table.games button{font-size:12px;padding:4px 12px}
       </section>
       <section class="card">
         <h2>推荐是怎么算的</h2>
-        <p>只看已识别敌人的 Counterwatch 对位分，所有人权重相同。互杀占比比其他同职责英雄面对同一对手时的平均值高至少 5 个百分点，且对位分至少 +3，才标为克制。按高出均值的幅度排序。按最佳替代英雄的平均对位分提升判断。低于 2 分继续使用，达到 2 分可考虑换人，达到 4 分建议换人。当前平均分大于 0，或当前英雄、首选中任一缺分时，最多提示可以考虑换人。识别至少两名敌人时，允许缺一项对位分，只平均已知项。综合推荐按平均分排序，已选英雄时要求提升至少 2 分。前两名未克制的敌人中，若有其他候选对其对位分至少 +6、互杀占比高出同职责均值至少 10 个百分点，第三格展示单项分最高的针对选择。已选英雄时，针对选择的平均分不得低于当前英雄，标为「仅针对 XX」，不影响留换判断。否则第三格仍按综合排名推荐。</p>
+        <p>综合对位分由三部分合并：75% 来自 Counterwatch 的真实对位击杀净优势，25% 来自 Nexon 韩国官网所选段位的真实对阵胜率净差（跨段位按官网权重合并），再叠加少量经 2026 实战复核的对称技能机制纠偏（若任一方在复核日后有平衡改动则自动暂停加分）。前两项均已按职责双向扣除英雄自身平时的击杀习惯与版本胜率基线，避免低击杀辅助被白嫖加分、版本强英雄霸榜或逆风硬换人偏差。综合分高于 +0.5 为好打，低于 -0.5 为难打，±0.5 以内为均势；不用全段位兜底，6v6 或缺韩服数据时直接显示「数据不足」。对已识别的非镜像敌人按有数据的项求平均并注明缺项。已标「我」时，最佳替代英雄综合分比当前高至少 2 分才列出；当前不高于 0 分、双方无缺项且提升达到 4 分时「建议换人」，否则「可以考虑换人」或「继续使用」。前两名未能好打的敌人中，若有平均分不低于当前的候选对其综合分达到 +6 及以上，第三格展示针对选择（标为「仅针对 XX」）。</p>
         <p class="note" id="helpFoot"></p>
       </section>
     </div>
@@ -383,14 +349,14 @@ function renderNav(){
   const np = Hs.poolIds().length, ng = Hs.famStats().n;
   $('#navPool').textContent = np || ''; $('#navHist').textContent = ng || ''; $('#navMine').textContent = V.templates.length || '';
   const k = deskSet.hotkeyText || 'Tab+I', tab = k.startsWith('Tab+'), key = tab ? k.slice(4) : k;
-  $('#emptyKey').textContent = tab ? k : key;
+  const ek = $('#emptyKey'); if(ek) ek.textContent = tab ? k : key;
   document.querySelectorAll('.keyP').forEach(e=>e.textContent = key);
   $('.keyhint').innerHTML = (tab ? `游戏里按住 <b>Tab</b> 再按 <b>${esc(key)}</b>` : `游戏里打开记分板，按 <b>${esc(key)}</b>`)
-    + '：截图识别，推荐显示在游戏画面上。'
+    + ' 截图识别'
     + (deskSet.hookOk && deskSet.counterMode!=='off' ? (deskSet.counterMode==='cycle'
-      ? '<br>按住 <b>Tab</b>，每按一次 <b>1</b> 查看下一位敌人的克星。'
-      : '<br>按 <b>Tab+1–6</b> 在综合推荐下方查看对应敌人的克星。') : '')
-    + (deskSet.toggleText ? `<br>按 <b>${esc(deskSet.toggleText)}</b> 显示 / 隐藏悬浮窗。` : '');
+      ? ' · <b>Tab+1</b> 轮换查克星'
+      : ' · <b>Tab+1–6</b> 查克星') : '')
+    + (deskSet.toggleText ? ` · <b>${esc(deskSet.toggleText)}</b> 显示/隐藏浮窗` : '');
 }
 
 /* ---------- 本局 ---------- */
@@ -459,9 +425,9 @@ function historyDetails(i){
     const stamp=esc(new Date(time).toLocaleTimeString('zh-CN',{hour12:false}));
     if(!d) return `<p>${stamp}　${name(hero)}　<span class="muted">旧记录没有阵容详情</span></p>`;
     const team=(ids,me)=>ids.map((id,j)=>j===me?'<b>'+name(id)+'（我）</b>':name(id)).join('、');
-    return `<article class="match-moment"><b>${stamp}　${esc(d.verdict)}</b>
+    return `<article class="match-moment"><b>${stamp}　${esc(d.verdict)}${d.source ? ' · ' + esc(d.source) : ''}</b>
       <div>我方　${team(d.ally,d.me)}</div><div>敌方　${team(d.enemy)}</div>
-      <table><thead><tr><th>英雄</th><th>平均分</th><th>克制</th><th>被克制</th></tr></thead><tbody>
+      <table><thead><tr><th>英雄</th><th>综合分</th><th>好打</th><th>难打</th></tr></thead><tbody>
       ${d.results.map(([id,score,good,bad,target],j)=>`<tr><td>${target?'针对 '+name(target):j?'推荐 '+j:'当前'}　${name(id)}</td><td>${esc(score)}</td><td>${targets(good)}</td><td>${targets(bad)}</td></tr>`).join('')}
       </tbody></table></article>`;
   }).join('');
@@ -688,8 +654,8 @@ OW.on('tpl', updateTplBadge);
 OW.on('map', ()=>{ renderMapBar(); renderRecs(); if(page === 'history') renderHistory(); push(); });
 OW.on('clock', ()=>{ renderRecs(); push(); });
 OW.on('pool', ()=>{ renderPage(); push(); });
-OW.on('prefs', ()=>{ renderPrefs(); renderRecs(); renderRank(); if(page === 'pool') renderPool(); push(); });
-/** 本局页的段位区间（只影响版本强度） */
+OW.on('prefs', ()=>{ renderPrefs(); renderRecs(); renderRank(); $('#footNote').textContent = D.footText(); if(page === 'pool') renderPool(); if(page === 'help') renderHelp(); push(); });
+/** 本局页的段位区间（同时控制对阵胜率与英雄强度） */
 function renderRank(){ for(const id of ['rankBox','profileRankBox']) $('#'+id).innerHTML = ui.rankPickerHtml(); }
 for(const id of ['rankBox','profileRankBox']) ui.bindRankPicker($('#'+id));
 OW.on('openPool', ()=>showPage('pool'));

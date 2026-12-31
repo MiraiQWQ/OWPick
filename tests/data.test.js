@@ -260,3 +260,28 @@ test('分项数据状态存在时，区分本批刷新、沿用旧数据和不�
     if(info.updatedAt!=null) assert.ok(Number.isFinite(Date.parse(info.updatedAt)),key);
   }
 });
+
+test('nexon（韩服分段对阵胜率）：9 档齐全，胜率与权重对称合法', () => {
+  const n = D.nexon;
+  assert.ok(n && typeof n === 'object', '缺少 nexon 数据');
+  assert.equal(n.source, 'https://overwatch.nexon.com/hero/rate/reaper');
+  assert.ok(typeof n.season === 'string' && n.season.length > 0);
+  assert.match(n.date || '', /^\d{4}-\d{2}-\d{2}$/);
+  assert.ok(Array.isArray(n.tiers) && n.tiers.length === 9, '应该包含全段位 + 8 个段位');
+  for(let t = 0; t < 9; t++){
+    const tier = n.tiers[t];
+    eq(unknown(Object.keys(tier)), [], `tier ${t} 有不认识的英雄`);
+    assert.equal(Object.keys(tier).length, D.heroes.length, `tier ${t} 英雄数不完整`);
+    for(const [a, opps] of Object.entries(tier)){
+      assert.equal(Object.keys(opps).length, D.heroes.length - 1, `tier ${t} ${a} 对手数不完整`);
+      for(const [b, row] of Object.entries(opps)){
+        assert.notEqual(a, b);
+        assert.ok(Array.isArray(row) && row.length === 2);
+        const [wins, weight] = row;
+        assert.ok(Number.isFinite(wins) && Number.isFinite(weight) && weight > 0 && wins >= 0 && wins <= weight);
+        const rev = tier[b]?.[a];
+        assert.ok(rev && Math.abs(rev[1] - weight) < 1e-6 && Math.abs(rev[0] + wins - weight) < 1e-6, `tier ${t} ${a}/${b} 正反权重不对称`);
+      }
+    }
+  }
+});

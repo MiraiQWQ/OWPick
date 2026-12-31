@@ -65,11 +65,15 @@ function openCard(id){
   const pkHtml = perkSection(id);
   if(pkHtml) html += `<section class="hc-sec" id="hcPerks">${pkHtml}</section>`;
   const pairs=R.evaluate(h,D.HEROES.filter(x=>x.id!==id).map(x=>x.id));
-  html+='<section class="hc-sec"><h3>对位参考 · Counterwatch</h3>'+
-    ui.duelDetails(pairs)+'</section>';
+  html+='<section class="hc-sec"><h3>综合对位 · '+esc(D.matchupSource())+'</h3>'+
+    ui.duelDetails(pairs,{showMissing:true,hideMechanics:true})+'</section>';
   const mechanics = D.HEROES.filter(x=>x.id!==id).map(x=>[x.id,D.mechanicalEvidence(id,x.id)]).filter(p=>p[1]);
-  if(mechanics.length) html += `<section class="hc-sec"><h3>技能机制参考 <span class="sub">非硬克、非胜率 · ${D.MECHANIC_REVIEW} 复核</span></h3><ul class="hc-tips">`
-    + mechanics.map(([e,m])=>`<li>${chip(e,m.stale?'':m.direction>0?'good':'bad',null,'',ui.mechanicTip(m))} <b>${m.stale?'待复核':m.direction>0?'机制优势':'机制劣势'}</b> · ${esc(m.reason)}</li>`).join('')+'</ul></section>';
+  if(mechanics.length) html += `<section class="hc-sec"><h3>技能机制参考 <span class="sub">2026 实战复核 · ${D.MECHANIC_REVIEW}</span></h3><ul class="hc-tips">`
+    + mechanics.map(([e,m])=>{
+      const b=ui.mechBadge(m);
+      const adj=m.adj ? `（纠偏 ${m.adj>0?'+':''}${m.adj.toFixed(1)}）` : '';
+      return `<li>${chip(e,m.stale||m.direction===0?'':m.direction>0?'good':'bad',null,'',ui.mechanicTip(m))} <span class="mech-tag ${b.cls}">${esc(b.label)}</span>${adj?` <small class="muted">${esc(adj)}</small>`:''} · ${esc(m.reason)}</li>`;
+    }).join('')+'</ul></section>';
   // 搭档：同队时比各自平时多赢 / 少赢的百分点
   const duo = D.HEROES.filter(x=>x.id!==id).map(x=>[x.id, D.S(id, x.id)]).filter(p=>p[1]!=null);
   if(duo.length){
@@ -122,6 +126,8 @@ document.addEventListener('click', e=>{
   if(cardHero && !e.target.closest(card.keepOpen)) closeCard();
 });
 OW.on('map', refreshCard);
+OW.on('prefs', refreshCard);
+OW.on('data', refreshCard);
 OW.on('pool', renderCardPool);
 OW.on('shot', info=>{ if(info && (info.switched || info.mode)) refreshCard(); });
 

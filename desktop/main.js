@@ -62,7 +62,7 @@ let hideTimer = null, overlayDisplay = null, waiting = false, lastSummary = null
 
 function createMain(){
   main = new BrowserWindow({
-    width:1360, height:880, minWidth:960, minHeight:600, show:false, title:'OWPick 阵容克制', backgroundColor:'#081221', autoHideMenuBar:true,
+    width:1360, height:880, minWidth:960, minHeight:600, show:false, title:'OWPick 阵容克制', backgroundColor:'#f2f5f9', autoHideMenuBar:true,
     icon: path.join(__dirname, 'icon.png'),
     webPreferences:{ preload: path.join(__dirname, 'preload.js'), contextIsolation:true, nodeIntegration:false, backgroundThrottling:false },
   });

@@ -47,6 +47,7 @@ with sync_playwright() as p:
         dialog=page.locator('#counterDialog')
         page.locator('#enemySlots .lookup').click()
         assert '法老之鹰' in dialog.inner_text()
+        assert '数据不足' in dialog.inner_text()
         page.keyboard.press('Escape')
         dialog.wait_for(state='hidden')
         page.keyboard.press('6')
@@ -59,7 +60,32 @@ with sync_playwright() as p:
         page.keyboard.press('Escape')
         page.evaluate("OW.session.setHero('enemy',5,'')")
         page.locator('#modeSeg button[data-n="5"]').click()
+        # Verify real Nexon winrate updates by rank in hero detail card (Reaper vs Widowmaker: Plat 51.4%, Emerald 51.5%, Diamond 53.9%).
+        for rank_val, expected_pct in [('3', '51.4%'), ('4', '51.5%'), ('5', '53.9%')]:
+            page.locator('#rankBox select[data-rank=lo]').select_option(rank_val)
+            page.evaluate("OW.ui.card.open('reaper')")
+            page.locator('#heroCard details.duel summary').click()
+            card_text = page.locator('#heroCard').inner_text()
+            assert expected_pct in card_text, (rank_val, expected_pct)
+        page.evaluate("OW.ui.card.close()")
+        page.locator('#rankBox select[data-rank=lo]').select_option('5')
         link=page.locator('#btnFeedback')
+        neighbor=page.locator('#btnPool' if label=='web' else 'nav button[data-page=settings]')
+        def button_style(element):
+            return element.evaluate("""el=>{
+                const css=getComputedStyle(el);
+                return ['font','letterSpacing','color','backgroundColor','padding','clipPath','height','gap']
+                    .map(key=>css[key]);
+            }""")
+        page.mouse.move(0,0)
+        page.wait_for_timeout(160)
+        assert button_style(link)==button_style(neighbor),label
+        neighbor.hover()
+        page.wait_for_timeout(160)
+        hover_style=button_style(neighbor)
+        link.hover()
+        page.wait_for_timeout(160)
+        assert button_style(link)==hover_style,label
         assert link.get_attribute('href')=='https://github.com/MiraiQWQ/OWPick/issues'
         with page.expect_popup() as pop:
             link.click()
@@ -77,10 +103,12 @@ with sync_playwright() as p:
             assert page.locator('#btnCapture').is_visible()
             assert page.locator('#prefGrid').count()==0
             assert page.locator('#profilePrefGrid input[data-pref]').count()>0
-            left=page.locator('.lineup-col').bounding_box()
-            right=page.locator('.recommend-col').bounding_box()
-            assert right['x']>left['x']+left['width']-1
-            assert abs(right['y']-left['y'])<5
+            ally=page.locator('#allyCard').bounding_box()
+            center=page.locator('#recCard').bounding_box()
+            enemy=page.locator('#enemyCard').bounding_box()
+            assert center['x']>ally['x']+ally['width']-1
+            assert enemy['x']>center['x']+center['width']-1
+            assert abs(center['y']-ally['y'])<8 and abs(enemy['y']-ally['y'])<8
             assert page.locator('#allySlots .slot').count()==5
             assert page.locator('#enemySlots .slot').count()==5
             page.locator('#shotCard summary').click()
@@ -105,8 +133,8 @@ with sync_playwright() as p:
               OWPick.state.me=1; OWPick.state.meManual=true; OWPick.state.clock=120; OWPick.renderAll();
             }""")
             assert page.locator('#recList .verdict').is_visible()
-            assert '谁克我' in page.locator('#recList').inner_text()
-            assert '我克谁' in page.locator('#recList').inner_text()
+            assert '难打' in page.locator('#recList').inner_text()
+            assert '好打' in page.locator('#recList').inner_text()
             assert not page.locator('#roleSeg').is_visible()
             assert page.locator('#recList .hero-pick').count()==page.evaluate('OW.recommend.recList().rows.length')
             assert all(g.locator('.chips').count()==2 for g in page.locator('#recList .hero-pick').all())
@@ -149,9 +177,11 @@ with sync_playwright() as p:
             assert page.locator('#heroCard').is_visible()
             page.evaluate('OW.ui.card.close()')
             page.set_viewport_size({'width':1000,'height':750})
-            left=page.locator('.lineup-col').bounding_box()
-            right=page.locator('.recommend-col').bounding_box()
-            assert right['x']>=left['x']+left['width']-1
+            ally=page.locator('#allyCard').bounding_box()
+            center=page.locator('#recCard').bounding_box()
+            enemy=page.locator('#enemyCard').bounding_box()
+            assert center['x']>=ally['x']+ally['width']-1
+            assert enemy['x']>=center['x']+center['width']-1
             assert page.evaluate("document.querySelector('main').scrollWidth <= document.querySelector('main').clientWidth + 1")
             page.screenshot(path=str(OUT/'desktop-clean-1000.png'))
             page.set_viewport_size({'width':1280,'height':900})
@@ -186,31 +216,32 @@ with sync_playwright() as p:
     for stream in [0,1]:
         overlay.goto(f'http://127.0.0.1:8765/desktop/overlay.html?stream={stream}')
         overlay.evaluate("""display({kind:'result',summary:{
-            mode:5,level:'consider',hero:'猎空',verdict:'可以考虑换人',
-            warning:'缺对 天使 数据',lines:['缺对 天使 数据','可以考虑换人'],
-            picks:[{name:'回声',score:'+3',good:'暂无',bad:'暂无',note:'暂无单一硬克，但对敌方整体更占优'},
-                   {name:'卡西迪',score:'+1',good:'飞天猫',bad:'暂无',target:'飞天猫',
-                    note:'仅针对 飞天猫',missing:'缺对 安娜 数据'}]}})""")
+            mode:5,source:'白金 · 2026-12-31 + 对位击杀',level:'consider',hero:'死神 -1.8',verdict:'可以考虑换人',
+            warning:'数据不足 · 天使',lines:['死神 · 综合对位 -1.8','数据不足 · 天使','可以考虑换人'],
+            picks:[{name:'回声',score:'+3.0',good:'暂无',bad:'暂无',note:'综合对位分更高'},
+                   {name:'卡西迪',score:'+1.0',good:'飞天猫 +7.2',bad:'暂无',target:'飞天猫',
+                    note:'仅针对 飞天猫',missing:'数据不足 · 安娜'}]}})""")
         body=overlay.locator('#body').inner_text()
-        for phrase in ['仅针对 飞天猫','缺对 天使 数据','缺对 安娜 数据','整体更占优','可以考虑换人']:
+        for phrase in ['仅针对 飞天猫','数据不足 · 天使','数据不足 · 安娜','综合对位分更高','可以考虑换人','+3.0']:
             assert phrase in body,body
         overlay.evaluate("""()=>{
-            window.result={kind:'result',slot:6,hotkey:'Tab+I',summary:{
-                mode:6,lines:['综合推荐'],verdict:'综合推荐',
-                picks:[{name:'回声',score:'+3',good:'路霸',bad:'暂无'}],
-                counters:[null,{enemy:'天使',rows:[]},null,null,null,
-                    {enemy:'法老之鹰',rows:[{name:'卡西迪',score:'+6.0',delta:'10.0'}]}]}};
+            window.result={kind:'result',slot:5,hotkey:'Tab+I',summary:{
+                mode:5,source:'钻石 · 2026-12-31 + 对位击杀',lines:['综合推荐'],verdict:'综合推荐',
+                picks:[{name:'回声',score:'+3.0',good:'路霸 +4.0',bad:'暂无'}],
+                counters:[null,{enemy:'天使',message:'当前可选英雄中没有综合占优的英雄',rows:[]},null,null,
+                    {enemy:'法老之鹰',message:'',rows:[{name:'艾什',score:'+2.4',wr:'46.9%'}]}]}};
             display(result);
         }""")
         body=overlay.locator('#body').inner_text()
-        assert body.index('综合推荐') < body.index('回声') < body.index('敌方 6')
+        assert body.index('综合推荐') < body.index('回声') < body.index('敌方 5')
         assert '返回综合推荐' not in body
-        for phrase in ['敌方 6','法老之鹰 的克星','卡西迪','+6.0','10.0 个百分点']:
+        for phrase in ['敌方 5','法老之鹰 的克星','艾什','+2.4','46.9%','好打']:
             assert phrase in body,body
+        assert 'undefined' not in body,body
         overlay.evaluate("display({...result,slot:1})")
         assert '尚未识别' in overlay.locator('#body').inner_text()
         overlay.evaluate("display({...result,slot:2,cycle:true})")
         body=overlay.locator('#body').inner_text()
-        assert body.index('回声') < body.index('暂无达标克星') < body.index('Tab+1 轮换敌人')
+        assert body.index('回声') < body.index('综合占优') < body.index('Tab+1 轮换敌人')
     print('overlay PASS: regular and stream, single-enemy lookup')
     browser.close()

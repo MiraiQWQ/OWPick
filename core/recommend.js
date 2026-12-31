@@ -1,4 +1,4 @@
-// Counterwatch 对位分，正数代表我方占优。
+// 综合对位分由对位击杀净优势、韩服分段对阵胜率净差与已确认机制纠偏合并而成，单位为百分点。
 'use strict';
 (function(){
 const OW = window.OW;
@@ -17,18 +17,23 @@ function prePickRole(){
   return ROLE_ORDER.includes(s.boardRoles[s.me]) ? s.boardRoles[s.me] : '';
 }
 
-const DUEL_MARGIN = 5, COUNTER = 3, MIN_GAIN = 2, STRONG_GAIN = 4;
+const MIN_GAIN = 2, STRONG_GAIN = 4, TARGET_GAIN = 6, EVEN_BAND = 0.5;
 
 function evaluate(h, enemies){
-  const pairs = enemies.map(id=>({id, value:id===h.id ? 0 : D.M(h.id,id)}));
-  const known = pairs.filter(p=>Number.isFinite(p.value)).sort((a,b)=>a.value-b.value);
+  // 同英雄没有对阵数据，不虚构一个 50% 样本。
+  const pairs=enemies.filter(id=>id!==h.id).map(id=>({
+    id, value:D.M(h.id,id), wr:D.matchup(h.id,id), wrEdge:D.wrEdge(h.id,id), duel:D.duelEdge(h.id,id),
+    mineDuel:D.relativeDuel(h.id,id), mech:D.mechanicalEvidence(h.id,id), mechAdj:D.mechAdjust(h.id,id)
+  }));
+  const matchups=pairs.filter(p=>Number.isFinite(p.value)).sort((a,b)=>a.value-b.value);
   const missing=pairs.filter(p=>!Number.isFinite(p.value)).map(p=>p.id);
-  const score = known.length && missing.length<=1
-    ? known.reduce((sum,p)=>sum+Math.round(p.value*10),0)/(10*known.length) : null;
-  const matchups=known.map(p=>({...p, mine:D.relativeDuel(h.id,p.id), enemy:D.relativeDuel(p.id,h.id)}));
-  const direct=(side,sign)=>matchups.filter(p=>p[side]?.delta>=DUEL_MARGIN-1e-9 && sign*p.value>=COUNTER)
-    .sort((a,b)=>b[side].delta-a[side].delta || sign*(b.value-a.value));
-  return {h,score,missing,matchups,bad:direct('enemy',-1),good:direct('mine',1)};
+  const score=matchups.length
+    ? matchups.reduce((sum,p)=>sum+p.value,0)/matchups.length : null;
+  const bad=matchups.filter(p=>p.value<-EVEN_BAND-1e-9);
+  const good=matchups.filter(p=>p.value>EVEN_BAND+1e-9).reverse();
+  const mechanics=matchups.filter(p=>p.mech && !p.mech.stale)
+    .sort((a,b)=>Number(!!a.mech.derived)-Number(!!b.mech.derived) || Math.abs(b.mechAdj)-Math.abs(a.mechAdj) || Math.abs(b.mech.value)-Math.abs(a.mech.value));
+  return {h,score,missing,matchups,bad,good,mechanics};
 }
 
 // 只替换第三格，不改变综合前两名或留换判断。单项同分时优先平均分高的。
@@ -37,10 +42,10 @@ function addTargetPick(rows,ranked,current){
   const covered=new Set(rows.slice(0,2).flatMap(r=>r.good.map(p=>p.id)));
   let best=null;
   for(const r of ranked.slice(2)){
-    if(current && r.score<current.score) continue;
+    if(current && r.score<current.score-1e-9) continue;
     for(const p of r.good){
-      if(covered.has(p.id) || p.value<2*COUNTER || p.mine.delta<2*DUEL_MARGIN-1e-9) continue;
-      if(!best || p.value>best.target.value) best={...r,target:p};
+      if(covered.has(p.id) || p.value<TARGET_GAIN-1e-9) continue;
+      if(!best || p.value>best.target.value+1e-9) best={...r,target:p};
     }
   }
   if(best) rows[2]=best;
@@ -56,22 +61,31 @@ function candidates(role){
     && (!cfg.poolOnly || Hs.inPool(h.id)));
 }
 
-function countersFor(id){
-  const role=activeRole();
-  if(!H[id]) return [];
-  return candidates(role).map(h=>({h,p:evaluate(h,[id]).good[0]})).filter(x=>x.p)
-    .sort((a,b)=>b.p.mine.delta-a.p.mine.delta || b.p.value-a.p.value).slice(0,5);
+function counterList(id){
+  if(!H[id] || D.is6()) return {rows:[],message:'数据不足'};
+  if(cfg.poolOnly && !Hs.poolIds().length) return {rows:[],message:'英雄池为空，请先在主界面添加会玩的英雄'};
+  const cands=candidates(activeRole()).filter(h=>h.id!==id);
+  if(!cands.length) return {rows:[],message:'没有可选英雄'};
+  const pairs=cands.map(h=>({h,p:{id,value:D.M(h.id,id),wr:D.matchup(h.id,id),wrEdge:D.wrEdge(h.id,id),duel:D.duelEdge(h.id,id),mineDuel:D.relativeDuel(h.id,id),mech:D.mechanicalEvidence(h.id,id),mechAdj:D.mechAdjust(h.id,id)}}));
+  const rows=pairs.filter(x=>Number.isFinite(x.p.value) && x.p.value>EVEN_BAND+1e-9)
+    .sort((a,b)=>b.p.value-a.p.value).slice(0,5);
+  const missing=pairs.filter(x=>!Number.isFinite(x.p.value));
+  const message=missing.length===pairs.length ? '数据不足' :
+    missing.length ? '部分英雄数据不足' :
+    !rows.length ? '当前可选英雄中没有综合占优的英雄' : '';
+  return {rows,message};
 }
+const countersFor=id=>counterList(id).rows;
 
 const namesOf=ids=>ids.map(id=>H[id].cn).join('、');
-const missingText=ids=>ids.length?'缺对 '+namesOf(ids)+' 数据':'';
+const missingText=ids=>ids.length?'数据不足 · '+namesOf(ids):'';
 function explain(r,current){
   const notes=[];
   if(r.target) notes.push('仅针对 '+H[r.target.id].cn);
   if(!r.good.length && (current?r.score>current.score:r.score>0))
-    notes.push('暂无单一硬克，但对敌方整体更占优');
+    notes.push('综合对位分更高');
   const avoided=current?.bad.filter(p=>!r.missing.includes(p.id) && !r.bad.some(q=>q.id===p.id)) || [];
-  if(avoided.length) notes.push('可避开 '+namesOf(avoided.map(p=>p.id))+' 的克制');
+  if(avoided.length) notes.push('较好应对 '+namesOf(avoided.map(p=>p.id)));
   return notes.join(' · ');
 }
 
@@ -98,7 +112,7 @@ function recList(){
       result.verdict='继续使用，没找到明显更好的选择';
     }else{
       const gain=result.rows[0].score-current.score;
-      const swap=!current.missing.length && !result.rows[0].missing.length && current.score<=0 && gain>=STRONG_GAIN-1e-9;
+      const swap=!current.missing.length && !result.rows[0].missing.length && current.score<=1e-9 && gain>=STRONG_GAIN-1e-9;
       result.level=swap?'go':'consider';
       result.verdict=swap?'建议换人':current.score>0?'可以考虑换人，当前已有优势':'可以考虑换人';
     }
@@ -111,26 +125,50 @@ function recList(){
   return result;
 }
 
-const signed=n=>n===null?'暂无数据':(n>0?'+':'')+n.toFixed(1);
+function rateText(value){
+  if(!Number.isFinite(value)) return '数据不足';
+  const rate=(50+value).toFixed(1);
+  if(rate==='50.0' && value!==0) return value>0 ? '>50.0%' : '<50.0%';
+  return rate+'%';
+}
+function scoreText(value){
+  if(!Number.isFinite(value)) return '数据不足';
+  const s=value.toFixed(1);
+  if(s==='0.0' || s==='-0.0') return '0.0';
+  return (value>0?'+':'')+s;
+}
+function mechBrief(p){
+  const m=p.mech; if(!m || m.stale) return '';
+  const tag=m.tag || (m.direction===0 ? (m.kind==='互克提示'?'互克':m.kind==='版本提醒'?'版本提醒':'提醒') : m.direction>0 ? m.kind : '劣势');
+  const adj=p.mechAdj ? ' '+(p.mechAdj>0?'+':'')+p.mechAdj.toFixed(1) : '';
+  const short=m.reason.split(/[；。]/)[0];
+  return `${tag} · 对${H[p.id].cn}${adj}：${short}`;
+}
 function deskSummary(){
   const {current, enemies, rows, verdict, level, warning}=recList();
-  const names=(list,side)=>list.map(p=>H[p.id].cn+' '+p[side].share+'%').join('、')||'暂无明确克制';
+  const labels=list=>list.map(p=>H[p.id].cn+' '+scoreText(p.value)).join('、') || '暂无';
   const lines=[];
   if(current && enemies.length){
-    lines.push(current.h.cn+' · 平均 '+signed(current.score),
-      '谁克我（对方互杀占比）：'+names(current.bad,'enemy'),'我克谁（我的互杀占比）：'+names(current.good,'mine'));
+    lines.push(current.h.cn+' · 综合对位 '+scoreText(current.score));
+    if(current.matchups.length) lines.push('难打：'+labels(current.bad),'好打：'+labels(current.good));
   }
   if(warning) lines.push(warning);
   lines.push(verdict);
-  const labels=list=>list.map(p=>H[p.id].cn).join('、') || '暂无';
-  const picks=rows.map(r=>({name:r.h.cn,note:r.note,missing:missingText(r.missing),target:r.target?H[r.target.id].cn:'',score:signed(r.score),good:labels(r.good),bad:labels(r.bad)}));
-  const hero=current && enemies.length ? current.h.cn+' '+signed(current.score) : '';
-  // 保留未识别的空位，游戏内数字键对应记分板行号。
-  const counters=st8().enemy.map(({hero:id})=>H[id] ? {
-    enemy:H[id].cn,
-    rows:countersFor(id).map(({h,p})=>({name:h.cn,score:signed(p.value),delta:p.mine.delta.toFixed(1)}))
-  } : null);
-  return {mode:cfg.slots,map:curMap()?.cn,enemies,lines,picks,level,verdict,hero,warning,counters};
+  const tips=(current?.mechanics||[]).filter(p=>!p.mech.derived).slice(0,2).map(mechBrief).filter(Boolean);
+  const picks=rows.map(r=>({
+    name:r.h.cn,note:r.note,missing:missingText(r.missing),target:r.target?H[r.target.id].cn:'',
+    score:scoreText(r.score),good:labels(r.good),bad:labels(r.bad),
+    tip:(r.mechanics||[]).filter(p=>!p.mech.derived).slice(0,1).map(mechBrief)[0] || ''
+  }));
+  const hero=current && enemies.length ? current.h.cn+' '+scoreText(current.score) : '';
+  const counters=st8().enemy.map(({hero:id})=>{
+    if(!H[id]) return null;
+    const list=counterList(id);
+    return {enemy:H[id].cn,message:list.message,rows:list.rows.map(({h,p})=>({
+      name:h.cn, score:scoreText(p.value), wr:p.wr!=null?p.wr.toFixed(1)+'%':''
+    }))};
+  });
+  return {mode:cfg.slots,map:curMap()?.cn,source:D.matchupSource(),enemies,lines,tips,picks,level,verdict,hero,warning,counters};
 }
 
 const PERK_RULES = window.OWPICK_PERKS || {};
@@ -185,5 +223,5 @@ function perkPlan(id){
 }
 const TIER_CN = {minor:'2 级 · 小威能', major:'3 级 · 大威能'};
 
-OW.recommend={DUEL_MARGIN,COUNTER,evaluate,countersFor,missingText,myHero,prePickRole,recList,deskSummary,signed,perkPlan,TIER_CN};
+OW.recommend={evaluate,counterList,countersFor,missingText,myHero,prePickRole,recList,deskSummary,rateText,scoreText,perkPlan,TIER_CN,EVEN_BAND};
 })();

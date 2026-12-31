@@ -51,8 +51,8 @@ function noteMe(){
     const prev=sh[k]?.[2];
     if(prev && prev.me===state.me && String(prev.ally)===String(ally) && String(prev.enemy)===String(enemy)) return;
     const {current,rows,verdict}=OW.recommend.recList();
-    const entry=r=>[r.h.id,OW.recommend.signed(r.score),r.good.map(p=>p.id),r.bad.map(p=>p.id),r.target?.id || ''];
-    const shot=[curShot.t,h,{ally,enemy,me:state.me,verdict,results:[current,...rows].map(entry)}];
+    const entry=r=>[r.h.id,OW.recommend.scoreText(r.score),r.good.map(p=>p.id),r.bad.map(p=>p.id),r.target?.id || ''];
+    const shot=[curShot.t,h,{ally,enemy,me:state.me,source:OW.data.matchupSource(),verdict,results:[current,...rows].map(entry)}];
     if(k>=0) sh[k]=shot;
     else sh.push(shot);
   }
