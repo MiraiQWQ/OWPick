@@ -29,7 +29,7 @@ jobs:
         run: |
           python -m pip install playwright
           python -m playwright install --with-deps chromium
-          python tools/update_nexon.py
+          xvfb-run -a python tools/update_nexon.py
       # 新数据先过一遍自动测试（英雄名单、克制表形状、各经验表里的英雄 id 等），不通过就不提交，坏数据不会上线
       - name: 检查新数据
         run: node --test "tests/*.test.js"

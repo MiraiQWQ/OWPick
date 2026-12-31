@@ -80,10 +80,14 @@ def publish(output):
 
 if __name__ == '__main__':
     from playwright.sync_api import sync_playwright
+    headed = os.getenv('NEXON_HEADED') == '1' or bool(os.getenv('DISPLAY'))
     with sync_playwright() as pw:
         if sys.platform == 'win32' and not os.getenv('CI'):
             browser = pw.chromium.launch_persistent_context(
                 str(Path.home()/'.owpick-nexon'), channel='msedge', headless=False)
+        elif headed:
+            print('Launching headed Chromium with DISPLAY=' + os.getenv('DISPLAY', ''), flush=True)
+            browser = pw.chromium.launch(headless=False, args=['--no-sandbox'])
         else:
             browser = pw.chromium.launch()
         try:
