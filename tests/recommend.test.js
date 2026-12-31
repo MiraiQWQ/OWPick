@@ -11,12 +11,12 @@ const HEROES = [
 const I = Object.fromEntries(HEROES.map((h, i) => [h.id, i]));
 const empty = () => HEROES.map(() => HEROES.map(() => null));
 
-/** 造假数据：deltas 为 [[a, b, 差值]]（胜率 = 50 + 差值），写入全部 9 档 Nexon 对阵表 */
+/** 造假数据：deltas 为 [[a, b, 目标净差]]（反解先验收缩前的胜率，隔离留换阈值测试），写入全部 9 档 Nexon 对阵表 */
 function fakeData({deltas = [], byTier = null, maps = []} = {}){
   const buildTier = list => {
     const t = Object.fromEntries(HEROES.map(h => [h.id, {}]));
     for(const [a, b, v, w = 100] of list){
-      const wins = (50 + v) / 100 * w;
+      const wins = w/2 + v*(w+100)/100;
       t[a][b] = [wins, w];
       t[b][a] = [w - wins, w];
     }
@@ -47,7 +47,7 @@ test('提升不足 2 个百分点不列出，最多展示前三名', () => {
   assert.ok(!R.deskSummary().lines.some(l => l.includes('假d2')), '悬浮窗摘要行不重复列出推荐名单');
 });
 
-test('超过 50% 为好打、低于 50% 为难打，50% 不归类，镜像跳过，全缺数据不参与换人', () => {
+test('超过 +0.5 为好打、低于 -0.5 为难打，均势不归类，镜像跳过，全缺数据不参与换人', () => {
   const {R, OW, setLineup} = fixture(-3, [4]);
   const data = fakeData({deltas: [['d1', 's1', -3], ['d1', 's2', 3], ['d1', 's3', -8], ['d2', 's1', 9]]});
   assert.equal(OW.data.useData(data, 'test'), true);
@@ -93,7 +93,7 @@ for(const [label, rankLo, tierIdx] of [['全段位', null, 0], ['钻石', 5, 6]]
       if(a === b) return null;
       const wr = OW.data.wrEdge(a, b);
       const d = OW.data.duelEdge(a, b);
-      return (d == null ? wr : OW.data.WR_WEIGHT * wr + OW.data.DUEL_WEIGHT * d) + OW.data.mechAdjust(a, b);
+      return (d == null ? wr : OW.data.WR_WEIGHT * wr + OW.data.DUEL_WEIGHT * d) + OW.data.TEAM_WEIGHT * OW.data.teamEdge(a,b) + OW.data.mechAdjust(a, b);
     };
     for(let i = 0; i < heroes.length; i++){
       const enemies = Array.from({length: 5}, (_, j) => heroes[(i + j + 1) % heroes.length].id);
@@ -129,15 +129,27 @@ for(const [label, rankLo, tierIdx] of [['全段位', null, 0], ['钻石', 5, 6]]
   });
 }
 
-test('6v6 真实数据全部显示数据不足，不退回 5v5 或旧矩阵', () => {
+test('6v6 六名对手均按当期实测计分，缺实测标记时不退回 5v5 或旧矩阵', () => {
   const {OW, setLineup} = load({data: true, cfg: {slots: 6}});
   assert.equal(OW.data.initData(), true);
   setLineup({ally: ['reaper'], me: 0, enemy: ['widowmaker', 'pharah', 'mercy', 'ana', 'winston', 'dva'], n: 6});
-  const r = OW.recommend.recList();
-  assert.equal(r.current.score, null);
-  assert.equal(r.rows.length, 0);
-  assert.match(r.verdict, /数据不足/);
-  assert.match(r.warning, /数据不足/);
+  const D=OW.data, R=OW.recommend;
+  const r=R.recList();
+  assert.equal(r.current.matchups.length,6);
+  for(const p of r.current.matchups){
+    assert.equal(p.wr,null);
+    assert.equal(p.value,.75*p.duel+.50*p.team+p.mechAdj);
+  }
+  const raw=D.DATA, {matrix6,...withoutMatrix}=raw;
+  assert.ok(D.useData(withoutMatrix,'no matrix'));
+  assert.equal(R.recList().current.score,r.current.score);
+  assert.ok(D.useData({...raw,counterMetaSource:{'5v5':'observed'}},'no 6v6'));
+  for(const fn of [D.M,D.duelEdge,D.teamEdge,D.duelStats,D.teamStats,D.relativeDuel]){
+    assert.equal(fn('reaper','pharah'),null);
+  }
+  assert.match(R.recList().verdict,/数据不足/);
+  assert.match(R.counterList('pharah').message,/数据不足/);
+  assert.match(R.deskSummary().source,/数据不足/);
 });
 
 for(const [score, best, level] of [
@@ -182,7 +194,7 @@ test('继续使用时不推荐低收益替代英雄', () => {
   assert.equal(OW.recommend.recList().rows.length, 0);
 });
 
-test('单敌克星查询只列超过 50% 胜率、按胜率降序最多 5 名，遵守职责/占用/池限制', () => {
+test('单敌克星查询只列超过 +0.5 分、按综合分降序最多 5 名，遵守职责/占用/池限制', () => {
   const {OW, R, setLineup} = fixture(0, [3, 7, 5]);
   const ids = () => plain(R.countersFor('s1').map(x => x.h.id));
   assert.deepEqual(ids(), ['d3', 'd4', 'd2']);
@@ -256,4 +268,49 @@ test('典型实战防误判：三放狗禅雅塔与路霸死神温斯顿均判�
   const winRec = OW.recommend.recList();
   assert.ok(winRec.current.score < 0, '温斯顿面对路霸+死神应为负分');
   assert.equal(winRec.level, 'go');
+});
+
+test('6v6 跨职责与两重装上限同时适用于推荐和克星，排除自己后计数',()=>{
+  const {OW,setLineup}=load({data:true,cfg:{slots:6}});
+  OW.data.initData();
+  const R=OW.recommend, enemy=['pharah'];
+  const s=setLineup({ally:['ana','dva','winston','ashe'],me:0,enemy});
+  assert.equal(R.recList().role,'support');
+  assert.match(R.recList().hint,/仅 1 名支援/);
+  for(const role of ['damage','all','tank','support']){
+    s.roleOverride=role;
+    assert.equal(R.recList().role,role);
+    if(role!=='support') assert.match(R.recList().hint,/跨职责/);
+    for(const row of [...R.recList().rows,...R.countersFor('pharah')]){
+      assert.notEqual(row.h.role,'tank');
+      if(role!=='all') assert.equal(row.h.role,role);
+    }
+  }
+  s.roleOverride='tank';
+  for(const me of [0,-1]){
+    s.me=me;
+    assert.match(R.recList().verdict,/我方已有 2 名重装/);
+    assert.match(R.counterList('pharah').message,/我方已有 2 名重装/);
+  }
+  s.me=1;
+  assert.ok(R.countersFor('pharah').length);
+  s.roleOverride='all';
+  OW.cfg.poolOnly=true; OW.cfg.pool=['ashe','dva','cassidy'];
+  assert.deepEqual(plain(R.countersFor('pharah').map(x=>x.h.id)),['cassidy']);
+  OW.cfg.slots=5;
+  assert.equal(R.recList().role,'tank');
+});
+
+test('单坦伙伴提示只在排序后添加，分数、推荐顺序和克星顺序均不变',()=>{
+  const {OW,setLineup}=load({data:true,cfg:{slots:6,role:'tank'}});
+  const R=OW.recommend,D=OW.data; D.initData();
+  setLineup({ally:['dva'],enemy:['widowmaker','mercy','winston','dva','ana','pharah']});
+  const snapshot=()=>plain([R.recList().rows.map(r=>[r.h.id,r.score]),R.countersFor('pharah').map(r=>[r.h.id,r.p.value])]);
+  const before=snapshot();
+  assert.ok(R.recList().rows.some(r=>r.duo?.good));
+  for(const [v,text] of [[1.5,'与 D.Va 很搭'],[0,undefined],[-.5,'与 D.Va 节奏偏冲突']]){
+    D.duo=(_,partner)=>{assert.equal(partner,'dva');return v;};
+    assert.deepEqual(snapshot(),before);
+    for(const r of [...R.recList().rows,...R.countersFor('pharah')]) assert.equal(r.duo?.text,text);
+  }
 });

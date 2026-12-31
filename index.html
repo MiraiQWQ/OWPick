@@ -104,7 +104,7 @@ label.pref .small{display:block;line-height:1.4}
 </header>
 
 <div class="wrap">
-  <div class="game-toolbar web-game-toolbar" aria-label="本局设置"><div class="seg" id="modeSeg" title="切换 5v5 / 6v6，两种模式的头像位置分别记忆"><button data-n="5">5v5</button><button data-n="6">6v6</button></div><span id="rankBox"></span><button id="btnMap" title="选当前地图">地图：未选</button><span class="spacer"></span><button id="btnClip" hidden>● 自动读剪贴板</button><button id="btnWatch" hidden>自动读截图文件夹</button><button id="btnGuide" title="展开或收起使用说明">怎么用</button></div>
+  <div class="game-toolbar web-game-toolbar" aria-label="本局设置"><div class="seg" id="modeSeg" title="切换 5v5 / 6v6，两种模式的头像位置分别记忆"><button data-n="5">5v5</button><button data-n="6">6v6 · 开发中</button></div><span id="rankBox"></span><button id="btnMap" title="选当前地图">地图：未选</button><span class="spacer"></span><button id="btnClip" hidden>● 自动读剪贴板</button><button id="btnWatch" hidden>自动读截图文件夹</button><button id="btnGuide" title="展开或收起使用说明">怎么用</button></div>
 
   <!-- OW1 三栏对阵舞台：左我方 · 中对位推荐 · 右敌方 -->
   <div class="arena">
@@ -152,7 +152,7 @@ label.pref .small{display:block;line-height:1.4}
     <div class="steps">
       <div class="stepc"><span class="n">1</span><b>截图</b><p>游戏里按住 <kbd>Tab</kbd> 打开记分板，按 <kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> 或 <kbd>PrintScreen</kbd> 截图。</p></div>
       <div class="stepc"><span class="n">2</span><b>自动识别</b><p>切回这个网页会自动读剪贴板；也可 <kbd>Ctrl</kbd>+<kbd>V</kbd> 粘贴、拖入图片，或点「选择图片」。</p></div>
-      <div class="stepc"><span class="n">3</span><b>看推荐</b><p>中间直接给出综合对位分与换人建议。认不准的格子（黄框）点一下改正，网页会自动记住。</p></div>
+      <div class="stepc"><span class="n">3</span><b>看推荐</b><p>展开明细可核对击杀、同场死亡与机制纠偏。5v5 还参考韩服胜率。6v6「全部」保留唯一支援或重装，手选可跨职责，最多 2 名重装。专项备选单列，不改综合分。按 1–6 查对应敌人的克星。认不准的格子（黄框）点一下改正，网页会自动记住。</p></div>
     </div>
     <div id="shotBar">
       <canvas id="preview" title="点击放大 / 缩小"></canvas>
@@ -296,6 +296,7 @@ label.pref .small{display:block;line-height:1.4}
 <script src="core/vision.js"></script>
 <script src="core/mapocr.js"></script>
 <script src="core/history.js"></script>
+<script src="core/practice.js"></script>
 <script src="core/recommend.js"></script>
 <script src="core/session.js"></script>
 <script src="ui/render.js"></script>
@@ -344,7 +345,6 @@ function renderGuide(){
 function renderAll(){
   document.querySelectorAll('#modeSeg button').forEach(b=>b.classList.toggle('on', +b.dataset.n===cfg.slots));
   renderTeams(); renderMapBar(); renderPrefs(); renderRecs(); renderRank();
-  $('#footNote').textContent = D.footText();
 }
 function updateTplBadge(){
   const s = V.tplStats();
@@ -366,7 +366,7 @@ OW.on('tpl', updateTplBadge);
 OW.on('map', ()=>{ renderMapBar(); renderRecs(); });
 OW.on('clock', ()=>{ renderRecs(); });
 OW.on('pool', ()=>{ renderRecs(); renderPrefs(); if($('#poolModal').classList.contains('open')) renderPool(); renderSetPool(); });
-OW.on('prefs', ()=>{ renderPrefs(); renderRecs(); renderRank(); $('#footNote').textContent = D.footText(); });
+OW.on('prefs', ()=>{ renderPrefs(); renderRecs(); renderRank(); });
 /** 顶栏的段位区间（同时控制对阵胜率与英雄强度） */
 function renderRank(){ for(const id of ['rankBox','profileRankBox']) $('#'+id).innerHTML = ui.rankPickerHtml(); }
 for(const id of ['rankBox','profileRankBox']) ui.bindRankPicker($('#'+id));

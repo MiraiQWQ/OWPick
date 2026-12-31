@@ -67,7 +67,7 @@ test('matrix（5v5 克制表）是 n×n、正反相反、数值在 ±50 以内',
 });
 
 test('matrix6（6v6 克制表）有的话形状同上', () => {
-  if(D.matrix6 == null) return;   // 6v6 数据抓不到时 update_data.py 不生成，core 会退回 5v5
+  if(D.matrix6 == null) return;   // 6v6 数据抓不到时 update_data.py 不生成，推荐只读取同模式实测
   checkSquare('matrix6', D.matrix6, 50);
   checkAntisym('matrix6', D.matrix6);
 });

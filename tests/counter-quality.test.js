@@ -23,11 +23,11 @@ function make({enhanced=false, mode6=false}={}){
   const env=load({cfg:{slots:mode6?6:5,roleWeighting:false,role:'all',excl:false,fill:false,synOn:false,tierOn:false,styleOn:false,famOn:false,mapOn:false,pool:[],poolNo:[],poolOnly:false,openOn:false}});
   env.OW.data.useData(data,'test');return {...env,D:env.OW.data,R:env.OW.recommend};
 }
-test('6v6 evidence stays aligned to selected matrix, missing pair falls back to 5v5',()=>{
+test('6v6 evidence stays aligned to selected matrix, missing pair never borrows 5v5',()=>{
   const {D}=make({enhanced:true,mode6:true});
   const six=D.counterEvidence('ashe','mercy'), fallback=D.counterEvidence('winston','ashe');
   assert.equal(six.mode,'6v6');assert.equal(six.raw,4);assert.equal(six.duel,90);assert.equal(six.kind,'duel');
-  assert.equal(fallback.mode,'5v5');assert.equal(fallback.duel,62);
+  assert.equal(fallback,null);
 });
 test('legacy unknown sample non-utility pair remains statistically informative, but not direct',()=>{
   const {D}=make();const e=D.counterEvidence('winston','ashe');assert.equal(e.kind,'stat');assert.equal(e.raw,e.score);assert.equal(e.duel,null);

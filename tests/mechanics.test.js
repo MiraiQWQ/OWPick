@@ -48,13 +48,35 @@ test('mechanics: 2026 已确认特殊对位轻度纠偏、反失真、互克与�
   assert.ok(Math.abs(D.M('vendetta','zarya'))<1.5,'斩仇打查莉娅应拉回正常对位区间');
   assert.match(D.mechanicalEvidence('zarya','roadhog').reason,/飞射物防御/);
   assert.match(D.mechanicalEvidence('zarya','mizuki').reason,/护魂结界/);
-  // 纠偏严格正反对称，且 6v6 禁用纠偏返回 0 / M 返回 null
+  // 纠偏严格正反对称，6v6 使用独立纠偏
   for(let i=0;i<D.HEROES.length;i++) for(let j=i+1;j<D.HEROES.length;j++){
     const a=D.HEROES[i].id, b=D.HEROES[j].id;
     assert.ok(Math.abs(D.mechAdjust(a,b)+D.mechAdjust(b,a))<1e-9);
     assert.ok(Math.abs(D.M(a,b)+D.M(b,a))<1e-8);
   }
   env.OW.cfg.slots=6;
-  assert.equal(D.mechAdjust('pharah','reaper'),0);
-  assert.equal(D.M('pharah','reaper'),null);
+  assert.equal(D.MECHANIC_REVIEW_6V6,'2026-12-31');
+  for(const [a,b,v] of [['brigitte','tracer',1],['ana','mauga',2.2],['ramattra','reinhardt',.5],
+      ['dva','tracer',0],['vendetta','zarya',-3.5],['zarya','dva',2.2]]){
+    assert.equal(D.mechAdjust(a,b),v);
+    assert.equal(D.mechanicalEvidence(a,b).adj,v);
+    assert.ok(D.mechAdjust(a,b)===-D.mechAdjust(b,a));
+    assert.equal(D.M(a,b),-D.M(b,a));
+  }
+  assert.equal(D.mechanicalEvidence('dva','tracer').direction,0);
+  env.OW.cfg.slots=5;
+  assert.equal(D.mechAdjust('brigitte','tracer'),2.5);
+});
+
+test('平衡补丁只暂停对应模式的纠偏，通用补丁两边都暂停，复核当日仍有效',()=>{
+  for(const m of ['5v5','6v6','all']){
+    const {D,OW}=make({patches:{dva:[{d:'2027-01-01',m,k:'balance',g:[]}],
+      zarya:[{d:'2026-12-31',m:'all',k:'balance',g:[]}]}});
+    for(const slots of [5,6]){
+      OW.cfg.slots=slots;
+      const stale=m==='all' || m===slots+'v'+slots;
+      assert.equal(D.mechanicalEvidence('dva','zarya').stale,stale);
+      assert.equal(D.mechAdjust('zarya','dva'),stale?0:2.2);
+    }
+  }
 });

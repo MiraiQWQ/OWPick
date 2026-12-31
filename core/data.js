@@ -18,14 +18,13 @@ function useData(d, label){
   // 旧版在线包不能覆盖更新的本地韩服数据。
   nexon = [d.nexon, LOCAL?.nexon].filter(validNexon)
     .sort((a,b)=>b.date.localeCompare(a.date))[0] || null;
-  peerCache.clear(); duelCache.clear(); duelCenterCache = null; wrCenterCache.clear();
+  clearMatchupCaches();
   DATA = d; HEROES.length = 0; HEROES.push(...d.heroes); clearObj(H); clearObj(IDX);
   d.heroes.forEach((h,i)=>{ IDX[h.id]=i; });
   HEROES.forEach(h=>{ H[h.id]=h; });
-  SYN = makeTable(d, 'synergy'); MAT6 = makeTable(d, 'matrix6');
+  SYN = makeTable(d, 'synergy'); MAT6 = Array.isArray(d.matrix6) ? {m:d.matrix6, idx:IDX} : null;
   META5 = metaTable(d, '5v5');
-  // 元数据必须与相同数据源的矩阵配对，不用另一批次的证据解释旧指数。
-  META6 = Array.isArray(d.matrix6) ? metaTable(d, '6v6') : metaTable(LOCAL, '6v6', true);
+  META6 = metaTable(d, '6v6');
   STATS = d.stats && d.stats['5v5'] ? d.stats : LOCAL?.stats || null;
   RANKST = d.rankStats && d.rankStats.h ? d.rankStats : LOCAL?.rankStats || null; rankCache = null;
   dataLabel = label;
@@ -96,7 +95,7 @@ const badgeText = () => badge().text;
 /** 旧版整包日期不等于分项日期。没有来源状态就明确返回未知。 */
 const datasetInfo = (key,d=DATA) => d?.datasetStatus?.[key] || {status:'unknown',updatedAt:null};
 
-/* 在线数据是旧版本、没有某一项（搭档 / 6v6 克制表）时，退回本地 data.js 里的（按英雄 id 查，名单顺序不同也没关系） */
+/* 在线数据是旧版本、没有某一项（搭档）时，退回本地 data.js 里的（按英雄 id 查，名单顺序不同也没关系） */
 function makeTable(d, key){
   if(Array.isArray(d[key])) return {m:d[key], idx:IDX};
   const L = LOCAL;
@@ -111,12 +110,11 @@ function tget(T, a, b){
   return v==null ? null : v;
 }
 const is6 = () => cfg.slots >= 6;
-/* 6v6 克制表（两个坦克，和 5v5 不完全一样）；某一对在 6v6 里样本不够时退回 5v5 的分数 */
+// 旧指数只保留给历史证据检查，不能跨模式补缺或参与推荐。
 let MAT6 = null;
-const has6 = () => !!MAT6;
-/** a 对 b 的克制分数（正 = a 克 b），按当前 5v5 / 6v6 取，没有数据返回 null */
+const has6 = () => !!META6?.observed;
 function legacyIndex(a, b){
-  if(is6()){ const v = tget(MAT6, a, b); if(v!=null) return v; }
+  if(is6()) return has6() ? tget(MAT6,a,b) : null;
   const i = IDX[a], j = IDX[b];
   if(i===undefined || j===undefined) return null;
   const v = DATA.matrix[i][j];
@@ -129,11 +127,10 @@ function legacyIndex(a, b){
    它们统计指数占优时保守降权，不能被展示成已确认的直接克制。 */
 let META5 = null, META6 = null;
 const LOW_DIRECT = new Set(['mercy', 'lifeweaver']);
-function metaTable(d, mode, local=false){
+function metaTable(d, mode){
   const m = d && d.counterMeta && d.counterMeta[mode];
   if(!Array.isArray(m)) return null;
-  const idx = local ? Object.fromEntries(d.heroes.map((h,i)=>[h.id,i])) : IDX;
-  return {m, idx, observed: d.counterMetaSource?.[mode]==='observed'};
+  return {m, idx:IDX, observed: d.counterMetaSource?.[mode]==='observed'};
 }
 const pct = x => typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= 100 ? x : null;
 // 同模式、同对手的同职业参照。删除本对位，避免用自己验证自己。
@@ -154,25 +151,28 @@ function peerMedian(table,mode,a,b){
   peerCache.set(key,value);
   return value;
 }
-// 只读取同一模式的原始互杀占比，不用 100 减去另一页的取整值。
-function duelStats(a,b,table=is6() && tget(MAT6,a,b)!=null ? META6 : META5){
+// 原始读数只取当前模式、当前方向的实测页。
+const observedTable = () => is6() ? META6 : META5;
+function observedStat(table,a,b,col){
   if(!table?.observed) return null;
   const row=tget(table,a,b);
-  return pct(row?.[0])!=null && row[2]>0 ? {share:row[0],players:row[2]} : null;
+  return pct(row?.[col])!=null && Number.isFinite(row[2]) && row[2]>0
+    ? {share:row[col],players:row[2]} : null;
 }
+const duelStats = (a,b) => observedStat(observedTable(),a,b,0);
+const teamStats = (a,b) => observedStat(observedTable(),a,b,1);
 // 同一对手、同一模式，按英雄等权平均，排除自己和镜像。
 const duelCache = new Map();
 function relativeDuel(a,b){
-  const mode6=is6() && tget(MAT6,a,b)!=null;
+  const mode6=is6();
   const key=(mode6?'6|':'5|')+a+'|'+b;
   if(duelCache.has(key)) return duelCache.get(key);
-  const table=mode6 ? META6 : META5;
-  const stat=duelStats(a,b,table);
+  const stat=duelStats(a,b);
   if(!stat){ duelCache.set(key,null); return null; }
   let sum=0,count=0;
   for(const h of HEROES){
     if(h.id===a || h.id===b || h.role!==H[a].role) continue;
-    const peer=duelStats(h.id,b,table);
+    const peer=duelStats(h.id,b);
     if(peer){sum+=peer.share;count++;}
   }
   const average=count ? sum/count : null;
@@ -182,7 +182,8 @@ function relativeDuel(a,b){
 }
 const CENTER_ROLES = ['tank', 'damage', 'support'];
 const MIN_BASE = 4;
-const WR_WEIGHT = 0.25, DUEL_WEIGHT = 0.75;
+const WR_WEIGHT = 0.15, DUEL_WEIGHT = 0.70, TEAM_WEIGHT = 0.40, WR_PRIOR = 100;
+const DUEL_WEIGHT_6V6 = 0.75, TEAM_WEIGHT_6V6 = 0.50;
 // 纯辅助挂件型英雄（天使平时互杀均值仅 ~9%）的对位击杀在 logit 尾端极易把偶发开大反杀放大为虚假克制，统一按对称小权重缩放。
 const NON_DUEL = new Set(['mercy']);
 const NON_DUEL_SCALE = 0.1;
@@ -228,8 +229,13 @@ function buildRoleCenter(getProb){
       mRR[r1][r2] = c ? s / c : null;
     }
   }
-  return (a, b) => {
+  // 固定每一对的计算方向，反向只取负号，避免浮点舍入造成微小不对称。
+  return function centered(a, b){
     if(a === b || !H[a] || !H[b]) return null;
+    if(a>b){
+      const v=centered(b,a);
+      return v==null ? null : -v;
+    }
     const p = getProb(a, b);
     if(p == null) return null;
     const rA = H[a].role, rB = H[b].role;
@@ -240,32 +246,36 @@ function buildRoleCenter(getProb){
     return (p - 0.5) * 100;
   };
 }
-let duelCenterCache = null;
-function duelCenter(){
-  if(duelCenterCache) return duelCenterCache;
-  duelCenterCache = buildRoleCenter((a, b) => {
-    const ab = duelStats(a, b, META5), ba = duelStats(b, a, META5);
-    if(!ab || !ba || !(Math.min(ab.players, ba.players) > 0)) return null;
-    const tot = ab.share + ba.share;
-    return tot > 0 ? ab.share / tot : null;
-  });
-  return duelCenterCache;
+// 两种观测各自按模式建立基线，不能拿击杀基线解释同场死亡。
+const centerCache = new Map();
+function clearMatchupCaches(){
+  peerCache.clear(); duelCache.clear(); centerCache.clear(); wrCenterCache.clear();
 }
-/** 对称对位击杀净优势（百分点）：按职责双向扣除英雄自身平时击杀基线，再按较小样本向 0 收缩；6v6 或缺双向实测返回 null */
-function duelEdge(a,b){
-  if(is6() || a===b || !H[a] || !H[b] || !META5?.observed) return null;
-  const ab=duelStats(a,b,META5), ba=duelStats(b,a,META5);
+function observedEdge(a,b,col){
+  const table=observedTable();
+  if(!table?.observed || a===b || !H[a] || !H[b]) return null;
+  const read=(x,y)=>observedStat(table,x,y,col);
+  const ab=read(a,b), ba=read(b,a);
   if(!ab || !ba) return null;
-  const n=Math.min(ab.players, ba.players);
-  if(!(n>0)) return null;
-  const v=duelCenter()(a,b);
+  const key=patchMode()+'|'+col;
+  if(!centerCache.has(key)){
+    centerCache.set(key,buildRoleCenter((x,y)=>{
+      const xy=read(x,y), yx=read(y,x);
+      if(!xy || !yx || xy.share+yx.share===0) return null;
+      return xy.share/(xy.share+yx.share);
+    }));
+  }
+  const v=centerCache.get(key)(a,b);
   if(v==null) return null;
-  const scale = (NON_DUEL.has(a) || NON_DUEL.has(b)) ? NON_DUEL_SCALE : 1;
-  return v * Math.min(1, n / 200) * scale;
+  const n=Math.min(ab.players,ba.players);
+  const scale=col===0 && (NON_DUEL.has(a)||NON_DUEL.has(b)) ? NON_DUEL_SCALE : 1;
+  return v*Math.min(1,n/200)*scale;
 }
+const duelEdge = (a,b) => observedEdge(a,b,0);
+const teamEdge = (a,b) => observedEdge(a,b,1);
 function counterEvidence(a, b){
   const raw = legacyIndex(a,b); if(raw == null) return null;
-  const mode6 = is6() && tget(MAT6,a,b) != null;
+  const mode6 = is6();
   const mode=mode6?'6v6':'5v5', table=mode6?META6:META5;
   const m=tget(table,a,b), reverse=tget(table,b,a);
   // 展示本方向的实际观测；计算将两个方向转换到同一坐标，保证正反推荐分对称。
@@ -319,9 +329,10 @@ function counterEvidence(a, b){
 }
 const recM = (a,b) => counterEvidence(a,b)?.score ?? null;
 /* 独立的、经联网与人工逐条核实的技能机制规则；结合 2026 赛季技能改动与实战共识复核（2026-12-31）。
-   [优势方, 劣势方, 复核经验分, 类型, 原因, 轻度纠偏分, 可选项{mutual, tag}]。
+   [优势方, 劣势方, 复核经验分, 类型, 原因, 轻度纠偏分, 可选项{mutual, tag, adj6}]。
    adj 为综合分里的对称轻度纠偏（对 [a,b] 加 adj，对 [b,a] 减 adj）；mutual 表示双方互克/双向风险/版本提醒（direction=0）。 */
 const MECHANIC_REVIEW = '2026-12-31';
+const MECHANIC_REVIEW_6V6 = '2026-12-31';
 const MECHANIC_CAP = 3;
 const MECHANIC_ROWS = [
   // 第 1 批：反常识统计修正与经典防空/反突进
@@ -335,24 +346,24 @@ const MECHANIC_ROWS = [
   ['jetpack-cat','pharah',0.9,'辅助防空','常驻高机动自由高速飞行极其克制法老之鹰的慢速火箭；属辅助位特殊规则，正面打爆双飞仍需配合输出位。',-2.0,{tag:'辅助防空'}],
   ['juno','pharah',0.5,'辅助限制','高机动加直射与追踪飞雷不易被法鸡炸死、可限制骚扰；属辅助位特殊规则，不能替代主力防空输出。',-10.0,{tag:'辅助限制'}],
   ['doctrine','pharah',0.5,'辅助限制','直射武器加注能飞行可限制骚扰法鸡、不易被火箭直击；属辅助位特殊规则，主防空仍需输出位或 D.Va。',-6.5,{tag:'辅助限制'}],
-  ['brigitte','tracer',0.9,'功能克制','连枷、飞锤击退、盾击和护甲包可有效保后排并打断猎空切入，属团队反突进而非单杀优势。',2.5],
+  ['brigitte','tracer',0.9,'功能克制','连枷、飞锤击退、盾击和护甲包可有效保后排并打断猎空切入，属团队反突进而非单杀优势。',2.5,{adj6:1.0}],
   ['brigitte','wrecking-ball',0.9,'功能克制','飞锤击退与盾击可打断破坏球滚动和砸地节奏、护甲包保后排，属团队反突进而非单杀优势。',3.5],
   ['brigitte','doomfist',0.8,'功能克制','飞锤位移与盾击可干扰末日铁拳蓄拳和进场节奏、保护后排；需防铁拳绕视角强冲。',3.2],
   ['winston','zenyatta',0,'风险提示','双向风险：温斯顿切落单禅雅塔占优；但若副辅保住禅雅塔，挂乱会极快融化跳进来的坦克。',2.0,{mutual:true}],
   ['tracer','zenyatta',0,'风险提示','双向风险：猎空切孤立无位移的禅雅塔占优；但若禅雅塔有队友保或提前挂乱反打，猎空同样易被秒。',1.5,{mutual:true}],
   // 第 2 批：功能型克制、2026 路霸重做与经典对位复核
-  ['ana','mauga',0.8,'功能克制','禁疗手雷直接废掉心脏过载的吸血续航，睡眠镖也易命中大身板；注意视线、冷却和敌方雾子铃净化。',3.5],
+  ['ana','mauga',0.8,'功能克制','禁疗手雷直接废掉心脏过载的吸血续航，睡眠镖也易命中大身板；注意视线、冷却和敌方雾子铃净化。',3.5,{adj6:2.2}],
   ['ana','junker-queen',0.8,'功能克制','禁疗可阻断创伤流血与大招带来的持续自疗；仍受掩体、冷却和敌方净化影响。',2.5],
   ['kiriko','ana',0.8,'功能克制','铃可为队友群体净化禁疗或睡眠；这是团队保护而非单挑优势，需要保留技能。',2.0],
   ['kiriko','junker-queen',0.7,'功能克制','铃可群体净化渣客女王大招「轰翻天」的禁疗与创伤效果，留好冷却属团队保护。',1.0],
   ['ana','roadhog',1.0,'功能克制','禁疗能限制呼吸器自疗，但路霸「废品压缩器」可吸收正面射弹并反轰；别往压缩器脸上丢，改砸墙/砸地或等交完再扔。',1.0],
   ['reaper','winston',0.6,'位置依赖','近身散射枪和自疗能快速压制温斯顿；但温斯顿常靠跳跃和屏障避战绕后切后排，别只盯着坦克追。',0.5],
-  ['ramattra','reinhardt',0.8,'技能交互','天罚形态猛拳可穿透莱因哈特屏障，中近距离小优；但要防冲锋和裂地猛击。',1.5],
+  ['ramattra','reinhardt',0.8,'技能交互','天罚形态猛拳可穿透莱因哈特屏障，中近距离小优；但要防冲锋和裂地猛击。',1.5,{adj6:0.5}],
   ['dva','mauga',0.9,'技能交互','防御矩阵可在毛加开心脏过载时直接吞掉双机枪子弹、断掉吸血续航；高机动也方便抢高台。',1.5],
   ['sigma','mauga',0.8,'技能交互','动能俘获可吸收双机枪断毛加吸血，实验屏障还能隔断毛加与敌方治疗的视线。',1.5],
   ['mei','wrecking-ball',0.9,'功能克制','冰霜冲击枪持续减速破坏球动量，冰墙可封死撤退路线将其孤立集火，属团队功能克制。',3.5],
   ['roadhog','wrecking-ball',0.8,'功能克制','链钩可直接打断破坏球高速滚动并拉进己方火力圈；留钩抓进场或准备撤离的瞬间。',2.0],
-  ['dva','tracer',0.6,'技能交互','防御矩阵可在脉冲炸弹飞行途中直接吞掉（仅限技能窗口，粘住后无法清除），推进器也可协助保后排。',1.0],
+  ['dva','tracer',0.6,'技能交互','防御矩阵可在脉冲炸弹飞行途中直接吞掉（仅限技能窗口，粘住后无法清除），推进器也可协助保后排。',1.0,{adj6:0}],
   ['mei','dva',0.6,'技能交互','近距离用主武器穿过矩阵，等她推进落地再用冰墙隔开支援；远距离冰锥会被矩阵挡住。',0.8],
   ['zarya','genji',1.0,'技能交互','主武器光束不能被反弹；距离和源氏撤离技能仍重要。',0.8],
   ['mei','genji',0.8,'技能交互','近距离喷射攻击不被反弹，减速能限制位移；冰锥则可能被反弹。',0.8],
@@ -382,7 +393,7 @@ const MECHANIC_ROWS = [
   ['doctrine','wrecking-ball',0.5,'大招窗口','大招救赎恩典按比例削最大血量对破坏球有效，但破坏球高机动容易直接滚走脱战。',0.6],
   ['vendetta','dva',0.9,'技能交互','近战光束巨剑无视防御矩阵，贴脸压制 D.Va 很强；D.Va 需靠推进器拉高台和距离。',1.0],
   ['pharah','vendetta',1.0,'位置依赖','高空滞空完全压制近战输出斩仇，斩仇很难在空中稳定威胁法老之鹰。',1.0],
-  ['vendetta','zarya',0,'风险提示','双方正常对位，别盲信击杀分：斩仇重砍节奏固定，容易给查莉娅双盾送满能量被反杀。',-4.5,{mutual:true}],
+  ['vendetta','zarya',0,'风险提示','双方正常对位，别盲信击杀分：斩仇重砍节奏固定，容易给查莉娅双盾送满能量被反杀。',-4.5,{mutual:true,adj6:-3.5}],
   ['dmon','dva',0.9,'技能交互','等离子剑近战无视防御矩阵，屏障可挡微型飞弹；但 D.Mon 助推器只能水平突进，怕 D.Va 抢高台拉扯。',1.0],
   ['ramattra','dmon',0.8,'技能交互','天罚形态猛拳可直接穿透 D.Mon 的强力屏障，正面近战压制有效。',1.5],
   ['hudson','wrecking-ball',1.2,'功能克制','大摆拳直接刹停并 50% 减速破坏球，雨伞可挡撞击，是破坏球公认大克星。',2.0],
@@ -391,7 +402,7 @@ const MECHANIC_ROWS = [
 ];
 const mechanicIndex = new Map();
 for(const [a,b,value,kind,reason,adj=0,opts={}] of MECHANIC_ROWS){
-  const rule = {winner:a, loser:b, value, kind, reason, adj, mutual:!!opts.mutual, tag:opts.tag||'', reviewed:MECHANIC_REVIEW};
+  const rule = {winner:a, loser:b, value, kind, reason, adj, adj6:opts.adj6, mutual:!!opts.mutual, tag:opts.tag||'', reviewed:MECHANIC_REVIEW};
   mechanicIndex.set(a+'|'+b,rule); mechanicIndex.set(b+'|'+a,rule);
 }
 // 原创通用技能条件，只从当前 OWPick 已有官网技能描述确认（仅做文字提醒，不额外改分）。
@@ -418,37 +429,33 @@ function derivedMechanic(a,b){
 function mechanicalEvidence(a,b){
   if(!H[a] || !H[b] || a===b) return null;
   const rule = mechanicIndex.get(a+'|'+b)||derivedMechanic(a,b); if(!rule) return null;
-  const stale = [a,b].some(id=>modePatches(id).some(p=>p.k==='balance' && p.d>rule.reviewed));
-  const direction = rule.mutual ? 0 : (a===rule.winner ? 1 : -1);
-  const adj = stale || !rule.adj ? 0 : (a===rule.winner ? rule.adj : -rule.adj);
-  return {...rule, direction, stale, score:stale?0:direction*rule.value, adj};
+  const reviewed = is6() ? MECHANIC_REVIEW_6V6 : rule.reviewed;
+  const stale = [a,b].some(id=>modePatches(id).some(p=>p.k==='balance' && p.d>reviewed));
+  const correction = is6() ? rule.adj6 ?? rule.adj : rule.adj;
+  const direction = rule.mutual || (is6() && rule.adj6===0) ? 0 : (a===rule.winner ? 1 : -1);
+  const adj = stale || !correction ? 0 : (a===rule.winner ? correction : -correction);
+  return {...rule, reviewed, direction, stale, score:stale?0:direction*rule.value, adj};
 }
-/** 已确认机制规则的轻度纠偏分（百分点，正反严格对称；待复核、6v6 或自动派生规则为 0） */
 function mechAdjust(a,b){
-  if(is6() || a===b || !H[a] || !H[b]) return 0;
-  const rule = mechanicIndex.get(a+'|'+b);
-  if(!rule || !rule.adj) return 0;
-  const stale = [a,b].some(id=>modePatches(id).some(p=>p.k==='balance' && p.d>rule.reviewed));
-  if(stale) return 0;
-  return a===rule.winner ? rule.adj : -rule.adj;
+  return mechanicIndex.has(a+'|'+b) ? mechanicalEvidence(a,b)?.adj ?? 0 : 0;
 }
 
 /* 搭档协同：两个英雄在同一队时，比各自平时多赢的百分点（Counterwatch 搭档统计，已扣掉英雄本身强弱；同队不到 200 场的组合没有） */
 let SYN = null;
-// 6v6 下坦克 + 坦克不用这份：5v5 一队只有一个坦克，这种组合样本极少、分数不可信（双坦搭配看 duo()）
+// 这份搭档统计没有独立的 6v6 样本，双坦提示另看 duo()。
 const bothTank = (a, b) => H[a] && H[b] && H[a].role === 'tank' && H[b].role === 'tank';
-const S = (a, b) => is6() && bothTank(a, b) ? null : tget(SYN, a, b);
-const hasSyn = () => !!SYN;
-/* 英雄强度：Counterwatch 梯队榜，{wr 胜率（已按场次向 50% 收缩）, pr 出场率 %, t 梯队 S~F, n 场次}；6v6 没有就用 5v5 的 */
+const S = (a, b) => is6() ? null : tget(SYN, a, b);
+const hasSyn = () => !is6() && !!SYN;
+/* 英雄强度：Counterwatch 梯队榜，{wr 胜率（已按场次向 50% 收缩）, pr 出场率 %, t 梯队 S~F, n 场次}；各模式独立 */
 let STATS = null;
-const hasStats = () => !!STATS || rankActive();
+const hasStats = () => !!STATS?.[patchMode()] || rankActive();
 /* 分段位的英雄强度：暴雪官网英雄统计（竞技职责排位，只有 5v5，只有胜率 / 出场率，没有克制关系）。
    rankStats = {src, ranks: ['bronze', …], h: {id: [[胜率, 出场率] | null, …]}}。
    选了段位区间（cfg.rankLo ~ cfg.rankHi，段位序号 0~7；rankLo 为 null = 全部）并且是 5v5 时，版本强度改用这个区间的：
    每个段位的胜率先按出场率向 50% 收缩（出场率 1% 收一半，冷门英雄不会因为运气排到前面），再把区间里的段位平均；
    梯队字母按 Counterwatch 的分界算。对阵胜率单独读取韩国官网数据 */
 let RANKST = null, rankCache = null;
-const RANK_CN = ['青铜', '白银', '黄金', '白金', '翡翠', '钻石', '大师', '宗师与冠军'];
+const RANK_CN = ['青铜', '白银', '黄金', '白金', '翡翠', '钻石', '大师', '宗师与英杰'];
 const RANK_SHRINK = 1;   // 出场率（%）的先验：wr' = 50 + (wr − 50) × pr / (pr + 1)
 const TIER_CUT = [['S', 53], ['A', 51.5], ['B', 50], ['C', 48.5], ['D', 47]];   // 和 Counterwatch 梯队榜的分界差不多，其余为 F
 const tierOf = wr => (TIER_CUT.find(c=>wr >= c[1]) || ['F'])[0];
@@ -463,9 +470,9 @@ function rankRange(){
 function rankText(){ const r = rankRange(); return !r ? '' : r[0] === r[1] ? RANK_CN[r[0]] : `${RANK_CN[r[0]]} ~ ${RANK_CN[r[1]]}`; }
 /** 现在版本强度是不是用分段位的（选了段位、5v5） */
 const rankActive = () => !!rankRange() && !is6();
-// Nexon 的第 0 档是官网全部段位，1–8 为青铜到宗师与冠军。
+// Nexon 的第 0 档是官网全部段位，1–8 为青铜到宗师与英杰。
 // w 是官网的对阵权重，不是整数场数。缺任一所选档就不合并。
-function matchup(a,b){
+function matchupTotals(a,b){
   if(is6() || !nexon || a===b || !H[a] || !H[b]) return null;
   const range=rankRange();
   if(cfg.rankLo!=null && !range) return null;
@@ -477,7 +484,11 @@ function matchup(a,b){
        row[1]<=0 || row[0]<0 || row[0]>row[1]) return null;
     wins+=row[0]; weight+=row[1];
   }
-  return weight>0 ? wins/weight*100 : null;
+  return weight>0 ? [wins,weight] : null;
+}
+function matchup(a,b){
+  const row=matchupTotals(a,b);
+  return row ? row[0]/row[1]*100 : null;
 }
 const wrCenterCache = new Map();
 function wrCenter(){
@@ -485,10 +496,12 @@ function wrCenter(){
   const key=range ? range[0]+'-'+range[1] : 'all';
   if(wrCenterCache.has(key)) return wrCenterCache.get(key);
   const fn=buildRoleCenter((a,b)=>{
-    const ab=matchup(a,b), ba=matchup(b,a);
-    if(ab==null || ba==null) return null;
-    const tot=ab+ba;
-    return tot>0 ? ab/tot : null;
+    const ab=matchupTotals(a,b), ba=matchupTotals(b,a);
+    if(!ab || !ba) return null;
+    // 先合并所选档，先验只加一次。反向使用同一份概率的补数。
+    const [wins,weight]=a<b ? ab : ba;
+    const p=(wins+WR_PRIOR/2)/(weight+WR_PRIOR);
+    return a<b ? p : 1-p;
   });
   wrCenterCache.set(key,fn);
   return fn;
@@ -499,17 +512,22 @@ function wrEdge(a,b){
   return wrCenter()(a,b);
 }
 function M(a,b){
-  const wr=wrEdge(a,b);
-  if(wr==null) return null;
-  const duel=duelEdge(a,b);
-  const base=duel==null ? wr : WR_WEIGHT*wr + DUEL_WEIGHT*duel;
-  return base + mechAdjust(a,b);
+  const wr=wrEdge(a,b), duel=duelEdge(a,b);
+  if(wr==null){
+    if(duel==null || (!is6() && rankRange()!=null)) return null;
+    return DUEL_WEIGHT_6V6*duel + TEAM_WEIGHT_6V6*(teamEdge(a,b) ?? 0) + mechAdjust(a,b);
+  }
+  const base=duel==null ? wr : DUEL_WEIGHT*duel + WR_WEIGHT*wr;
+  return base + TEAM_WEIGHT*(teamEdge(a,b) ?? 0) + mechAdjust(a,b);
 }
-function matchupSource(){
+function matchupSource(pairs=[]){
+  if(is6()) return has6() ? '6v6 · 全段位实测' : '6v6 · 数据不足';
   const rank=rankText() || '全段位';
-  if(is6()) return '6v6 · 数据不足';
-  if(!nexon?.date) return '数据不足';
-  return rank+' · '+nexon.date+(META5?.observed ? ' + 对位击杀' : '');
+  const fallback=pairs.filter(p=>p.wrEdge==null && p.duel!=null).length;
+  if(!rankActive() && META5?.observed && (!nexon || fallback))
+    return rank+' · '+(fallback && fallback<pairs.length?'部分对位':'')+'暂缺韩服数据（仅对位击杀 + 同场死亡）';
+  if(!nexon) return rank+' · 数据不足';
+  return rank+' · '+nexon.date+(META5?.observed ? ' + 对位击杀 + 同场死亡' : '');
 }
 /** 改段位区间：lo = null 为全部 */
 function setRank(lo, hi){ cfg.rankLo = lo == null ? null : +lo; cfg.rankHi = lo == null ? null : (hi == null ? +lo : +hi); rankCache = null; wrCenterCache.clear(); OW.util.saveCfg(); emit('prefs', 'rank'); }
@@ -528,8 +546,8 @@ function rankStat(id){
   }
   return rankCache.m[id] || null;
 }
-const heroStat = id => rankActive() ? rankStat(id) : (STATS && ((is6() && STATS['6v6'] && STATS['6v6'][id]) || STATS['5v5']?.[id])) || null;
-const statMode = id => rankActive() ? rankText() : STATS && is6() && STATS['6v6'] && STATS['6v6'][id] ? '6v6' : '5v5';
+const heroStat = id => rankActive() ? rankStat(id) : STATS?.[patchMode()]?.[id] || null;
+const statMode = id => rankActive() ? rankText() : patchMode();
 /** 版本强度的来源说明（鼠标悬停 / 推荐偏好里用） */
 const statSrc = () => rankActive() ? `暴雪官网英雄统计 · ${rankText()}（竞技职责排位，出场率低的已向 50% 收缩）` : 'Counterwatch 梯队榜 · 全段位（场次少的已向 50% 收缩）';
 
@@ -577,7 +595,7 @@ function duo(a, b){
 function addRosterHero(h){
   if(!validHero(h) || H[h.id]) return false;
   const nh = {id:h.id, en:h.en, cn:h.cn, role:h.role, sub:h.sub, new:true, nodata:true};
-  HEROES.push(nh); H[h.id]=nh; duelCenterCache=null; wrCenterCache.clear(); return true;
+  HEROES.push(nh); H[h.id]=nh; clearMatchupCaches(); return true;
 }
 let dataStatus = '';
 const setStatus = t => { dataStatus = t; emit('dataStatus', t); };
@@ -889,14 +907,30 @@ const patchDir = p => p.g.reduce((s,g)=>s + g[1].reduce((t,l)=>t+(l[1]||0), 0), 
 // 威能列表 [级别, 英文名, 中文名, 说明, 图标]；在线数据是旧版本时退回本地 data.js
 const heroPerks = id => (DATA.info && DATA.info[id] && DATA.info[id].pk) || LOCAL?.info?.[id]?.pk || null;
 /** 页面底部那段数据来源说明 */
-function footText(){
-  return matchupSource()+'。综合对位分 = 75% 对位击杀净优势 + 25% 韩服分段胜率净差 + 已确认机制轻度纠偏（正反严格对称，韩服胜率保留官网原始数据）。跨段位按官网权重合并，缺所选段位数据时不估算。';
+function footText(pairs=[]){
+  const source=matchupSource(pairs);
+  const weight=v=>Math.round(100*v)+'%';
+  const direct=weight(DUEL_WEIGHT_6V6)+' 对位击杀 + '+weight(TEAM_WEIGHT_6V6)+' 同场死亡';
+  const team=' + '+weight(TEAM_WEIGHT)+' 同场死亡';
+  const parts=[];
+  if(is6()) parts.push(direct);
+  else {
+    const fallback=!rankActive() && (!nexon || pairs.some(p=>p.wrEdge==null));
+    if(nexon && META5?.observed && (!pairs.length || pairs.some(p=>p.wrEdge!=null && p.duel!=null)))
+      parts.push(weight(DUEL_WEIGHT)+' 对位击杀 + '+weight(WR_WEIGHT)+' 韩服胜率'+team);
+    if(nexon && (!META5?.observed || pairs.some(p=>p.duel==null)))
+      parts.push('缺击杀时用 100% 韩服胜率'+team);
+    if(fallback && META5?.observed) parts.push('缺韩服时用 '+direct);
+  }
+  if(!parts.length || source.includes('数据不足')) return source+'。缺数据不估算。';
+  return source+'。综合分按净值计算，'+parts.join('，')+'，再加机制纠偏。同场死亡指同场时对方占双方死亡的比例，缺项不加分。'
+    +(!is6() && nexon && (!pairs.length || pairs.some(p=>p.wrEdge!=null)) ? '韩服胜率展示官网原值，评分时按权重合并并减弱小样本影响。指定段位缺档不估算。' : '');
 }
 
 OW.data = {
   get DATA(){ return DATA; }, HEROES, H, IDX, useData, initData, badge, badgeText, get status(){ return dataStatus; },
   OLD_DAYS, dataTime, dataDay, dataAge, datasetInfo, compareFreshness, nextRun, fetchFirst, localFresh, loadRemoteIfStale,
-  makeTable, tget, is6, has6, M, WR_WEIGHT, DUEL_WEIGHT, wrEdge, duelStats, relativeDuel, duelEdge, counterEvidence, recM, mechanicalEvidence, mechAdjust, MECHANIC_CAP, MECHANIC_REVIEW, S, hasSyn, hasStats, heroStat, statMode, statSrc,
+  makeTable, tget, is6, has6, M, WR_WEIGHT, DUEL_WEIGHT, TEAM_WEIGHT, WR_PRIOR, DUEL_WEIGHT_6V6, TEAM_WEIGHT_6V6, teamStats, teamEdge, wrEdge, duelStats, relativeDuel, duelEdge, counterEvidence, recM, mechanicalEvidence, mechAdjust, MECHANIC_CAP, MECHANIC_REVIEW, MECHANIC_REVIEW_6V6, S, hasSyn, hasStats, heroStat, statMode, statSrc,
   RANK_CN, TIER_CUT, tierOf, hasRank, rankRange, rankText, rankActive, matchup, matchupSource, setRank, rankStat,
   COMPS, STYLE_CN, STYLE_SHORT, SUB_STYLE, heroStyle, teamStyle, BEATS, beatenBy, styleEdge, DUOS, duoType, duo,
   addRosterHero, loadRemoteData, checkRoster,

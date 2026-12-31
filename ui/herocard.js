@@ -65,10 +65,10 @@ function openCard(id){
   const pkHtml = perkSection(id);
   if(pkHtml) html += `<section class="hc-sec" id="hcPerks">${pkHtml}</section>`;
   const pairs=R.evaluate(h,D.HEROES.filter(x=>x.id!==id).map(x=>x.id));
-  html+='<section class="hc-sec"><h3>综合对位 · '+esc(D.matchupSource())+'</h3>'+
+  html+='<section class="hc-sec"><h3>综合对位 · '+esc(D.matchupSource(pairs.matchups))+'</h3>'+
     ui.duelDetails(pairs,{showMissing:true,hideMechanics:true})+'</section>';
   const mechanics = D.HEROES.filter(x=>x.id!==id).map(x=>[x.id,D.mechanicalEvidence(id,x.id)]).filter(p=>p[1]);
-  if(mechanics.length) html += `<section class="hc-sec"><h3>技能机制参考 <span class="sub">2026 实战复核 · ${D.MECHANIC_REVIEW}</span></h3><ul class="hc-tips">`
+  if(mechanics.length) html += `<section class="hc-sec"><h3>技能机制参考 <span class="sub">${D.patchMode()} 复核 · ${D.is6()?D.MECHANIC_REVIEW_6V6:D.MECHANIC_REVIEW}</span></h3><ul class="hc-tips">`
     + mechanics.map(([e,m])=>{
       const b=ui.mechBadge(m);
       const adj=m.adj ? `（纠偏 ${m.adj>0?'+':''}${m.adj.toFixed(1)}）` : '';

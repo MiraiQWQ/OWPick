@@ -45,20 +45,22 @@ function mechBadge(m){
 }
 /* ---------- 阵容格子 ---------- */
 const TEAM_CN = {ally:'我方', enemy:'敌方'};
+const duoBadge=duo=>duo ? '<span class="mech-tag '+(duo.good?'good':'warn')+'">'+esc(duo.text)+'</span>' : '';
+const sixNotice='6v6 开发中，推荐可能不准';
 function showCounters(i){
   const id=Ss.state.enemy[i]?.hero;
   if(!H[id]) return;
   const {rows, message}=R.counterList(id);
   $('#counterTitle').textContent=H[id].cn+' 的克星';
-  const src='<p class="small muted" style="margin:0 0 10px">'+esc(D.matchupSource())+'</p>';
-  $('#counterResults').innerHTML=src+(rows.length
-    ? rows.map(({h,p})=>{
+  const src='<p class="small muted" style="margin:0 0 10px">'+esc(D.matchupSource(rows.map(row=>row.p)))+'</p>';
+  $('#counterResults').innerHTML=(D.is6()?'<p class="small warn">'+sixNotice+'</p>':'')+src+(rows.length
+    ? rows.map(({h,p,duo})=>{
         const b=p.mech && !p.mech.stale && (!p.mech.derived || p.mech.tag) ? mechBadge(p.mech) : null;
         const badge=b ? ' <span class="mech-tag '+b.cls+'" title="'+esc(p.mech.reason)+'">'+esc(b.label)+'</span>' : '';
         const adj=p.mechAdj ? '纠偏 '+(p.mechAdj>0?'+':'')+p.mechAdj.toFixed(1) : '';
-        const detail=[p.wr!=null?'胜率 '+p.wr.toFixed(1)+'%':'', p.duel!=null?'击杀 '+(p.duel>=0?'+':'')+p.duel.toFixed(1)+'%':'', adj].filter(Boolean).join(' · ');
+        const detail=[p.wr!=null?'胜率 '+p.wr.toFixed(1)+'%':'', p.duel!=null?'击杀 '+R.scoreText(p.duel):'', p.team!=null?'同场死亡净值 '+R.scoreText(p.team):'', adj].filter(Boolean).join(' · ');
         const note=p.mech && !p.mech.stale && !p.mech.derived ? '<div class="counter-note">'+esc(p.mech.reason)+'</div>' : '';
-        return '<div class="counter-row"><div class="counter-main"><div class="counter-top">'+chip(h.id,'good',null)+badge+(detail?' <span class="small muted">'+esc(detail)+'</span>':'')+'</div>'+note+'</div><b class="pos">'+esc(R.scoreText(p.value))+'</b></div>';
+        return '<div class="counter-row"><div class="counter-main"><div class="counter-top">'+chip(h.id,'good',null)+duoBadge(duo)+badge+(detail?' <span class="small muted">'+esc(detail)+'</span>':'')+'</div>'+note+'</div><b class="pos">'+esc(R.scoreText(p.value))+'</b></div>';
       }).join('')
       +(message ? '<p class="small warn" style="margin:8px 0 0">'+esc(message)+'</p>' : '')
     : '<p class="muted">'+esc(message || '数据不足')+'</p>');
@@ -118,6 +120,7 @@ function duelTip(p){
   const parts=[H[p.id]?.cn];
   if(Number.isFinite(p.wr)) parts.push('韩服胜率 '+p.wr.toFixed(1)+'%'+(Number.isFinite(p.wrEdge)?'（去基线'+(p.wrEdge>=0?'+':'')+p.wrEdge.toFixed(1)+'）':''));
   if(p.mineDuel) parts.push('对位击杀 '+p.mineDuel.share+'%'+(Number.isFinite(p.duel)?'（去基线'+(p.duel>=0?'+':'')+p.duel.toFixed(1)+'）':''));
+  if(p.mineTeam) parts.push('同场死亡 '+p.mineTeam.share+'%'+(p.team!=null?'（净值 '+R.scoreText(p.team)+'）':''));
   if(p.mechAdj) parts.push('机制纠偏 '+(p.mechAdj>0?'+':'')+p.mechAdj.toFixed(1));
   if(p.mech && !p.mech.stale) parts.push(p.mech.kind+'：'+p.mech.reason);
   return parts.filter(Boolean).join(' · ');
@@ -138,15 +141,17 @@ function duelDetails(r, opts={}){
   const item=(p,cls)=>'<span class="m-item">'+chip(p.id,cls,null,'',duelTip(p))+'<b>'+esc(R.scoreText(p.value))+'</b></span>';
   const group=(label,list,cls,fallback)=>'<div class="chips"><span class="chips-lbl">'+label+'</span>'+
     (list.map(p=>item(p,cls)).join('') || '<span class="small muted">'+fallback+'</span>')+'</div>';
+  const six=D.is6();
+  const stat=(raw,net)=>raw==null ? '—' : raw+'%'+(net==null?'':' <small class="muted">('+R.scoreText(net)+')</small>');
   const rows=[...r.matchups].reverse().map(p=>{
     const tag=p.value>R.EVEN_BAND+1e-9?'<span class="pos">好打</span>':p.value<-R.EVEN_BAND-1e-9?'<span class="neg">难打</span>':'<span class="muted">均势</span>';
-    const wr=Number.isFinite(p.wr)?p.wr.toFixed(1)+'%'+(Number.isFinite(p.wrEdge)?' <small class="muted">('+(p.wrEdge>=0?'+':'')+p.wrEdge.toFixed(1)+')</small>':''):'—';
-    const kill=p.mineDuel?p.mineDuel.share+'%'+(Number.isFinite(p.duel)?' <small class="muted">('+(p.duel>=0?'+':'')+p.duel.toFixed(1)+')</small>':''):'—';
+    const wr=six?'':'<td class="num">'+stat(p.wr?.toFixed(1),p.wrEdge)+'</td>';
+    const kill=stat(p.mineDuel?.share,p.duel), team=stat(p.mineTeam?.share,p.team);
     const adjTip=p.mech && !p.mech.stale ? ' title="'+esc(p.mech.kind+'：'+p.mech.reason)+'"' : '';
     const adj=p.mechAdj
       ? '<span class="'+rateCls(p.mechAdj)+'"'+adjTip+'>'+(p.mechAdj>0?'+':'')+p.mechAdj.toFixed(1)+'</span>'
       : p.mech && !p.mech.stale ? '<span class="muted"'+adjTip+'>提示</span>' : '<span class="muted">—</span>';
-    return '<tr><td>'+chip(p.id)+'</td><td class="num '+rateCls(p.value)+'"><b>'+esc(R.scoreText(p.value))+'</b></td><td class="num">'+wr+'</td><td class="num">'+kill+'</td><td class="num">'+adj+'</td><td>'+tag+'</td></tr>';
+    return '<tr><td>'+chip(p.id)+'</td><td class="num '+rateCls(p.value)+'"><b>'+esc(R.scoreText(p.value))+'</b></td>'+wr+'<td class="num">'+kill+'</td><td class="num">'+team+'</td><td class="num">'+adj+'</td><td>'+tag+'</td></tr>';
   });
   const miss=opts.showMissing && r.missing.length ? '<p class="small warn">'+esc(R.missingText(r.missing))+'</p>' : '';
   const mechBox=opts.hideMechanics ? '' : mechNotesHtml(r);
@@ -155,16 +160,18 @@ function duelDetails(r, opts={}){
     (r.good.length && r.note && !r.target ? '<p class="rec-note">'+esc(r.note)+'</p>' : '')+
     mechBox+
     miss+
-    '<details class="duel"><summary>查看胜率、对位击杀与机制纠偏明细（'+rows.length+'）</summary>'+
-    '<table><thead><tr><th>对手</th><th class="num">综合分</th><th class="num">韩服胜率</th><th class="num">对位击杀</th><th class="num">机制纠偏</th><th>判定</th></tr></thead><tbody>'+
-    rows.join('')+'</tbody></table><p class="small muted">'+esc(D.matchupSource())+' · 综合分 = 75% 对位击杀净优势 + 25% 韩服胜率净差 + 已确认机制纠偏；韩服胜率保留官网原始数据，括号为按职责双向去基线后的净值。</p></details>';
+    '<details class="duel"><summary>查看对位明细与机制纠偏（'+rows.length+'）</summary>'+
+    '<table><thead><tr><th>对手</th><th class="num">综合分</th>'+(six?'':'<th class="num">韩服胜率</th>')+
+    '<th class="num">对位击杀</th><th class="num">同场死亡</th><th class="num">机制纠偏</th><th>判定</th></tr></thead><tbody>'+
+    rows.join('')+'</tbody></table><p class="small muted">括号内为扣除双方职责基线后的净值。'+esc(D.footText(r.matchups))+'</p></details>';
 }
 function renderMatchups(res){
   const {current,enemies,verdict,role}=res;
   const show=current && enemies.length;
-  document.querySelector('#roleSeg').style.display=current?'none':'';
+  document.querySelector('#roleSeg').style.display=current && !D.is6()?'none':'';
   document.querySelectorAll('#roleSeg button').forEach(b=>b.classList.toggle('on',b.dataset.role===role));
-  document.querySelector('#recSub').textContent=(enemies.length ? '已识别 '+enemies.length+' 人 · ' : '')+D.matchupSource()+' · ±0.5 以内为均势，正分好打、负分难打';
+  document.querySelector('#footNote').textContent=D.footText(res.pairs);
+  document.querySelector('#recSub').textContent=(enemies.length ? '已识别 '+enemies.length+' 人 · ' : '')+D.matchupSource(res.pairs)+' · ±0.5 以内为均势，正分好打、负分难打';
   const curBlock=show
     ? '<div class="cur-stage"><div class="cur-top">'+
         '<span class="cur-hero" data-hero="'+current.h.id+'"><span class="dot" style="background:var(--'+current.h.role+')"></span>'+esc(current.h.cn)+'</span>'+
@@ -172,14 +179,21 @@ function renderMatchups(res){
         '<div class="verdict '+res.level+'">'+esc(verdict)+'</div>'+
       '</div>'+duelDetails(current)+'</div>'
     : '<div class="verdict '+res.level+'">'+esc(verdict)+'</div>';
+  const extra=res.special || res.preview;
+  const option=extra ? '<aside class="practice-option"><strong>'+
+    (res.special?'专项备选':'手选参考')+'</strong> <span class="pick-name" data-hero="'+esc(extra.h.id)+'">'+esc(extra.h.cn)+'</span> '+
+    '<b class="'+rateCls(extra.score)+'">'+esc(R.scoreText(extra.score))+'</b> '+
+    esc(extra.reason || R.missingText(extra.missing))+'</aside>' : '';
+  const mapHint=res.mapHint ? '<p class="small muted terrain">'+esc(res.mapHint)+'</p>' : '';
   const picks=res.rows.map((r,idx)=>
     '<section class="hero-pick"><h3>'+
       (r.target ? '<span class="pick-tag">'+esc(r.note)+'</span>' : '<span class="pick-rk">0'+(idx+1)+'</span>')+
-      '<span class="pick-name" data-hero="'+r.h.id+'"><span class="dot" style="background:var(--'+r.h.role+')"></span>'+esc(r.h.cn)+'</span>'+
+      '<span class="pick-name" data-hero="'+r.h.id+'"><span class="dot" style="background:var(--'+r.h.role+')"></span>'+esc(r.h.cn)+'</span>'+duoBadge(r.duo)+
       '<span class="pick-rate '+rateCls(r.score)+'">'+esc(R.scoreText(r.score))+'</span>'+
-    '</h3>'+(r.missing.length?'<p class="small warn">'+esc(R.missingText(r.missing))+'</p>':'')+duelDetails(r)+'</section>'
+    '</h3>'+(r.practice?'<p class="rec-note">'+esc(r.practice)+'</p>':'')+
+    (r.caution?'<p class="small warn">'+esc(r.caution)+'</p>':'')+(r.missing.length?'<p class="small warn">'+esc(R.missingText(r.missing))+'</p>':'')+duelDetails(r)+'</section>'
   ).join('');
-  document.querySelector('#recList').innerHTML=curBlock+(res.warning?'<p class="small warn">'+esc(res.warning)+'</p>':'')+(picks?'<div class="picks-grid">'+picks+'</div>':'');
+  document.querySelector('#recList').innerHTML=(res.hint?'<p class="small muted formation-hint">'+esc(res.hint)+'</p>':'')+curBlock+option+mapHint+(res.warning?'<p class="small warn">'+esc(res.warning)+'</p>':'')+(picks?'<div class="picks-grid">'+picks+'</div>':'');
 }
 /** 在画布上画出当前截图和头像框（预览 / 缩略图），maxW = 最宽多少像素 */
 function drawShot(c, maxW=900){
@@ -267,13 +281,16 @@ function histStatHtml(word='网页'){
 }
 
 function rankPickerHtml(){
-  if(!D.hasRank()) return '';
+  const rankTip='6v6 仅全段位实测，段位筛选仅对 5v5 生效';
+  const tip=sixNotice+'。'+rankTip;
+  const notice=D.is6() ? '<span class="small warn"><strong>'+sixNotice+'</strong><br>'+rankTip+'</span>' : '';
+  if(!D.hasRank() && !D.rankRange()) return notice;
   const r = D.rankRange(), opt = (sel, list) => list.map(([v, t])=>`<option value="${v}"${String(sel)===String(v)?' selected':''}>${t}</option>`).join('');
   const ranks = D.RANK_CN.map((t,i)=>[i, t]);
-  return `<span class="rankpick" title="按所选段位读取真实对阵胜率，跨段位按官网权重合并">`
+  return `<span class="rankpick" title="${D.is6()?tip:'按所选段位读取真实对阵胜率，跨段位按官网权重合并'}">`
     + `<label class="rank-label">段位 <select aria-label="最低段位" data-rank="lo">${opt(r ? r[0] : '', [['', '全段位'], ...ranks])}</select></label>`
     + (r ? `<label class="rank-label">~ <select aria-label="最高段位" data-rank="hi">${opt(r[1], ranks)}</select></label>` : '')
-    + (D.is6() ? '<span class="small warn">6v6 暂无对阵胜率数据，显示数据不足</span>' : '') + `</span>`;
+    + notice + `</span>`;
 }
 /** 段位选择变了：lo 选「全部」就清掉；hi 比 lo 低时两个对调 */
 function bindRankPicker(root){

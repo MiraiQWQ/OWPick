@@ -43,9 +43,11 @@ function slotBoxes(team, W, Hh){
 }
 /** 新截图 / 重新框位置后：认出自己那格就用它；认不出时，用户手动标的保留，自动认的清掉 */
 function autoMe(){
+  const before=state.me;
   const k = src && hasBoxes() ? V.detectMe(slotBoxes('ally', src.width, src.height), src) : -1;
   if(k >= 0){ state.me = k; state.meManual = false; }
   else if(!state.meManual || state.me >= state.ally.length) state.me = -1;
+  if(state.me!==before) state.roleOverride=null;
   return k;
 }
 function recognizeAll(keepManual){
@@ -63,6 +65,7 @@ function recognizeAll(keepManual){
       // 阵亡：沿用这个格子上一张截图的英雄，四个角猜的也是它就算有把握；没有上一张就填猜的，请用户确认
       if(r.dead && prev){ s.hero = prev; s.kept = true; s.score = null; s.sure = r.guess === prev; }
       else if(r.dead && s.deadGuess){ s.hero = s.deadGuess; s.guessed = true; s.score = null; }
+      if(team==='ally' && i===state.me && s.hero!==prev) state.roleOverride=null;
     });
   }
 }
@@ -126,7 +129,7 @@ function invalidateShot(){
   OW.mapocr?.cancelMap?.();
 }
 /** 只换当前截图（测试用，不识别） */
-function setSrcCanvas(c){ invalidateShot(); src = c; }
+function setSrcCanvas(c){ invalidateShot(); state.roleOverride=null; src = c; }
 /** 地图/时间任务绑定当前截图，等英雄识别判断换局后再启动。
    新图未认出地图时，不用上一张截图的自动地图；明确手选的地图只保留在同一局。 */
 function mapForShot(shot, id){
@@ -248,12 +251,13 @@ async function takeImage(blob, name, quiet=false){
 /** 手动选 / 改正一个格子（id = '' 清空）。会把这个头像学成模板（阵亡和“?”头像不学，免得污染模板） */
 function setHero(team, idx, id){
   const s = state[team][idx]; if(!s) return;
+  if(team==='ally' && idx===state.me && s.hero!==id) state.roleOverride=null;
   s.hero = id; s.manual = !!id; s.score = null; s.swapFrom = ''; s.mine = false; s.conflict = '';
   if(id && s.thumb && !s.dead && !s.unknown && V.learn(id, s.thumb)) V.saveTemplates();
   changed();
 }
 /** 标 / 取消“这一格是我” */
-function toggleMe(i){ state.me = state.me === i ? -1 : i; state.meManual = true; changed(); }
+function toggleMe(i){ state.roleOverride=null; state.me = state.me === i ? -1 : i; state.meManual = true; changed(); }
 function swapTeams(){
   [state.ally, state.enemy] = [state.enemy, state.ally]; state.me = -1; swapLog.length = 0;
   state.ally.concat(state.enemy).forEach(s=>{ s.swapFrom = ''; }); state.meManual = false; state.boardRoles=[]; state.roleOverride=null; changed();
@@ -281,7 +285,8 @@ function switchSlots(n){
 // 自动识别只属于当前截图，手动筛选可临时纠正，不写入自动职责。
 function setRoleFilter(role){
   if(!['all','tank','damage','support'].includes(role)) return;
-  cfg.role=role; saveCfg();
+  // 已标自己的跨职责选择只属于这张截图，不覆盖日常选人偏好。
+  if(cfg.slots<6 || !state.ally[state.me]?.hero){ cfg.role=role; saveCfg(); }
   state.roleOverride=role;
 }
 function setMode(n){

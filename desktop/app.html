@@ -113,7 +113,7 @@ table.games button{font-size:12px;padding:4px 12px}
 <main>
   <!-- 本局：OW1 左我方 · 中对位推荐 · 右敌方 -->
   <section class="page on" id="page-game">
-    <div class="game-toolbar desktop-game-toolbar" aria-label="本局设置"><div class="seg" id="modeSeg" title="一般会从截图自动判断"><button data-n="5">5v5</button><button data-n="6">6v6</button></div><span id="rankBox"></span><button id="btnMap" title="地图认错或没认出来时手动选">地图：未选</button><span class="spacer"></span><button id="btnCapture" class="primary" title="截鼠标所在的屏幕">截图识别</button><button id="btnPaste" title="从剪贴板粘贴记分板截图（Ctrl+V）" aria-label="粘贴截图">粘贴</button></div>
+    <div class="game-toolbar desktop-game-toolbar" aria-label="本局设置"><div class="seg" id="modeSeg" title="一般会从截图自动判断"><button data-n="5">5v5</button><button data-n="6">6v6 · 开发中</button></div><span id="rankBox"></span><button id="btnMap" title="地图认错或没认出来时手动选">地图：未选</button><span class="spacer"></span><button id="btnCapture" class="primary" title="截鼠标所在的屏幕">截图识别</button><button id="btnPaste" title="从剪贴板粘贴记分板截图（Ctrl+V）" aria-label="粘贴截图">粘贴</button></div>
 
     <div class="arena">
       <div class="arena-col">
@@ -278,7 +278,7 @@ table.games button{font-size:12px;padding:4px 12px}
       </section>
       <section class="card">
         <h2>推荐是怎么算的</h2>
-        <p>综合对位分由三部分合并：75% 来自 Counterwatch 的真实对位击杀净优势，25% 来自 Nexon 韩国官网所选段位的真实对阵胜率净差（跨段位按官网权重合并），再叠加少量经 2026 实战复核的对称技能机制纠偏（若任一方在复核日后有平衡改动则自动暂停加分）。前两项均已按职责双向扣除英雄自身平时的击杀习惯与版本胜率基线，避免低击杀辅助被白嫖加分、版本强英雄霸榜或逆风硬换人偏差。综合分高于 +0.5 为好打，低于 -0.5 为难打，±0.5 以内为均势；不用全段位兜底，6v6 或缺韩服数据时直接显示「数据不足」。对已识别的非镜像敌人按有数据的项求平均并注明缺项。已标「我」时，最佳替代英雄综合分比当前高至少 2 分才列出；当前不高于 0 分、双方无缺项且提升达到 4 分时「建议换人」，否则「可以考虑换人」或「继续使用」。前两名未能好打的敌人中，若有平均分不低于当前的候选对其综合分达到 +6 及以上，第三格展示针对选择（标为「仅针对 XX」）。</p>
+        <p>5v5 按 70% 对位击杀、15% 韩服胜率、40% 同场死亡的净值计分。韩服小样本影响更小，缺击杀时胜率权重改为 100%。6v6 只用本模式全段位实测，按 75% 对位击杀、50% 同场死亡计分。5v5 全段位缺韩服时也按此比例使用自己的实测。两种模式都叠加已复核的机制纠偏。6v6 标「我」后仍可切职责，最多 2 名重装，队形与双坦提示不改分。综合分高于 +0.5 为好打，低于 -0.5 为难打，±0.5 以内为均势；5v5 指定段位缺档或 6v6 缺双向击杀时显示「数据不足」。对已识别的非镜像敌人按有数据的项求平均并注明缺项。已标「我」时，综合榜只列出比当前高至少 2 分的候选；当前不高于 0 分、双方无缺项且提升达到 4 分时通常「建议换人」，否则「可以考虑换人」或「继续使用」。前两名未能好打的敌人中，若有平均分不低于当前的候选对其综合分达到 +6 及以上，第三格展示针对选择（标为「仅针对 XX」）。6v6「全部」保留唯一支援或重装，手选跨职责会提醒缺口。专项备选可低于 2 分门槛，另行显示。失去关键功能时会放轻换人建议，已知地图可提示站位。均不改分。</p>
         <p class="note" id="helpFoot"></p>
       </section>
     </div>
@@ -295,6 +295,7 @@ table.games button{font-size:12px;padding:4px 12px}
 <script src="../core/vision.js"></script>
 <script src="../core/mapocr.js"></script>
 <script src="../core/history.js"></script>
+<script src="../core/practice.js"></script>
 <script src="../core/recommend.js"></script>
 <script src="../core/session.js"></script>
 <script src="../ui/render.js"></script>
@@ -390,7 +391,6 @@ function renderRecs(){
 }
 function renderGame(){
   renderShot(); renderTeams(); renderMapBar(); renderPrefs(); renderRecs();
-  $('#footNote').textContent = D.footText();
 }
 /** 推荐摘要 → 悬浮窗（主进程决定要不要显示：刚截图在等结果，或者悬浮窗正开着） */
 function push(shot=false){
@@ -654,7 +654,7 @@ OW.on('tpl', updateTplBadge);
 OW.on('map', ()=>{ renderMapBar(); renderRecs(); if(page === 'history') renderHistory(); push(); });
 OW.on('clock', ()=>{ renderRecs(); push(); });
 OW.on('pool', ()=>{ renderPage(); push(); });
-OW.on('prefs', ()=>{ renderPrefs(); renderRecs(); renderRank(); $('#footNote').textContent = D.footText(); if(page === 'pool') renderPool(); if(page === 'help') renderHelp(); push(); });
+OW.on('prefs', ()=>{ renderPrefs(); renderRecs(); renderRank(); if(page === 'pool') renderPool(); if(page === 'help') renderHelp(); push(); });
 /** 本局页的段位区间（同时控制对阵胜率与英雄强度） */
 function renderRank(){ for(const id of ['rankBox','profileRankBox']) $('#'+id).innerHTML = ui.rankPickerHtml(); }
 for(const id of ['rankBox','profileRankBox']) ui.bindRankPicker($('#'+id));

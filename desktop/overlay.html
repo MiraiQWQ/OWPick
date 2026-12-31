@@ -86,7 +86,11 @@ body.adjust #adjust{display:block}
 .quick{display:flex;align-items:baseline;gap:10px;margin-top:5px;font-size:14px}
 .quick b{white-space:nowrap;min-width:88px;color:var(--accent)}
 .quick .risk{color:var(--bad);font-weight:700}
-.quick .targets{overflow-wrap:anywhere}
+.quick .targets{min-width:0;overflow-wrap:anywhere}
+.duo{font-size:12px;line-height:1.5;color:var(--warn);overflow-wrap:anywhere}
+.duo.good{color:var(--good)}
+.counters .quick{display:grid;grid-template-columns:minmax(0,1fr) 52px 58px;gap:5px}
+.counters .quick b{min-width:0;white-space:normal;overflow-wrap:anywhere}
 .mtip{margin-top:3px;font-size:12px;color:#ffd28a;overflow-wrap:anywhere}
 #toast:empty{margin:0}
 </style>
@@ -111,6 +115,9 @@ const fmt = v => (v >= 0 ? '+' : '') + v.toFixed(1);
 const keyName = k => String(k||'').replace('Tab+', 'Tab 再按 ');
 
 let briefResult = false;
+function appendDuo(parent,duo){
+  if(duo) parent.append(el('div',duo.good?'duo good':'duo',duo.text));
+}
 function render(d){
   document.body.classList.toggle('right', d.pos === 'right');
   const full = d.detail !== 'brief';
@@ -119,7 +126,7 @@ function render(d){
   head.append(el('span', 'brand'));
   head.firstChild.append('OW', el('b', null, 'Pick'));
   const s = d.summary;
-  head.append(el('span', 'meta', s ? [s.mode + 'v' + s.mode, s.map, s.source].filter(Boolean).join(' · ') : '游戏里按住 ' + keyName(d.hotkey || 'Tab+I')));
+  head.append(el('span', 'meta', s ? [s.mode===6?'':s.mode + 'v' + s.mode, s.map, s.source].filter(Boolean).join(' · ') : '游戏里按住 ' + keyName(d.hotkey || 'Tab+I')));
   if(s && s.win != null){
     const w = el('span', 'win ' + (s.win >= 56 ? 'pos' : s.win <= 44 ? 'neg' : ''), '我方 ' + s.win + '%');
     w.title = '粗略估计';
@@ -132,19 +139,24 @@ function render(d){
     body.append(el('div', 'msg' + (d.kind === 'error' ? ' err' : ''), d.text || ''));
     return done();
   }
+  if(s.mode===6) body.append(el('div','duo','6v6 开发中，推荐可能不准'));
   if(!isStream){
     const row=el('div','decision',s.hero);
-    const label={stay:'继续使用',consider:'可以考虑换人',go:'建议换人'}[s.level] || s.verdict;
+    const label=s.level==='stay' && s.option ? (s.option.label==='手选参考'?'补位前保留':'按需换人') :
+      ({stay:'继续使用',consider:'可以考虑换人',go:'建议换人'}[s.level] || s.verdict);
     const verdict=el('span','',label);
     if(!s.hero) verdict.style.marginLeft='0';
     verdict.style.color={stay:'var(--good)',consider:'var(--warn)',go:'var(--bad)'}[s.level] || 'inherit';
     row.append(verdict);
     body.append(row);
+    if(s.hint) body.append(el('div','why',s.hint));
     if(s.warning) body.append(el('div','why',s.warning));
+    appendPractice(body,s);
     for(const t of s.tips || []) body.append(el('div','mtip',t));
     for(const pick of s.picks || []){
       const item=el('div','quick');
       const targets=el('div','targets');
+      appendDuo(targets,pick.duo);
       if(!pick.target && pick.good!=='暂无') targets.append('好打 '+pick.good);
       if(pick.note) targets.append(el('div','',pick.note));
       if(pick.tip) targets.append(el('div','mtip',pick.tip));
@@ -168,9 +180,11 @@ function render(d){
     }
     body.append(row);
   }
+  appendPractice(body,s);
   for(const t of s.tips || []) body.append(el('div','mtip',t));
   for(const pick of s.picks || []){
     const title=el('div','sec',pick.name+' · 综合 '+pick.score+(pick.target?' · '+pick.note:''));
+    appendDuo(title,pick.duo);
     title.style.color='var(--accent)';
     const info=el('div','',pick.good==='暂无' && pick.note ? pick.note : '好打：'+pick.good);
     if(!pick.target && pick.good!=='暂无' && pick.note) info.append(el('div','',pick.note));
@@ -183,6 +197,11 @@ function render(d){
   appendCounters(body,d);
   done();
 }
+function appendPractice(body,s){
+  const p=s.option;
+  if(p) body.append(el('div','duo',[p.label,p.name+' '+p.score,p.reason].filter(Boolean).join(' · ')));
+  if(s.mapHint) body.append(el('div','why',s.mapHint));
+}
 function appendCounters(body,d){
   if(!d.slot) return;
   const c=d.summary.counters[d.slot-1];
@@ -191,11 +210,15 @@ function appendCounters(body,d){
   if(!c) panel.append(el('div','msg','请按 '+d.hotkey+' 更新记分板'));
   else if(!c.rows.length) panel.append(el('div','msg',c.message || '数据不足'));
   else {
-    panel.append(el('div','sec','英雄　 /　 综合分　 /　 韩服胜率'));
+    const six=d.summary.mode===6;
+    const header=el('div','quick sec');
+    header.append(el('span','','英雄'),el('span','','综合分'),el('span','',six?'同场净值':'韩服胜率'));
+    panel.append(header);
     for(const r of c.rows){
       const row=el('div','quick');
-      row.append(el('b','',r.name),el('span','',r.score));
-      if(r.wr) row.append(el('span','',r.wr));
+      const name=el('b','',r.name);
+      appendDuo(name,r.duo);
+      row.append(name,el('span','',r.score),el('span','',(six?r.team:r.wr)||'—'));
       panel.append(row);
     }
     if(c.message) panel.append(el('div','why',c.message));

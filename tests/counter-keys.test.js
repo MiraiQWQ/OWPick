@@ -35,7 +35,7 @@ test('主键盘 1–6 需先按 Tab，忽略长按、其他组合键及小键盘
   assert.equal(down(keys[6]),undefined);
 });
 
-test('悬浮窗按记分板行号查克星，空位不挤占后续行号；6v6 显示数据不足',()=>{
+test('悬浮窗按记分板行号查克星，空位不挤占后续行号；6v6 第六位支持直查和轮换',()=>{
   const {OW,setLineup}=load({data:true,cfg:{slots:5,role:'damage'}});
   OW.data.initData();
   setLineup({ally:['tracer','ashe'],me:0,enemy:['','mercy','','','pharah']});
@@ -47,13 +47,20 @@ test('悬浮窗按记分板行号查克星，空位不挤占后续行号；6v6 �
   const expected=OW.recommend.countersFor('pharah');
   assert.ok(expected.length);
   assert.deepEqual(plain(counters[4].rows),plain(expected.map(({h,p})=>({
-    name:h.cn,score:OW.recommend.scoreText(p.value),wr:p.wr.toFixed(1)+'%'
+    name:h.cn,duo:null,team:OW.recommend.scoreText(p.team),score:OW.recommend.scoreText(p.value),wr:p.wr.toFixed(1)+'%'
   }))));
   OW.cfg.slots=6;
   setLineup({ally:['tracer','ashe'],me:0,enemy:['','mercy','','','','pharah'],n:6});
   const six=OW.recommend.deskSummary().counters;
   assert.equal(six.length,6);
   assert.equal(six[5].enemy,'法老之鹰');
-  assert.deepEqual(plain(six[5].rows),[]);
-  assert.equal(six[5].message,'数据不足');
+  assert.ok(six[5].rows.length>0);
+  assert.equal(nextSlot(six,2),6);
+  assert.equal(nextSlot(six,6),2);
+  const expectedSix=OW.recommend.countersFor('pharah');
+  for(const [i,r] of six[5].rows.entries()){
+    assert.equal(r.wr,'');
+    assert.equal(r.team,OW.recommend.scoreText(expectedSix[i].p.team));
+    assert.equal(r.score,OW.recommend.scoreText(expectedSix[i].p.value));
+  }
 });

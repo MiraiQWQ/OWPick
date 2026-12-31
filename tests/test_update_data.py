@@ -138,14 +138,14 @@ class CounterParserTests(unittest.TestCase):
             path.write_text(json.dumps({"heroes":[{"id":h} for h in ids],"maps":[{"id":"fixture-map"}]}))
             with patch.object(update_data,"HERE",folder),patch("sys.argv",options),patch.object(update_data,"get",side_effect=get),patch.object(update_data,"fetch_page",side_effect=fetch):
                 self.assertIsNone(update_data.main())
-            new=json.loads(path.read_text())
+            new=json.loads(path.read_text(encoding="utf-8"))
             self.assertEqual(new["counterMetaSource"]["5v5"],"observed")
             self.assertEqual(new["counterMeta"]["5v5"][0][1][2],101)
             self.assertEqual(new["counterMeta"]["5v5"][1][0][2],100)
             self.assertEqual(new["datasetStatus"]["counter5v5"]["status"],"refreshed")
             self.assertEqual(new["datasetStatus"]["maps"],{"status":"retained","updatedAt":None})
             self.assertEqual(new["datasetStatus"]["counter6v6"]["status"],"unavailable")
-            self.assertIn("window.OWPICK_DATA", (Path(folder)/"data.js").read_text())
+            self.assertIn("window.OWPICK_DATA", (Path(folder)/"data.js").read_text(encoding="utf-8"))
 
 
 

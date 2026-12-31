@@ -1,28 +1,35 @@
 """Preview-only browser regression tests. No external service access or real user data."""
 import json
-import os
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+from functools import partial
+from threading import Thread
+from contextlib import ExitStack
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT=Path(__file__).resolve().parent.parent
 OUT=ROOT/'preview-screenshots'
 OUT.mkdir(exist_ok=True)
-with sync_playwright() as p:
-    executable=os.getenv('CHROME_BIN')
-    opts={'headless':True,'args':['--no-sandbox','--disable-dev-shm-usage']}
-    if executable: opts['executable_path']=executable
-    browser=p.chromium.launch(**opts)
+class PreviewHandler(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+with ThreadingHTTPServer(('127.0.0.1',0),partial(PreviewHandler,directory=str(ROOT))) as server, ExitStack() as cleanup, sync_playwright() as p:
+    Thread(target=server.serve_forever,daemon=True).start()
+    cleanup.callback(server.shutdown)
+    base=f'http://127.0.0.1:{server.server_port}/'
+    browser=p.chromium.launch(channel="msedge",headless=True)
     for path,label in [('index.html','web'),('desktop/app.html','desktop')]:
         ctx=browser.new_context(viewport={'width':1280,'height':900})
         page=ctx.new_page()
         errors=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
         def route(req):
-            if req.request.url.startswith('http://127.0.0.1:8765/'): return req.continue_()
+            if req.request.url.startswith(base): return req.continue_()
             if req.request.url=='https://github.com/MiraiQWQ/OWPick/issues': return req.fulfill(status=200,content_type='text/html',body='<title>Mock Issues</title>')
             return req.abort()
         ctx.route('**/*',route)
-        page.goto('http://127.0.0.1:8765/'+path,wait_until='domcontentloaded')
+        page.goto(base+path,wait_until='domcontentloaded')
         page.wait_for_selector('#rankBox select[data-rank=lo]')
         page.locator('#rankBox select[data-rank=lo]').select_option('3')
         page.locator('#btnPool' if label=='web' else 'nav button[data-page=pool]').click()
@@ -42,12 +49,16 @@ with sync_playwright() as p:
         page.wait_for_selector('#rankBox select[data-rank=lo]')
         assert page.locator('#rankBox select[data-rank=lo]').input_value()=='5'
         page.locator('#modeSeg button[data-n="6"]').click()
-        assert '6v6' in page.locator('#rankBox').inner_text()
+        notice='6v6 开发中，推荐可能不准'
+        assert '开发中' in page.locator('#modeSeg button[data-n="6"]').inner_text()
+        assert notice in page.locator('#rankBox').inner_text()
+        assert '6v6 仅全段位实测，段位筛选仅对 5v5 生效' in page.locator('#rankBox').inner_text()
         page.evaluate("OW.session.setHero('enemy',5,'pharah')")
         dialog=page.locator('#counterDialog')
         page.locator('#enemySlots .lookup').click()
+        assert notice in dialog.inner_text()
         assert '法老之鹰' in dialog.inner_text()
-        assert '数据不足' in dialog.inner_text()
+        assert '同场死亡净值' in dialog.inner_text() and '韩服' not in dialog.inner_text()
         page.keyboard.press('Escape')
         dialog.wait_for(state='hidden')
         page.keyboard.press('6')
@@ -58,13 +69,82 @@ with sync_playwright() as p:
         page.keyboard.press('6')
         assert not dialog.is_visible() and page.locator('.ow-pop.open').is_visible()
         page.keyboard.press('Escape')
-        page.evaluate("OW.session.setHero('enemy',5,'')")
+        page.evaluate("""() => {
+          ['widowmaker','mercy','winston','dva','ana'].forEach((h,i)=>OW.session.setHero('enemy',i,h));
+          OW.session.setHero('ally',0,'dva');
+        }""")
+        page.locator('#roleSeg [data-role=all]').click()
+        for key in '123456':
+            page.keyboard.press(key)
+            assert dialog.is_visible() and '同场死亡净值' in dialog.inner_text(),(key,dialog.inner_text(),page.evaluate("OW.cfg.poolOnly"))
+            page.keyboard.press('Escape')
+            dialog.wait_for(state='hidden')
+        page.locator('#roleSeg [data-role=tank]').click()
+        assert '很搭' in page.locator('#recList').inner_text()
+        six_summary=page.evaluate("OW.recommend.deskSummary()")
+        assert len(six_summary['counters'])==6 and six_summary['counters'][5]['rows']
+        page.evaluate("OW.session.setHero('ally',1,'ana'); OW.session.toggleMe(1)")
+        assert page.locator('#roleSeg [data-role=support].on').is_visible()
+        page.locator('#roleSeg [data-role=tank]').click()
+        assert '跨职责' in page.locator('#recList').inner_text()
+        assert '没有支援' in page.locator('#recList').inner_text()
+        page.locator('#roleSeg [data-role=all]').click()
+        assert '唯一支援' in page.locator('#recList').inner_text()
+        page.locator('#roleSeg [data-role=tank]').click()
+        page.evaluate("OW.session.setHero('ally',2,'winston')")
+        assert '最多选择 2 名重装' in page.locator('#recList').inner_text()
+        page.evaluate("OW.ui.card.open('brigitte')")
+        page.locator('#heroCard details.duel summary').click()
+        assert page.locator('#heroCard .duel th').all_text_contents()==['对手','综合分','对位击杀','同场死亡','机制纠偏','判定']
+        assert '技能机制参考' in page.locator('#heroCard').inner_text()
+        assert '韩服' not in page.locator('#heroCard .duel').inner_text()
+        page.evaluate("OW.ui.card.close(); OW.session.setHero('ally',1,'tracer')")
+        assert page.locator('#roleSeg [data-role=damage].on').is_visible()
+        page.locator('#roleSeg [data-role=all]').click()
         page.locator('#modeSeg button[data-n="5"]').click()
+        assert notice not in page.locator('#rankBox').inner_text()
+        assert not page.locator('#roleSeg').is_visible()
+        assert page.evaluate('OW.session.state.roleOverride') is None
+        page.evaluate('OW.session.clearLineup()')
+        practice_summary=page.evaluate('''() => {
+          const {session:S,data:D}=OW;
+          D.setRank(null);
+          ['moira','lucio','zarya','reaper','venture'].forEach((id,i)=>S.setHero('ally',i,id));
+          ['sigma','pharah','echo','mercy','juno'].forEach((id,i)=>S.setHero('enemy',i,id));
+          S.toggleMe(0);
+          D.setMap('havana');
+          return OW.recommend.deskSummary();
+        }''')
+        assert '对空' in page.locator('#recList .practice-option').inner_text()
+        assert '长枪线' in page.locator('#recList .terrain').inner_text()
+        page.evaluate("OW.data.setMap('')")
+        assert page.locator('#recList .terrain').count()==0
+        page.evaluate("OW.session.clearLineup(); OW.data.setRank(5)")
+        # A missing pair may use observed data only when the user chose all ranks.
+        page.evaluate("""() => {
+          const D=OW.data;
+          const data=structuredClone(D.DATA);
+          delete data.nexon.tiers[0].reaper.widowmaker;
+          delete data.nexon.tiers[6].reaper.widowmaker;
+          if(!D.useData(data,'test'))throw Error('invalid fixture');
+          OW.session.setHero('ally',0,'reaper');
+          OW.session.toggleMe(0);
+          OW.session.setHero('enemy',0,'widowmaker');
+        }""")
+        assert '数据不足' in page.locator('#recList').inner_text()
+        page.locator('#rankBox select[data-rank=lo]').select_option('')
+        page.locator('#recList .cur-stage details.duel summary').click()
+        assert page.locator('#recList .cur-stage .duel tbody td').nth(2).inner_text()=='—'
+        for selector in ['#recList .cur-stage .duel','#footNote']:
+            text=page.locator(selector).inner_text()
+            assert '暂缺韩服数据' in text and '75% 对位击杀 + 50% 同场死亡' in text,text
+        page.evaluate("OW.data.useData(window.OWPICK_DATA,'restore'); OW.session.clearLineup()")
         # Verify real Nexon winrate updates by rank in hero detail card (Reaper vs Widowmaker: Plat 51.4%, Emerald 51.5%, Diamond 53.9%).
         for rank_val, expected_pct in [('3', '51.4%'), ('4', '51.5%'), ('5', '53.9%')]:
             page.locator('#rankBox select[data-rank=lo]').select_option(rank_val)
             page.evaluate("OW.ui.card.open('reaper')")
             page.locator('#heroCard details.duel summary').click()
+            assert page.locator('#heroCard .duel th').all_text_contents()==['对手','综合分','韩服胜率','对位击杀','同场死亡','机制纠偏','判定']
             card_text = page.locator('#heroCard').inner_text()
             assert expected_pct in card_text, (rank_val, expected_pct)
         page.evaluate("OW.ui.card.close()")
@@ -211,10 +291,15 @@ with sync_playwright() as p:
         assert not errors,errors
         print(label,'PASS: rank synchronization/persistence; pool; 5v5/6v6; direct GitHub Issues link; no renderer errors')
         ctx.close()
-    overlay=browser.new_page()
+    overlay=browser.new_page(viewport={'width':340,'height':900})
     overlay.add_init_script("window.ov={onData:f=>window.display=f,onToast(){},onAdjust(){},size(){}}")
     for stream in [0,1]:
-        overlay.goto(f'http://127.0.0.1:8765/desktop/overlay.html?stream={stream}')
+        overlay.goto(f'http://127.0.0.1:{server.server_port}/desktop/overlay.html?stream={stream}')
+        overlay.evaluate('summary=>display({kind:"result",summary})',practice_summary)
+        body=overlay.locator('#body').inner_text()
+        assert notice not in body
+        assert all(word in body for word in ['专项备选','对空','长枪线']),body
+        assert overlay.locator('#box').evaluate('el=>el.scrollWidth<=el.clientWidth')
         overlay.evaluate("""display({kind:'result',summary:{
             mode:5,source:'白金 · 2026-12-31 + 对位击杀',level:'consider',hero:'死神 -1.8',verdict:'可以考虑换人',
             warning:'数据不足 · 天使',lines:['死神 · 综合对位 -1.8','数据不足 · 天使','可以考虑换人'],
@@ -243,5 +328,14 @@ with sync_playwright() as p:
         overlay.evaluate("display({...result,slot:2,cycle:true})")
         body=overlay.locator('#body').inner_text()
         assert body.index('回声') < body.index('综合占优') < body.index('Tab+1 轮换敌人')
+        overlay.evaluate('summary=>display({kind:"result",slot:6,cycle:true,summary})',six_summary)
+        body=overlay.locator('#body').inner_text()
+        for word in ['敌方 6','很搭','同场净值','Tab+1 轮换敌人']:
+            assert word in body,body
+        assert '韩服' not in body
+        assert notice in body
+        overlay.evaluate('summary=>display({kind:"result",detail:"brief",summary})',six_summary)
+        assert notice in overlay.locator('#body').inner_text()
+        assert overlay.locator('#box').evaluate('el=>el.scrollWidth<=el.clientWidth')
     print('overlay PASS: regular and stream, single-enemy lookup')
     browser.close()

@@ -23,7 +23,7 @@ test('按所选段位读取真实韩服对阵胜率，核对死神对黑百合�
   const expectedMerged=sumWin/sumW*100;
   D.setRank(3,5);
   near(D.matchup('reaper','widowmaker'),expectedMerged);
-  near(D.M('reaper','widowmaker'),D.WR_WEIGHT*D.wrEdge('reaper','widowmaker')+D.DUEL_WEIGHT*D.duelEdge('reaper','widowmaker'));
+  near(D.M('reaper','widowmaker'),D.WR_WEIGHT*D.wrEdge('reaper','widowmaker')+D.DUEL_WEIGHT*D.duelEdge('reaper','widowmaker')+D.TEAM_WEIGHT*D.teamEdge('reaper','widowmaker'));
   near(D.M('reaper','widowmaker'),-D.M('widowmaker','reaper'));
   // 按职责双向去基线后，验证全部经典对位与消除英雄基线偏差
   D.setRank(5);
@@ -49,11 +49,14 @@ test('按所选段位读取真实韩服对阵胜率，核对死神对黑百合�
   }
   D.setRank(5,3);
   near(D.matchup('reaper','widowmaker'),expectedMerged);
-  // 6v6 无数据，绝不退回 5v5 或全段位
+  // 6v6 使用本模式全段位实测，不受 5v5 段位影响
   OW.cfg.slots=6;
   assert.equal(D.matchup('reaper','widowmaker'),null);
-  assert.equal(D.M('reaper','widowmaker'),null);
-  assert.match(D.matchupSource(),/6v6 · 数据不足/);
+  const six=D.M('reaper','widowmaker');
+  assert.ok(Number.isFinite(six));
+  D.setRank(null);
+  assert.equal(D.M('reaper','widowmaker'),six);
+  assert.match(D.matchupSource(),/6v6 · 全段位实测/);
 });
 
 test('跨段位缺任一档或无韩服数据时返回 null，不用全段位或旧矩阵兜底',()=>{
@@ -79,6 +82,7 @@ test('跨段位缺任一档或无韩服数据时返回 null，不用全段位或
   D.setRank(3,4);
   near(D.matchup('a','b'),58);
   near(D.matchup('b','a'),42);
+  near(D.wrEdge('a','b'),6.4); // 32 / (400+100)
   // 选中包含缺失的钻石档：不得退回全段位或跳过钻石
   D.setRank(5);
   assert.equal(D.matchup('a','b'),null);
@@ -91,4 +95,73 @@ test('跨段位缺任一档或无韩服数据时返回 null，不用全段位或
   D.setRank(null);
   assert.equal(D.matchup('a','b'),null);
   assert.equal(D.M('a','b'),null);
+});
+
+function twoHeroes(){
+  const heroes=['mercy','test'].map(id=>({id,role:'support',cn:id,en:id}));
+  const matrix=[[null,9],[-9,null]];
+  return {heroes,matrix,matrix6:matrix,updated:'2026-12-31',
+    counterMetaSource:{'5v5':'observed','6v6':'observed'},
+    counterMeta:{'5v5':[[null,[20,60,300]],[[60,30,100],null]],
+                 '6v6':[[null,[30,40,400]],[[20,60,500],null]]}};
+}
+test('对位击杀与同场死亡使用各自模式双向份额、最小样本数，天使仅缩放击杀',()=>{
+  const {OW}=load(),D=OW.data, data=twoHeroes();
+  assert.ok(D.useData(data,'test'));
+  const a='mercy',b='test';
+  for(const slots of [5,6,5]){
+    OW.cfg.slots=slots;
+    const team=slots===5 ? (60/90-.5)*50 : -10;
+    const duel=slots===5 ? -1.25 : 1;
+    near(D.teamEdge(a,b),team); near(D.duelEdge(a,b),duel);
+    assert.equal(D.teamStats(a,b).share,slots===5?60:40);
+    assert.equal(D.relativeDuel(a,b).share,slots===5?20:30);
+    near(D.M(a,b),.75*duel+.5*team);
+    for(const f of [D.M,D.teamEdge,D.duelEdge]) assert.equal(f(a,b),-f(b,a));
+  }
+  assert.match(D.matchupSource(),/暂缺韩服数据（仅对位击杀 \+ 同场死亡）/);
+  D.setRank(7);
+  assert.equal(D.M(a,b),null);
+  OW.cfg.slots=6;
+  for(const [row,d,t] of [[[null,60,100],false,true],[[20,null,100],true,false],[[20,60,0],false,false],[null,false,false]]){
+    data.counterMeta['6v6'][1][0]=row;
+    assert.ok(D.useData(data,'changed'));
+    assert.equal(D.teamEdge(a,b)!=null,t);
+    assert.equal(D.duelEdge(a,b)!=null,d);
+    assert.equal(D.M(a,b)!=null,d);
+    if(d) near(D.M(a,b),.75*D.duelEdge(a,b));
+  }
+});
+test('宗师权重 0.1 的 100% 原值完整保留，收缩后不足 0.05 分，指定区间缺档不给分',()=>{
+  const {OW}=load(),D=OW.data,data=twoHeroes(),a='mercy',b='test';
+  const tiers=Array.from({length:9},()=>({}));
+  tiers[8]={[a]:{[b]:[.1,.1]},[b]:{[a]:[0,.1]}};
+  data.nexon={source:'https://overwatch.nexon.com/hero/rate/reaper',date:data.updated,tiers};
+  assert.ok(D.useData(data,'test'));
+  const fallback=OW.recommend.evaluate(D.H[a],[b]).matchups;
+  assert.match(D.matchupSource(fallback),/暂缺韩服数据/);
+  near(D.M(a,b),.75*D.duelEdge(a,b)+.50*D.teamEdge(a,b));
+  D.setRank(6,7);
+  assert.equal(D.M(a,b),null);
+  D.setRank(7);
+  assert.equal(D.matchup(a,b),100);
+  near(D.wrEdge(a,b),5/100.1);
+  assert.equal(D.wrEdge(a,b),-D.wrEdge(b,a));
+  assert.equal(D.M(a,b),-D.M(b,a));
+  data.counterMeta['5v5'][1][0][0]=null;
+  assert.ok(D.useData(data,'missing kills'));
+  near(D.M(a,b),D.wrEdge(a,b)+.4*D.teamEdge(a,b));
+});
+test('真实全段位、宗师与 6v6 全表逐项严格对称',()=>{
+  const {OW}=load({data:true}),D=OW.data; D.initData();
+  for(const [n,rank] of [[5,null],[5,7],[6,7]]){
+    OW.cfg.slots=n; D.setRank(rank);
+    for(const {id:a} of D.HEROES) for(const {id:b} of D.HEROES){
+      if(a>=b) continue;
+      for(const f of [D.M,D.teamEdge,D.duelEdge,...(n===5?[D.wrEdge]:[])]){
+        const v=f(a,b);
+        assert.ok(Number.isFinite(v) && v===-f(b,a),a+' '+b);
+      }
+    }
+  }
 });

@@ -1,4 +1,4 @@
-// 综合对位分由对位击杀净优势、韩服分段对阵胜率净差与已确认机制纠偏合并而成，单位为百分点。
+// 综合对位分由对位击杀、同场死亡净优势、可用的韩服分段对阵胜率净差与已确认机制纠偏合并而成，单位为百分点。
 'use strict';
 (function(){
 const OW = window.OW;
@@ -19,12 +19,15 @@ function prePickRole(){
 
 const MIN_GAIN = 2, STRONG_GAIN = 4, TARGET_GAIN = 6, EVEN_BAND = 0.5;
 
+function pairDetail(a,id){
+  const wrEdge=D.wrEdge(a,id);
+  return {id,value:D.M(a,id),wr:wrEdge==null ? null : D.matchup(a,id),wrEdge,
+    duel:D.duelEdge(a,id),mineDuel:D.relativeDuel(a,id),team:D.teamEdge(a,id),mineTeam:D.teamStats(a,id),
+    mech:D.mechanicalEvidence(a,id),mechAdj:D.mechAdjust(a,id)};
+}
 function evaluate(h, enemies){
-  // 同英雄没有对阵数据，不虚构一个 50% 样本。
-  const pairs=enemies.filter(id=>id!==h.id).map(id=>({
-    id, value:D.M(h.id,id), wr:D.matchup(h.id,id), wrEdge:D.wrEdge(h.id,id), duel:D.duelEdge(h.id,id),
-    mineDuel:D.relativeDuel(h.id,id), mech:D.mechanicalEvidence(h.id,id), mechAdj:D.mechAdjust(h.id,id)
-  }));
+  // 镜像没有对阵数据。
+  const pairs=enemies.filter(id=>id!==h.id).map(id=>pairDetail(h.id,id));
   const matchups=pairs.filter(p=>Number.isFinite(p.value)).sort((a,b)=>a.value-b.value);
   const missing=pairs.filter(p=>!Number.isFinite(p.value)).map(p=>p.id);
   const score=matchups.length
@@ -52,28 +55,70 @@ function addTargetPick(rows,ranked,current){
 }
 
 function activeRole(){
+  if(D.is6() && st8().roleOverride!=null) return st8().roleOverride;
   return H[myHero()]?.role || prePickRole() || cfg.role;
 }
 
-function candidates(role){
+// 6v6 排除自己后再判断是否能选重装。全部职责保留唯一重装/支援，指定跨职时说明换后缺口。
+const TANK_LIMIT='我方已有 2 名重装，6v6 最多选择 2 名重装';
+function formation(role){
+  if(!D.is6()) return {};
+  const s=st8(), mine=H[myHero()];
+  const allies=s.ally.map(slot=>H[slot.hero]);
+  const tanks=allies.filter((h,i)=>i!==s.me && h?.role==='tank');
+  const supports=allies.filter(h=>h?.role==='support').length;
+  const cross=mine && role!==mine.role;
+  let hint='';
+  if(allies.filter(Boolean).length>=4){
+    if(!allies.some(h=>h?.role==='tank')) hint='我方目前没有重装';
+    else if(supports<=1) hint='我方目前仅 '+supports+' 名支援';
+  }
+  if(hint || cross) hint=(hint ? hint+'，' : '')+(cross ? '跨职责换人请留意队形' : '换人请留意队形');
+  const sole=mine?.role==='tank' && !tanks.length ? '重装' :
+    mine?.role==='support' && supports===1 ? '支援' : '';
+  const lock=cross && sole && role==='all' ? mine.role : '';
+  let gap=false,roleWarning='';
+  if(cross && !(role==='tank' && tanks.length>=2)){
+    const known=allies.every(Boolean) ? '' : '按已识别阵容，';
+    if(lock) roleWarning=known+'跨职责会失去唯一'+sole+'，全部职责仅列同职责';
+    else if(sole){
+      gap=true;
+      roleWarning=known+'跨职责换人后将没有'+sole+'，请先协调补位';
+    }else if(role!=='all' && mine.role==='support' && supports===2){
+      roleWarning=known+'跨职责换人后仅剩 1 名支援';
+    }
+  }
+  return {full:tanks.length>=2,partner:tanks.length===1?tanks[0]:null,hint:roleWarning || hint,lock,gap,roleWarning};
+}
+function duoTag(h,partner){
+  if(!partner || h.role!=='tank') return null;
+  const v=D.duo(h.id,partner.id);
+  if(v>=1.5) return {text:'与 '+partner.cn+' 很搭',good:true};
+  if(v<=-0.5) return {text:'与 '+partner.cn+' 节奏偏冲突',good:false};
+  return null;
+}
+function candidates(role,full){
   const taken=new Set(st8().ally.map(slot=>slot.hero));
   return HEROES.filter(h=>!taken.has(h.id) && (role==='all'||h.role===role)
-    && (!cfg.poolOnly || Hs.inPool(h.id)));
+    && !(full && h.role==='tank') && (!cfg.poolOnly || Hs.inPool(h.id)));
 }
 
 function counterList(id){
-  if(!H[id] || D.is6()) return {rows:[],message:'数据不足'};
+  if(!H[id]) return {rows:[],message:'数据不足'};
+  const role=activeRole(), {full,partner,lock,roleWarning}=formation(role);
+  if(full && role==='tank') return {rows:[],message:TANK_LIMIT};
   if(cfg.poolOnly && !Hs.poolIds().length) return {rows:[],message:'英雄池为空，请先在主界面添加会玩的英雄'};
-  const cands=candidates(activeRole()).filter(h=>h.id!==id);
+  const cands=candidates(lock||role,full).filter(h=>h.id!==id);
   if(!cands.length) return {rows:[],message:'没有可选英雄'};
-  const pairs=cands.map(h=>({h,p:{id,value:D.M(h.id,id),wr:D.matchup(h.id,id),wrEdge:D.wrEdge(h.id,id),duel:D.duelEdge(h.id,id),mineDuel:D.relativeDuel(h.id,id),mech:D.mechanicalEvidence(h.id,id),mechAdj:D.mechAdjust(h.id,id)}}));
+  const pairs=cands.map(h=>({h,p:pairDetail(h.id,id)}));
   const rows=pairs.filter(x=>Number.isFinite(x.p.value) && x.p.value>EVEN_BAND+1e-9)
     .sort((a,b)=>b.p.value-a.p.value).slice(0,5);
+  for(const row of rows) row.duo=duoTag(row.h,partner);
   const missing=pairs.filter(x=>!Number.isFinite(x.p.value));
   const message=missing.length===pairs.length ? '数据不足' :
     missing.length ? '部分英雄数据不足' :
     !rows.length ? '当前可选英雄中没有综合占优的英雄' : '';
-  return {rows,message};
+  return {rows,message:[roleWarning,message].filter(Boolean).join(' · ')};
 }
 const countersFor=id=>counterList(id).rows;
 
@@ -94,16 +139,21 @@ function recList(){
   const enemies=s.enemy.map(slot=>slot.hero).filter(id=>H[id]);
   const current=mine ? evaluate(H[mine], enemies) : null;
   const role=activeRole();
-  const result={mine, enemies, current, role, rows:[], verdict:'', level:''};
-  const options=enemies.length ? candidates(role).map(h=>evaluate(h,enemies)) : [];
-  if(cfg.poolOnly && !Hs.poolIds().length) result.verdict='英雄池为空，请先在主界面添加会玩的英雄';
+  const {full,partner,hint,lock,gap}=formation(role);
+  const result={mine, enemies, current, role, hint, rows:[], verdict:'', level:''};
+  const options=enemies.length ? candidates(lock||role,full).map(h=>evaluate(h,enemies)) : [];
+  if(full && role==='tank') result.verdict=TANK_LIMIT;
+  else if(cfg.poolOnly && !Hs.poolIds().length) result.verdict='英雄池为空，请先在主界面添加会玩的英雄';
   else if(!enemies.length) result.verdict='请截图或手动选择敌方英雄';
   else if(current && current.score===null) result.verdict='对位数据不足，暂不建议换人';
   else {
     const ranked=options.filter(r=>r.score!==null).sort((a,b)=>b.score-a.score);
     result.rows=ranked.filter(r=>!current || r.score-current.score>=MIN_GAIN-1e-9).slice(0,3);
     addTargetPick(result.rows,ranked,current);
-    for(const row of result.rows) row.note=explain(row,current);
+    for(const row of result.rows){
+      row.note=explain(row,current);
+      row.duo=duoTag(row.h,partner);
+    }
     if(!options.length) result.verdict=cfg.poolOnly?'英雄池里没有可选英雄':'没有可选英雄';
     else if(!ranked.length) result.verdict='对位数据不足';
     else if(!current) result.verdict='选人参考 · 标记「我」后可判断是否换人';
@@ -116,12 +166,20 @@ function recList(){
       result.level=swap?'go':'consider';
       result.verdict=swap?'建议换人':current.score>0?'可以考虑换人，当前已有优势':'可以考虑换人';
     }
+    if(gap && ranked.length && current?.score!=null){
+      result.level='stay';
+      result.verdict='仅供跨职责查看，补位前建议保留';
+      if(!result.rows.length) result.preview=ranked[0];
+    }
+    OW.practice.advise(result,ranked,s.ally.map(slot=>slot.hero),gap);
+    if(result.special && result.level==='stay') result.verdict='可以继续使用，受压时再考虑专项备选';
   }
   const gaps=new Set(current?.missing);
   if(!result.rows.length && options.every(r=>r.score===null)){
     for(const r of options) for(const id of r.missing) gaps.add(id);
   }
   result.warning=missingText([...gaps]);
+  result.pairs=[...(current?.matchups || []), ...result.rows.flatMap(r=>r.matchups), ...(result.special?.matchups || result.preview?.matchups || [])];
   return result;
 }
 
@@ -145,7 +203,7 @@ function mechBrief(p){
   return `${tag} · 对${H[p.id].cn}${adj}：${short}`;
 }
 function deskSummary(){
-  const {current, enemies, rows, verdict, level, warning}=recList();
+  const {current, enemies, rows, verdict, level, warning, hint, pairs, special, preview, mapHint}=recList();
   const labels=list=>list.map(p=>H[p.id].cn+' '+scoreText(p.value)).join('、') || '暂无';
   const lines=[];
   if(current && enemies.length){
@@ -154,9 +212,15 @@ function deskSummary(){
   }
   if(warning) lines.push(warning);
   lines.push(verdict);
+  if(hint) lines.push(hint);
   const tips=(current?.mechanics||[]).filter(p=>!p.mech.derived).slice(0,2).map(mechBrief).filter(Boolean);
+  const extra=special || preview;
+  const option=extra ? {
+    label:special?'专项备选':'手选参考',name:extra.h.cn,score:scoreText(extra.score),
+    reason:special?.reason || missingText(extra.missing)
+  } : null;
   const picks=rows.map(r=>({
-    name:r.h.cn,note:r.note,missing:missingText(r.missing),target:r.target?H[r.target.id].cn:'',
+    name:r.h.cn,duo:r.duo,note:[r.practice,r.caution,r.note].filter(Boolean).join(' · '),missing:missingText(r.missing),target:r.target?H[r.target.id].cn:'',
     score:scoreText(r.score),good:labels(r.good),bad:labels(r.bad),
     tip:(r.mechanics||[]).filter(p=>!p.mech.derived).slice(0,1).map(mechBrief)[0] || ''
   }));
@@ -164,11 +228,11 @@ function deskSummary(){
   const counters=st8().enemy.map(({hero:id})=>{
     if(!H[id]) return null;
     const list=counterList(id);
-    return {enemy:H[id].cn,message:list.message,rows:list.rows.map(({h,p})=>({
-      name:h.cn, score:scoreText(p.value), wr:p.wr!=null?p.wr.toFixed(1)+'%':''
+    return {enemy:H[id].cn,message:list.message,rows:list.rows.map(({h,p,duo})=>({
+      name:h.cn, duo, team:p.team==null?'—':scoreText(p.team), score:scoreText(p.value), wr:p.wr!=null?p.wr.toFixed(1)+'%':''
     }))};
   });
-  return {mode:cfg.slots,map:curMap()?.cn,source:D.matchupSource(),enemies,lines,tips,picks,level,verdict,hero,warning,counters};
+  return {mode:cfg.slots,map:curMap()?.cn,source:D.matchupSource(pairs),hint,option,mapHint,enemies,lines,tips,picks,level,verdict,hero,warning,counters};
 }
 
 const PERK_RULES = window.OWPICK_PERKS || {};
