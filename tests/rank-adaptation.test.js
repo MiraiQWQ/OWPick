@@ -8,16 +8,15 @@ test('按所选段位读取真实韩服对阵胜率，核对死神对黑百合�
   const {OW}=load({data:true,cfg:{slots:5,rankLo:null,rankHi:null}});
   assert.equal(OW.data.initData(),true);
   const D=OW.data;
-  // 全段位（tier 0）
-  near(D.matchup('reaper','widowmaker'),51.1,0.06);
-  // 白金(3→tier 4) 51.4%、翡翠(4→tier 5) 51.5%、钻石(5→tier 6) 53.9%
-  for(const [rank,expected] of [[3,51.4],[4,51.5],[5,53.9]]){
-    D.setRank(rank);
-    near(D.matchup('reaper','widowmaker'),expected,0.06);
+  // 用当天原始记录验证全段位和所有单档，避免把某一天的胜率当成常量。
+  const tiers=D.DATA.nexon.tiers;
+  for(let i=0;i<=8;i++){
+    D.setRank(i===0 ? null : i-1);
+    const [wins,weight]=tiers[i].reaper.widowmaker;
+    near(D.matchup('reaper','widowmaker'),wins/weight*100);
     near(D.M('reaper','widowmaker'),-D.M('widowmaker','reaper'));
   }
-  // 跨段位按官网权重合并，不简单平均，且倒序区间等价
-  const tiers=D.DATA.nexon.tiers;
+  // 跨段位按官网权重合并，倒序区间等价
   const sumW=[4,5,6].reduce((s,i)=>s+tiers[i].reaper.widowmaker[1],0);
   const sumWin=[4,5,6].reduce((s,i)=>s+tiers[i].reaper.widowmaker[0],0);
   const expectedMerged=sumWin/sumW*100;
@@ -68,7 +67,7 @@ test('跨段位缺任一档或无韩服数据时返回 null，不用全段位或
   ];
   // 故意填旧矩阵 +5，但韩服数据只给部分段位
   const tiers=Array.from({length:9},()=>({}));
-  tiers[0]={a:{b:[60,100]},b:{a:[40,100]}};
+  tiers[0]={a:{b:[47,100]},b:{a:[53,100]}};
   tiers[4]={a:{b:[52,100]},b:{a:[48,100]}}; // 白金 52%，权重 100
   tiers[5]={a:{b:[180,300]},b:{a:[120,300]}}; // 翡翠 60%，权重 300 → 合并应为 (52+180)/400 = 58%，非简单平均 56%
   // tier 6（钻石）有意缺失
@@ -79,6 +78,12 @@ test('跨段位缺任一档或无韩服数据时返回 null，不用全段位或
     nexon:{source:'https://overwatch.nexon.com/hero/rate/reaper',season:'test',date:'2026-12-31',tiers},
   };
   assert.equal(D.useData(data,'test'),true);
+  // 独立样本区分全段位、白金和翡翠，验证单档映射和切回全段位。
+  for(const [rank,expected] of [[null,47],[3,52],[4,60],[null,47]]){
+    D.setRank(rank);
+    near(D.matchup('a','b'),expected);
+    near(D.matchup('b','a'),100-expected);
+  }
   D.setRank(3,4);
   near(D.matchup('a','b'),58);
   near(D.matchup('b','a'),42);
