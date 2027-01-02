@@ -9,12 +9,17 @@ function fixture(cfg={}){
   s.boardRoles=roles.slice();s.roleOverride=null;
   return {...e,s,R:e.OW.recommend};
 }
-test('知道职责但没识别敌人时等待，不做开局推荐',()=>{
+test('知道职责但没识别敌人时触发开局推荐并按职责筛选，识别敌人后切换对位推荐',()=>{
   const {s,R}=fixture();
   assert.equal(R.prePickRole(),'damage');
-  assert.equal(R.recList().rows.length,0);
+  const open=R.recList();
+  assert.ok(open.opening);
+  assert.ok(open.rows.length);
+  assert.ok(open.rows.every(r=>r.h.role==='damage'));
   s.enemy[0].hero='ana';
-  assert.ok(R.recList().rows.every(r=>r.h.role==='damage'));
+  const live=R.recList();
+  assert.ok(!live.opening);
+  assert.ok(live.rows.every(r=>r.h.role==='damage'));
   s.roleOverride='tank';
   assert.equal(R.recList().role,'tank');
 });

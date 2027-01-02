@@ -35,7 +35,7 @@ const HOME = `${SCHEME}://app/desktop/app.html`;
    autoStart 开机自动启动（默认关）   gameStart 启动游戏时自动启动（默认开，Windows 安装版） */
 const SET_FILE = path.join(app.getPath('userData'), 'desktop-settings.json');
 const {counterKeys,nextSlot} = require('./counter-keys');
-const DEFAULTS = {pos:'left', spots:{}, scale:1, opacity:1, secs:20, detail:'full', captureOverlay:false, hotkey:'Tab+I', toggleKey:'Tab+K', counterMode:'direct', autoStart:false, gameStart:true, welcomed:false};
+const DEFAULTS = {pos:'left', spots:{}, scale:1, opacity:1, secs:20, detail:'full', theme:'light', captureOverlay:false, hotkey:'Tab+I', toggleKey:'Tab+K', counterMode:'direct', autoStart:false, gameStart:true, welcomed:false};
 const settings = Object.assign({}, DEFAULTS, readJson(SET_FILE));
 // 旧版只有开关，尊重已关闭的设置。
 if(settings.counterKeys===false) settings.counterMode='off';
@@ -62,7 +62,7 @@ let hideTimer = null, overlayDisplay = null, waiting = false, lastSummary = null
 
 function createMain(){
   main = new BrowserWindow({
-    width:1360, height:880, minWidth:960, minHeight:600, show:false, title:'OWPick 阵容克制', backgroundColor:'#f2f5f9', autoHideMenuBar:true,
+    width:1360, height:880, minWidth:960, minHeight:600, show:false, title:'OWPick 阵容克制', backgroundColor:settings.theme === 'dark' ? '#0d131d' : '#f2f5f9', autoHideMenuBar:true,
     icon: path.join(__dirname, 'icon.png'),
     webPreferences:{ preload: path.join(__dirname, 'preload.js'), contextIsolation:true, nodeIntegration:false, backgroundThrottling:false },
   });
@@ -581,6 +581,7 @@ ipcMain.handle('desk:setSettings', (_e, patch)=>{
   if('opacity' in patch) settings.opacity = clamp(patch.opacity, 0.4, 1, 1);
   if('secs' in patch && [0, 10, 20, 40].includes(+patch.secs)) settings.secs = +patch.secs;
   if('detail' in patch && ['brief','full'].includes(patch.detail)) settings.detail = patch.detail;
+  if('theme' in patch && ['light','dark'].includes(patch.theme)){ settings.theme = patch.theme; main?.setBackgroundColor?.(settings.theme === 'dark' ? '#0d131d' : '#f2f5f9'); }
   if(typeof patch.captureOverlay === 'boolean') settings.captureOverlay = patch.captureOverlay;
   if('hotkey' in patch && HOTKEYS.includes(patch.hotkey) && patch.hotkey !== settings.toggleKey) settings.hotkey = patch.hotkey;
   if('toggleKey' in patch && (patch.toggleKey === '' || HOTKEYS.includes(patch.toggleKey)) && patch.toggleKey !== settings.hotkey) settings.toggleKey = patch.toggleKey;

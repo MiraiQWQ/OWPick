@@ -4,14 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
-<title>OWPick 3.0.0 阵容克制</title>
+<title>OWPick 3.1.0 阵容克制</title>
 <link rel="stylesheet" href="../ui/theme.css">
+<script>try{if(JSON.parse(localStorage.getItem('owpick.cfg')||'{}').theme==='dark'){document.documentElement.dataset.theme='dark';document.querySelector('meta[name="color-scheme"]').content='dark';}}catch{}</script>
 <style>
 /* ---------- 桌面版 · OW1 顶部极简导航 + 三栏对阵舞台 ---------- */
 html,body{height:100%}
 body{display:flex;flex-direction:column;overflow:hidden}
-nav{flex:none;display:flex;align-items:center;gap:6px;padding:10px 22px;background:rgba(255,255,255,.92);backdrop-filter:blur(14px);
-  border-bottom:2px solid var(--accent);box-shadow:0 2px 14px rgba(24,40,68,.06);z-index:6}
+nav{flex:none;display:flex;align-items:center;gap:6px;padding:10px 22px;background:var(--nav-bg);backdrop-filter:blur(14px);
+  border-bottom:2px solid var(--accent);box-shadow:var(--nav-shadow);z-index:6}
 nav .brand{display:flex;align-items:baseline;gap:8px;margin-right:14px}
 nav h1{font:italic 800 26px/1 var(--fh);margin:0;letter-spacing:.8px;color:var(--text)}
 nav h1 span{color:var(--accent)}
@@ -24,7 +25,7 @@ nav button,nav a.btn{display:inline-flex;align-items:center;justify-content:cent
 nav button:hover,nav a.btn:hover{background:var(--accent);color:#1b1306}
 nav .ic{display:none}
 nav button.on{background:var(--accent);color:#1b1306;font-weight:700}
-nav button .cnt{font:700 11px var(--fh);opacity:.72;background:rgba(28,45,71,.09);padding:1px 5px;border-radius:2px}
+nav button .cnt{font:700 11px var(--fh);opacity:.72;background:var(--cnt-bg);padding:1px 5px;border-radius:2px}
 nav button .cnt:empty{display:none}
 nav .grow{flex:1}
 nav .status{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--muted)}
@@ -35,7 +36,7 @@ main{flex:1;min-width:0;overflow:auto;padding:18px 24px 28px}
 .phead h2{font:italic 800 24px/1 var(--fh);margin:0;letter-spacing:.4px}
 .phead .sub{color:var(--muted);font-size:13px}
 /* 截图折叠区 */
-#shotCard{margin:12px auto 0;max-width:780px;background:rgba(255,255,255,.82);border:1px solid var(--line);border-radius:4px;padding:8px 14px}
+#shotCard{margin:12px auto 0;max-width:780px;background:var(--bar-bg);border:1px solid var(--line);border-radius:4px;padding:8px 14px}
 #shotCard>summary{cursor:pointer;display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px;color:var(--muted);list-style:none}
 #shotCard>summary::-webkit-details-marker{display:none}
 #shotCard>summary::before{content:"▸";color:var(--accent)}
@@ -57,7 +58,7 @@ label.pref{display:flex;gap:8px;align-items:flex-start;padding:5px 0;cursor:poin
 label.pref input{margin-top:4px;flex:none}
 label.pref b{display:block;font-weight:600}
 label.pref .small{display:block;line-height:1.4}
-.match-moment{padding:12px 14px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:4px;background:#f8fafc;line-height:1.75}
+.match-moment{padding:12px 14px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:4px;background:var(--surface-alt);line-height:1.75}
 .match-moment+.match-moment{margin-top:12px}
 .match-moment>b{color:var(--accent2)}
 .match-moment table{width:100%;table-layout:fixed;border-collapse:collapse;margin-top:6px}
@@ -67,11 +68,12 @@ label.pref .small{display:block;line-height:1.4}
 table.games{width:100%;border-collapse:collapse}
 table.games th,table.games td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
 table.games th{font:700 13px var(--fh);color:var(--muted);letter-spacing:.2px}
-table.games tr:hover td{background:#f7f9fc}
+table.games tr:hover td{background:var(--hover-row)}
 table.games .chip{display:inline-flex;margin:1px 2px}
 table.games button{font-size:12px;padding:4px 12px}
 /* 设置 */
 .sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:0 18px;align-items:start}
+.sstack{min-width:0}
 .set{display:grid;grid-template-columns:150px 1fr;gap:6px 14px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
 .set:last-child{border-bottom:0}
 .set>.lbl{font-weight:700}
@@ -96,7 +98,7 @@ table.games button{font-size:12px;padding:4px 12px}
 <nav>
   <div class="brand">
     <h1>OW<span>Pick</span></h1>
-    <span class="ver" id="ver">桌面版 v3.0.0</span>
+    <span class="ver" id="ver">桌面版 v3.1.0</span>
   </div>
   <button data-page="game" class="on"><i class="ic">◆</i>本局</button>
   <button data-page="pool"><i class="ic">★</i>我的<span class="cnt" id="navPool"></span></button>
@@ -208,17 +210,22 @@ table.games button{font-size:12px;padding:4px 12px}
   <section class="page" id="page-settings">
     <div class="phead"><h2>设置</h2><span class="sub">改了马上生效</span></div>
     <div class="sgrid">
-      <section class="card"><h2>快捷键</h2>
-        <div class="set"><div class="lbl">截图识别<small>打开记分板时按</small></div><div class="ctl"><select id="setHotkey"></select></div></div>
-        <div class="set"><div class="lbl">显示 / 隐藏悬浮窗<small>再看一眼上次的推荐</small></div><div class="ctl"><select id="setToggle"></select></div></div>
-        <div class="set"><div class="lbl">游戏内查克星<small>克星显示在综合推荐下方。轮换跳过空位，末尾回到第一人。游戏仍会收到数字键。</small></div>
-          <div class="ctl"><select id="setCounterMode" aria-label="游戏内查克星">
-            <option value="direct">Tab+1–6 直查</option>
-            <option value="cycle">Tab+1 轮换</option>
-            <option value="off">关闭</option>
-          </select></div></div>
-        <p class="note" id="hookNote">「Tab+字母」= 按住 Tab 不放再按这个字母。程序只「听」按键，不拦截，游戏照样收到。</p>
-      </section>
+      <div class="sstack">
+        <section class="card"><h2>快捷键</h2>
+          <div class="set"><div class="lbl">截图识别<small>打开记分板时按</small></div><div class="ctl"><select id="setHotkey"></select></div></div>
+          <div class="set"><div class="lbl">显示 / 隐藏悬浮窗<small>再看一眼上次的推荐</small></div><div class="ctl"><select id="setToggle"></select></div></div>
+          <div class="set"><div class="lbl">游戏内查克星<small>克星显示在综合推荐下方。轮换跳过空位，末尾回到第一人。游戏仍会收到数字键。</small></div>
+            <div class="ctl"><select id="setCounterMode" aria-label="游戏内查克星">
+              <option value="direct">Tab+1–6 直查</option>
+              <option value="cycle">Tab+1 轮换</option>
+              <option value="off">关闭</option>
+            </select></div></div>
+          <p class="note" id="hookNote">「Tab+字母」= 按住 Tab 不放再按这个字母。程序只「听」按键，不拦截，游戏照样收到。</p>
+        </section>
+        <section class="card"><h2>外观</h2>
+          <div class="set"><div class="lbl">页面模式<small>切换浅色 / 深色界面</small></div><div class="ctl"><div class="seg" id="setTheme"><button data-v="light">浅色</button><button data-v="dark">深色</button></div></div></div>
+        </section>
+      </div>
       <section class="card">
         <h2>悬浮窗</h2>
         <div class="set"><div class="lbl">位置</div><div class="ctl">
@@ -292,6 +299,7 @@ table.games button{font-size:12px;padding:4px 12px}
 <script src="../duos.js"></script>
 <script src="../core/util.js"></script>
 <script src="../core/data.js"></script>
+<script src="../core/review.js"></script>
 <script src="../core/vision.js"></script>
 <script src="../core/mapocr.js"></script>
 <script src="../core/history.js"></script>
@@ -306,7 +314,7 @@ table.games button{font-size:12px;padding:4px 12px}
 'use strict';
 /* 桌面版主界面。截图只来自 Tab+I（main.js 截好传进来），识别、推荐、记录都在 ../core/ 里，和网页版共用 */
 const $ = s => document.querySelector(s);
-const {cfg, saveCfg, esc} = OW.util;
+const {cfg, saveCfg, applyTheme, esc} = OW.util;
 const D = OW.data, H = D.H, V = OW.vision, Ss = OW.session, Hs = OW.history, R = OW.recommend, ui = OW.ui;
 const desk = window.owDesk || null;   // 直接用浏览器打开这个页面（调试）时没有
 const toast = (msg, more) => { const t = ui.toast(msg, more); if(desk) desk.toast(t); };
@@ -479,6 +487,8 @@ function renderSettings(){
   $('#setOpacity').value = Math.round(s.opacity*100); $('#valOpacity').textContent = Math.round(s.opacity*100) + '%';
   document.querySelectorAll('#setSecs button').forEach(b=>b.classList.toggle('on', +b.dataset.v === s.secs));
   document.querySelectorAll('#setDetail button').forEach(b=>b.classList.toggle('on', b.dataset.v === s.detail));
+  const theme = applyTheme(cfg.theme);
+  document.querySelectorAll('#setTheme button').forEach(b=>b.classList.toggle('on', b.dataset.v === theme));
   $('#setAutoStart').checked = !!s.autoStart;
   $('#setGameStart').checked = s.gameStart === true;
   $('#setGameStart').disabled = !s.gameStartAvailable;
@@ -513,6 +523,12 @@ $('#setOpacity').oninput = e=>{ $('#valOpacity').textContent = e.target.value + 
 $('#setOpacity').onchange = e=>setDesk({opacity:e.target.value/100});
 document.querySelectorAll('#setSecs button').forEach(b=>b.onclick = ()=>setDesk({secs:+b.dataset.v}));
 document.querySelectorAll('#setDetail button').forEach(b=>b.onclick = ()=>setDesk({detail:b.dataset.v}));
+document.querySelectorAll('#setTheme button').forEach(b=>b.onclick = ()=>{
+  const mode = applyTheme(b.dataset.v);
+  cfg.theme = mode; saveCfg();
+  document.querySelectorAll('#setTheme button').forEach(x=>x.classList.toggle('on', x.dataset.v === mode));
+  if(desk) setDesk({theme:mode});
+});
 $('#setAutoStart').onchange = e=>setDesk({autoStart:e.target.checked});
 $('#setGameStart').onchange = e=>setDesk({gameStart:e.target.checked});
 $('#setCaptureOverlay').onchange = e=>setDesk({captureOverlay:e.target.checked});

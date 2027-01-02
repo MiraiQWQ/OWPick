@@ -49,9 +49,21 @@ const DATA_SOURCES = [
 ];
 /** 按当前设置要试的地址：空 = 不拉在线数据；等于默认地址 = 上面那一组；别的 = 只用用户填的 */
 const dataSources = url => !url ? [] : url.trim().toLowerCase() === DEFAULT_DATA_URL.toLowerCase() ? DATA_SOURCES : [{name:'自定义地址', url}];
-const cfg = Object.assign({slots:5, rects:null, role:'all', roleWeighting:true, mapConditions:true, teamAudit:true, dataUrl:DEFAULT_DATA_URL, autoRoster:true, excl:true, fill:true, map:'', mapOn:true, mapAuto:true, pool:[], poolNo:[], poolOnly:false, famOn:true, synOn:true, tierOn:true, styleOn:true, autoClip:true, rankLo:null, rankHi:null, openOn:true},store.get('owpick.cfg', {}));
+const cfg = Object.assign({slots:5, rects:null, role:'all', roleWeighting:true, mapConditions:true, teamAudit:true, dataUrl:DEFAULT_DATA_URL, autoRoster:true, excl:true, fill:true, map:'', mapOn:true, mapAuto:true, pool:[], poolNo:[], poolOnly:false, famOn:true, synOn:true, tierOn:true, styleOn:true, autoClip:true, rankLo:null, rankHi:null, openOn:true, theme:'light'},store.get('owpick.cfg', {}));
 if(/raw\.githubusercontent\.com\/MiraiQWQ\/OWPick\//.test(cfg.dataUrl)) cfg.dataUrl = DEFAULT_DATA_URL; // 旧默认值迁移
 const saveCfg = () => store.set('owpick.cfg', cfg);
+function applyTheme(t){
+  const mode = t === 'dark' ? 'dark' : 'light';
+  if(typeof document !== 'undefined'){
+    if(document.documentElement?.dataset) document.documentElement.dataset.theme = mode;
+    const cs = document.querySelector?.('meta[name="color-scheme"]');
+    if(cs) cs.content = mode;
+    const tc = document.querySelector?.('meta[name="theme-color"]');
+    if(tc) tc.content = mode === 'dark' ? '#0d131d' : '#f2f5f9';
+  }
+  return mode;
+}
+applyTheme(cfg.theme);
 /** 带超时的 fetch，网络差时不会一直卡住 */
 function fetchT(url, opts, ms=5000){
   const ac = new AbortController(), t = setTimeout(()=>ac.abort(), ms);
@@ -68,7 +80,7 @@ const BASE = (()=>{
   return s ? s.replace(/core\/util\.js(\?.*)?$/, '') : '';
 })();
 
-OW.util = {ROLE_CN, ROLE_ORDER, store, esc, on, off, emit, toast, toastMore, DEFAULT_DATA_URL, DATA_SOURCES, dataSources, cfg, saveCfg, fetchT, loadScript, loadImg, newCanvas, fmt, BASE};
+OW.util = {ROLE_CN, ROLE_ORDER, store, esc, on, off, emit, toast, toastMore, DEFAULT_DATA_URL, DATA_SOURCES, dataSources, cfg, saveCfg, applyTheme, fetchT, loadScript, loadImg, newCanvas, fmt, BASE};
 OW.cfg = cfg;
 OW.on = on; OW.off = off; OW.emit = emit;
 })();

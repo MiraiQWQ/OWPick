@@ -166,10 +166,41 @@ function duelDetails(r, opts={}){
     rows.join('')+'</tbody></table><p class="small muted">括号内为扣除双方职责基线后的净值。'+esc(D.footText(r.matchups))+'</p></details>';
 }
 function renderMatchups(res){
-  const {current,enemies,verdict,role}=res;
-  const show=current && enemies.length;
+  const {current,enemies,verdict,role,opening}=res;
   document.querySelector('#roleSeg').style.display=current && !D.is6()?'none':'';
   document.querySelectorAll('#roleSeg button').forEach(b=>b.classList.toggle('on',b.dataset.role===role));
+  if(opening){
+    const roleNote=opening.roleSource ? ' · '+(opening.roleSource==='manual'?'手动指定':'已识别职责')+'：'+OW.util.ROLE_CN[role] : '';
+    const poolNote=cfg.poolOnly ? ' · 只看英雄池' : '';
+    document.querySelector('#footNote').textContent='开局参考，不看敌方克制；对面英雄确定并再次截图后自动切换为对位推荐。';
+    document.querySelector('#recSub').textContent=opening.mode==='map'
+      ? '开局推荐 · '+opening.mapName+' · 双重支持优先（提升 ≥1 个百分点），仅统计需 ≥2 个百分点'+roleNote+poolNote
+      : opening.mode==='version'
+        ? '开局推荐 · '+(opening.mapName && D.mapActive() ? opening.mapName+' 暂无突出本图候选，' : '')+'改看版本强势（≥51.5% · '+opening.statLabel+'） · 不看敌人克制'+roleNote+poolNote
+        : '开局推荐 · 暂无满足地图或版本强势门槛的候选 · 不看敌人克制'+roleNote+poolNote;
+    const fmtOp=r=>opening.mode==='map'
+      ? {val:R.scoreText(r.mb),lbl:' 本图',cls:rateCls(r.mb)}
+      : r.st ? {val:r.st.wr.toFixed(1)+'%',lbl:' 整体胜率',cls:r.st.wr>=51.5?'pos':r.st.wr<48.5?'neg':''}
+        : {val:'暂无数据',lbl:'',cls:'muted'};
+    const curBlock=current
+      ? (()=>{ const c=fmtOp(current); return '<div class="cur-stage"><div class="cur-top">'+
+          '<span class="cur-hero" data-hero="'+current.h.id+'"><span class="dot" style="background:var(--'+current.h.role+')"></span>'+esc(current.h.cn)+'</span>'+
+          '<span class="cur-rate '+c.cls+'">'+esc(c.val)+'<span class="cur-rate-lbl">'+c.lbl+'</span></span>'+
+          '<div class="verdict '+res.level+'">'+esc(verdict)+'</div></div></div>'; })()
+      : '<div class="verdict '+res.level+'">'+esc(verdict)+'</div>';
+    const picks=res.rows.map((r,idx)=>{
+      const s=fmtOp(r);
+      return '<section class="hero-pick"><h3>'+
+        '<span class="pick-rk">0'+(idx+1)+'</span>'+
+        '<span class="pick-name" data-hero="'+r.h.id+'"><span class="dot" style="background:var(--'+r.h.role+')"></span>'+esc(r.h.cn)+'</span>'+
+        (r.openingTag?'<span class="pick-tag">'+esc(r.openingTag)+'</span>':'')+duoBadge(r.duo)+
+        '<span class="pick-rate '+s.cls+'">'+esc(s.val)+'</span></h3>'+
+        (r.note?'<p class="rec-note">'+esc(r.note)+'</p>':'')+'</section>';
+    }).join('');
+    document.querySelector('#recList').innerHTML=(res.hint?'<p class="small muted formation-hint">'+esc(res.hint)+'</p>':'')+curBlock+(picks?'<div class="picks-grid">'+picks+'</div>':'');
+    return;
+  }
+  const show=current && enemies.length;
   document.querySelector('#footNote').textContent=D.footText(res.pairs);
   document.querySelector('#recSub').textContent=(enemies.length ? '已识别 '+enemies.length+' 人 · ' : '')+D.matchupSource(res.pairs)+' · ±0.5 以内为均势，正分好打、负分难打';
   const curBlock=show

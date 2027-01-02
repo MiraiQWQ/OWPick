@@ -142,8 +142,8 @@ function render(d){
   if(s.mode===6) body.append(el('div','duo','6v6 开发中，推荐可能不准'));
   if(!isStream){
     const row=el('div','decision',s.hero);
-    const label=s.level==='stay' && s.option ? (s.option.label==='手选参考'?'补位前保留':'按需换人') :
-      ({stay:'继续使用',consider:'可以考虑换人',go:'建议换人'}[s.level] || s.verdict);
+    const label=s.opening ? s.verdict : (s.level==='stay' && s.option ? (s.option.label==='手选参考'?'补位前保留':'按需换人') :
+      ({stay:'继续使用',consider:'可以考虑换人',go:'建议换人'}[s.level] || s.verdict));
     const verdict=el('span','',label);
     if(!s.hero) verdict.style.marginLeft='0';
     verdict.style.color={stay:'var(--good)',consider:'var(--warn)',go:'var(--bad)'}[s.level] || 'inherit';
@@ -190,9 +190,11 @@ function render(d){
     if(!pick.target && pick.good!=='暂无' && pick.note) info.append(el('div','',pick.note));
     if(pick.tip) info.append(el('div','mtip',pick.tip));
     if(pick.missing) info.append(el('div','',pick.missing));
-    const risk=el('div','','难打：'+pick.bad);
-    if(pick.bad!=='暂无') risk.style.color='var(--warn)';
-    body.append(title,info,risk);
+    if(!s.opening || pick.bad!=='暂无'){
+      const risk=el('div','','难打：'+pick.bad);
+      if(pick.bad!=='暂无') risk.style.color='var(--warn)';
+      body.append(title,info,risk);
+    }else body.append(title,info);
   }
   appendCounters(body,d);
   done();
